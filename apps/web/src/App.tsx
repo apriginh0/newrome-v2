@@ -36,6 +36,7 @@ function AppShell() {
   const [securityWarning, setSecurityWarning] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [focusedConversationId, setFocusedConversationId] = useState<string | null>(null);
 
   const [draftsTick, setDraftsTick] = useState(0);
   const [conversationsTick, setConversationsTick] = useState(0);
@@ -259,11 +260,19 @@ function AppShell() {
                 api={api}
                 refreshTick={draftsTick}
                 onChanged={() => void refreshStatus()}
+                onOpenConversation={(convId) => {
+                  setFocusedConversationId(convId);
+                  setActivePage("conversations");
+                }}
               />
             )}
             {activePage === "audit" && <AuditPage api={api} refreshTick={auditTick} />}
             {activePage === "conversations" && (
-              <ConversationsPage api={api} refreshTick={conversationsTick} />
+              <ConversationsPage
+                api={api}
+                refreshTick={conversationsTick}
+                initialConversationId={focusedConversationId}
+              />
             )}
             {activePage === "guidelines" && <GuidelinesPage api={api} />}
             {activePage === "templates" && <TemplatesPage api={api} refreshTick={dispatchesTick} />}

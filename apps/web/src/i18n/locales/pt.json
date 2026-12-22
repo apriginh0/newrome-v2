@@ -90,7 +90,9 @@
     "deleteTemplateTitle": "Excluir template",
     "deleteTemplateMessage": "Tem certeza que deseja excluir este template permanentemente?",
     "logoutWhatsAppTitle": "Desconectar sessão do WhatsApp",
-    "logoutWhatsAppMessage": "A sessão atual será encerrada e você precisará escanear um novo QR Code para reconectar."
+    "logoutWhatsAppMessage": "A sessão atual será encerrada e você precisará escanear um novo QR Code para reconectar.",
+    "dispatchTemplateTitle": "Confirmar disparo em lote",
+    "dispatchTemplateMessage": "Você está prestes a enviar o template {{triggerKey}} para {{count}} cliente(s) via {{channels}}. Deseja continuar?"
   },
   "notifications": {
     "newDraftTitle": "Novo rascunho no Copiloto",
@@ -133,7 +135,11 @@
     "shortcutHint": "Dica: pressione Ctrl+Enter para aprovar e enviar",
     "approvedToast": "Rascunho aprovado e enviado para a fila.",
     "rejectedToast": "Rascunho descartado.",
-    "emptyDescription": "Novos rascunhos aparecerão aqui automaticamente em tempo real."
+    "emptyDescription": "Novos rascunhos aparecerão aqui automaticamente em tempo real.",
+    "viewContext": "Ver contexto",
+    "hideContext": "Ocultar contexto",
+    "openConversation": "Abrir na Inbox",
+    "contextEmpty": "Sem mensagens anteriores nesta conversa."
   },
   "audit": {
     "title": "Simulação e Auditoria",
@@ -158,7 +164,14 @@
     "manualReplyHint": "Responder manualmente pausa a automação nesta conversa pelo tempo configurado.",
     "replyQueued": "Resposta adicionada à fila de envio.",
     "resumedToast": "Automação retomada para esta conversa.",
-    "emptyDescription": "Mensagens recebidas por WhatsApp e E-mail aparecerão aqui em tempo real."
+    "emptyDescription": "Mensagens recebidas por WhatsApp e E-mail aparecerão aqui em tempo real.",
+    "backToList": "Voltar às conversas",
+    "loadOlder": "Carregar mensagens anteriores",
+    "searchPlaceholder": "Buscar por nome, telefone ou e-mail...",
+    "senderAi": "IA",
+    "senderCopilot": "Copiloto",
+    "senderManual": "Manual",
+    "sendShortcutHint": "Ctrl+Enter para enviar"
   },
   "guidelines": {
     "title": "Orientações e Avaliação",
@@ -197,8 +210,13 @@
     "history": "Histórico de Disparos",
     "savedToast": "Template salvo.",
     "deletedToast": "Template excluído.",
-    "dispatchedToast": "Disparo concluído.",
-    "emptyDescription": "Crie templates reutilizáveis com {CLIENTE} para avisos rápidos."
+    "dispatchedToast": "Disparo enfileirado com sucesso.",
+    "emptyDescription": "Crie templates reutilizáveis com {CLIENTE} para avisos rápidos.",
+    "variablesTitle": "Variáveis adicionais do template",
+    "variablePlaceholder": "Valor para {{name}}",
+    "selectAll": "Selecionar todos",
+    "clearSelection": "Limpar",
+    "filterClientsPlaceholder": "Filtrar clientes..."
   },
   "clients": {
     "title": "Clientes",

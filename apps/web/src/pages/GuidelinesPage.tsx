@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { BookOpen, Pencil, Play, Trash2 } from "lucide-react";
+import { BookOpen, Pencil, Play, Search, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   AIDecisionAction,
@@ -16,6 +16,7 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
   const { t } = useTranslation();
   const toast = useToast();
   const [tab, setTab] = useState<"guidelines" | "evals">("guidelines");
+  const [search, setSearch] = useState("");
   const [guidelines, setGuidelines] = useState<Guideline[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -37,8 +38,8 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
   const [runningEvals, setRunningEvals] = useState(false);
 
   const loadGuidelines = useCallback(async () => {
-    setGuidelines(await api.listGuidelines());
-  }, [api]);
+    setGuidelines(await api.listGuidelines(search || undefined));
+  }, [api, search]);
 
   const loadEvals = useCallback(async () => {
     setEvals(await api.listEvals());
@@ -139,7 +140,19 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">{t("guidelines.title")}</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === "guidelines" && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                aria-label={t("common.search")}
+                className="w-52 rounded-xl border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-sm dark:border-slate-700 dark:bg-slate-900"
+                placeholder={t("common.search")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setTab("guidelines")}

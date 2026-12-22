@@ -90,7 +90,9 @@
     "deleteTemplateTitle": "Delete template",
     "deleteTemplateMessage": "Are you sure you want to permanently delete this template?",
     "logoutWhatsAppTitle": "Disconnect WhatsApp session",
-    "logoutWhatsAppMessage": "Your current session will be cleared and you will need to scan a new QR code to reconnect."
+    "logoutWhatsAppMessage": "Your current session will be cleared and you will need to scan a new QR code to reconnect.",
+    "dispatchTemplateTitle": "Confirm batch dispatch",
+    "dispatchTemplateMessage": "You are about to send template {{triggerKey}} to {{count}} client(s) via {{channels}}. Continue?"
   },
   "notifications": {
     "newDraftTitle": "New Copilot draft",
@@ -133,7 +135,11 @@
     "shortcutHint": "Tip: press Ctrl+Enter to approve and send",
     "approvedToast": "Draft approved and queued for sending.",
     "rejectedToast": "Draft discarded.",
-    "emptyDescription": "New AI drafts will appear here automatically in real time."
+    "emptyDescription": "New AI drafts will appear here automatically in real time.",
+    "viewContext": "View context",
+    "hideContext": "Hide context",
+    "openConversation": "Open in Inbox",
+    "contextEmpty": "No prior messages in this conversation."
   },
   "audit": {
     "title": "Simulation & Audit",
@@ -158,7 +164,14 @@
     "manualReplyHint": "Sending a manual reply pauses automation for this conversation during the configured handoff window.",
     "replyQueued": "Reply queued for delivery.",
     "resumedToast": "Automation resumed for this conversation.",
-    "emptyDescription": "Incoming WhatsApp and Email messages will appear here in real time."
+    "emptyDescription": "Incoming WhatsApp and Email messages will appear here in real time.",
+    "backToList": "Back to conversations",
+    "loadOlder": "Load older messages",
+    "searchPlaceholder": "Search by name, phone or email...",
+    "senderAi": "AI",
+    "senderCopilot": "Copilot",
+    "senderManual": "Manual",
+    "sendShortcutHint": "Ctrl+Enter to send"
   },
   "guidelines": {
     "title": "Guidelines & Evaluation",
@@ -197,8 +210,13 @@
     "history": "Dispatch History",
     "savedToast": "Template saved.",
     "deletedToast": "Template deleted.",
-    "dispatchedToast": "Dispatch completed.",
-    "emptyDescription": "Create reusable templates with {CLIENTE} for fast client updates."
+    "dispatchedToast": "Dispatch queued successfully.",
+    "emptyDescription": "Create reusable templates with {CLIENTE} for fast client updates.",
+    "variablesTitle": "Additional template variables",
+    "variablePlaceholder": "Value for {{name}}",
+    "selectAll": "Select all",
+    "clearSelection": "Clear",
+    "filterClientsPlaceholder": "Filter clients..."
   },
   "clients": {
     "title": "Clients",

@@ -209,12 +209,22 @@ export class ApiClient {
   }
 
   // Conversations
-  listConversations(channel?: "email" | "whatsapp"): Promise<Conversation[]> {
-    const qs = channel ? `?channel=${channel}` : "";
+  listConversations(channel?: "email" | "whatsapp", search?: string): Promise<Conversation[]> {
+    const params = new URLSearchParams();
+    if (channel) params.set("channel", channel);
+    if (search?.trim()) params.set("search", search.trim());
+    const qs = params.toString() ? `?${params.toString()}` : "";
     return this.request(`/api/conversations${qs}`);
   }
-  getConversationMessages(id: string): Promise<Message[]> {
-    return this.request(`/api/conversations/${id}/messages`);
+  getConversationMessages(
+    id: string,
+    options?: { limit?: number; before?: string },
+  ): Promise<Message[]> {
+    const params = new URLSearchParams();
+    if (options?.limit) params.set("limit", String(options.limit));
+    if (options?.before) params.set("before", options.before);
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return this.request(`/api/conversations/${id}/messages${qs}`);
   }
   resumeConversation(id: string): Promise<Conversation> {
     return this.request(`/api/conversations/${id}/resume`, { method: "POST" });

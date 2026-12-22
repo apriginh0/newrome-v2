@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Play, Send, Square } from "lucide-react";
+import { AlertTriangle, Play, Send, ShieldAlert, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AIAuditSummary, AppSettings } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -18,6 +18,26 @@ interface DashboardPageProps {
   onRefreshStatus: () => void;
 }
 
+type SimMessage =
+  | { role: "user"; text: string }
+  | {
+      role: "ai";
+      action: string;
+      confidence: number;
+      replyText: string | null;
+      reason: string;
+      guardrailBlocked: boolean;
+      error?: string;
+    };
+
+const ACTION_BADGE_MAP: Record<string, string> = {
+  reply: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+  draft: "bg-brand-100 text-brand-800 dark:bg-brand-950/60 dark:text-brand-300",
+  escalate: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  ignore: "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+  error: "bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300",
+};
+
 export function DashboardPage({
   api,
   status,
@@ -32,9 +52,7 @@ export function DashboardPage({
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [guidelinesCount, setGuidelinesCount] = useState(0);
   const [chatInput, setChatInput] = useState("");
-  const [chatMessages, setChatMessages] = useState<Array<{ role: "user" | "ai"; text: string }>>(
-    [],
-  );
+  const [chatMessages, setChatMessages] = useState<SimMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
 
@@ -89,15 +107,33 @@ export function DashboardPage({
     setBusy(true);
     try {
       const res = await api.testChat(text);
-      const reply = res.decision.replyText
-        ? `[${res.decision.action} | ${Math.round(res.decision.confidence * 100)}%] ${res.decision.replyText}`
-        : `[${res.decision.action} | ${Math.round(res.decision.confidence * 100)}%] ${res.decision.reason}`;
-      setChatMessages((prev) => [...prev, { role: "ai", text: reply }]);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          action: res.decision.action,
+          confidence: res.decision.confidence,
+          replyText: res.decision.replyText,
+          reason: res.decision.reason,
+          guardrailBlocked: res.guardrailBlocked,
+        },
+      ]);
       const nextSummary = await api.getAuditSummary();
       setSummary(nextSummary);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      setChatMessages((prev) => [...prev, { role: "ai", text: msg }]);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          action: "error",
+          confidence: 0,
+          replyText: null,
+          reason: msg,
+          guardrailBlocked: false,
+          error: msg,
+        },
+      ]);
       toast.error(msg);
     } finally {
       setBusy(false);
@@ -230,25 +266,55 @@ export function DashboardPage({
         </div>
       </div>
 
-      {/* Test Chat */}
+      {/* Test Chat Simulator */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <h2 className="mb-3 font-semibold">{t("dashboard.testChatTitle")}</h2>
-        <div className="mb-3 h-56 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-sm dark:border-slate-800 dark:bg-slate-950/40">
+        <div className="mb-3 h-64 space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm dark:border-slate-800 dark:bg-slate-950/40">
           {chatMessages.length === 0 ? (
             <p className="text-slate-400">{t("common.empty")}</p>
           ) : (
-            chatMessages.map((msg, idx) => (
-              <div
-                key={idx}
-                className={`rounded-xl px-3.5 py-2 ${
-                  msg.role === "user"
-                    ? "ml-auto max-w-[80%] bg-brand-600 text-white"
-                    : "mr-auto max-w-[80%] bg-white shadow-2xs dark:bg-slate-800"
-                }`}
-              >
-                {msg.text}
-              </div>
-            ))
+            chatMessages.map((msg, idx) =>
+              msg.role === "user" ? (
+                <div
+                  key={idx}
+                  className="ml-auto max-w-[80%] rounded-2xl bg-brand-600 px-3.5 py-2 text-white"
+                >
+                  {msg.text}
+                </div>
+              ) : (
+                <div
+                  key={idx}
+                  className="mr-auto max-w-[88%] space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-semibold uppercase ${
+                        ACTION_BADGE_MAP[msg.action] ?? ACTION_BADGE_MAP["ignore"]
+                      }`}
+                    >
+                      {msg.action}
+                    </span>
+                    <span className="font-mono text-slate-500 tabular-nums">
+                      {t("copilot.confidence")}: {Math.round(msg.confidence * 100)}%
+                    </span>
+                    {msg.guardrailBlocked && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">
+                        <ShieldAlert className="h-3 w-3" />
+                        {t("audit.guardrail")}
+                      </span>
+                    )}
+                  </div>
+                  {msg.replyText && (
+                    <p className="whitespace-pre-wrap text-slate-900 dark:text-slate-100">
+                      {msg.replyText}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-500">
+                    <strong>{t("copilot.reason")}:</strong> {msg.reason}
+                  </p>
+                </div>
+              ),
+            )
           )}
         </div>
         <form onSubmit={handleChat} className="flex gap-2">
