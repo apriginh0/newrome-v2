@@ -1,0 +1,244 @@
+import crypto from "node:crypto";
+import type { EncryptedBackupEnvelope, RetentionRunResult } from "@newrome/shared";
+import type { DatabaseDriver } from "../db/driver.js";
+import type { SecretStore } from "../security/secret-store.js";
+
+interface BackupPayload {
+  clients: Record<string, unknown>[];
+  guidelines: Record<string, unknown>[];
+  templates: Record<string, unknown>[];
+  guideline_eval_cases: Record<string, unknown>[];
+  configs: Record<string, unknown>[];
+  secrets?: Record<string, string>;
+}
+
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
+
+export class BackupService {
+  constructor(
+    private readonly db: DatabaseDriver,
+    private readonly secretStore: SecretStore,
+  ) {}
+
+  exportEncrypted(password: string, includeSecrets = false): EncryptedBackupEnvelope {
+    const payload: BackupPayload = {
+      clients: this.db.all("SELECT * FROM clients"),
+      guidelines: this.db.all("SELECT * FROM guidelines"),
+      templates: this.db.all("SELECT * FROM templates"),
+      guideline_eval_cases: this.db.all("SELECT * FROM guideline_eval_cases"),
+      configs: this.db.all("SELECT * FROM configs WHERE key NOT LIKE 'secret:%'"),
+    };
+
+    if (includeSecrets) {
+      const secrets: Record<string, string> = {};
+      for (const name of this.secretStore.listSecretNames()) {
+        const value = this.secretStore.get(name);
+        if (value !== null) {
+          secrets[name] = value;
+        }
+      }
+      payload.secrets = secrets;
+    }
+
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.scryptSync(password, salt, 32, SCRYPT_PARAMS);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const ciphertext = Buffer.concat([
+      cipher.update(JSON.stringify(payload), "utf8"),
+      cipher.final(),
+    ]);
+    const authTag = cipher.getAuthTag();
+
+    return {
+      format: "newrome-backup",
+      version: 1,
+      createdAt: new Date().toISOString(),
+      kdf: "scrypt",
+      cipher: "aes-256-gcm",
+      saltB64: salt.toString("base64"),
+      ivB64: iv.toString("base64"),
+      authTagB64: authTag.toString("base64"),
+      ciphertextB64: ciphertext.toString("base64"),
+    };
+  }
+
+  importEncrypted(
+    password: string,
+    envelope: EncryptedBackupEnvelope,
+  ): {
+    clients: number;
+    guidelines: number;
+    templates: number;
+    evalCases: number;
+  } {
+    const salt = Buffer.from(envelope.saltB64, "base64");
+    const iv = Buffer.from(envelope.ivB64, "base64");
+    const authTag = Buffer.from(envelope.authTagB64, "base64");
+    const ciphertext = Buffer.from(envelope.ciphertextB64, "base64");
+
+    const key = crypto.scryptSync(password, salt, 32, SCRYPT_PARAMS);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(authTag);
+
+    let decoded: string;
+    try {
+      decoded = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+    } catch {
+      throw new Error("Failed to decrypt backup: invalid password or corrupted file");
+    }
+
+    const payload = JSON.parse(decoded) as BackupPayload;
+
+    this.db.transaction(() => {
+      for (const c of payload.clients ?? []) {
+        this.db.run(
+          `INSERT INTO clients (id, name, email, whatsapp, notes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             email = excluded.email,
+             whatsapp = excluded.whatsapp,
+             notes = excluded.notes,
+             updated_at = excluded.updated_at`,
+          String(c["id"]),
+          String(c["name"]),
+          (c["email"] as string | null) ?? null,
+          (c["whatsapp"] as string | null) ?? null,
+          (c["notes"] as string | null) ?? null,
+          String(c["created_at"]),
+          String(c["updated_at"]),
+        );
+      }
+
+      for (const g of payload.guidelines ?? []) {
+        this.db.run(
+          `INSERT INTO guidelines (id, title, question, answer, category, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             question = excluded.question,
+             answer = excluded.answer,
+             category = excluded.category,
+             enabled = excluded.enabled,
+             updated_at = excluded.updated_at`,
+          String(g["id"]),
+          String(g["title"]),
+          String(g["question"]),
+          String(g["answer"]),
+          (g["category"] as string | null) ?? null,
+          Number(g["enabled"] ?? 1),
+          String(g["created_at"]),
+          String(g["updated_at"]),
+        );
+      }
+
+      for (const t of payload.templates ?? []) {
+        this.db.run(
+          `INSERT INTO templates (id, trigger_key, subject, body, variables_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             trigger_key = excluded.trigger_key,
+             subject = excluded.subject,
+             body = excluded.body,
+             variables_json = excluded.variables_json,
+             updated_at = excluded.updated_at`,
+          String(t["id"]),
+          String(t["trigger_key"]),
+          String(t["subject"]),
+          String(t["body"]),
+          String(t["variables_json"] ?? "[]"),
+          String(t["created_at"]),
+          String(t["updated_at"]),
+        );
+      }
+
+      for (const e of payload.guideline_eval_cases ?? []) {
+        this.db.run(
+          `INSERT INTO guideline_eval_cases
+           (id, name, input_message, expected_action, expected_substring, last_passed, last_actual_action, last_run_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             input_message = excluded.input_message,
+             expected_action = excluded.expected_action,
+             expected_substring = excluded.expected_substring,
+             updated_at = excluded.updated_at`,
+          String(e["id"]),
+          String(e["name"]),
+          String(e["input_message"]),
+          String(e["expected_action"]),
+          (e["expected_substring"] as string | null) ?? null,
+          e["last_passed"] === null || e["last_passed"] === undefined
+            ? null
+            : Number(e["last_passed"]),
+          (e["last_actual_action"] as string | null) ?? null,
+          (e["last_run_at"] as string | null) ?? null,
+          String(e["created_at"]),
+          String(e["updated_at"]),
+        );
+      }
+
+      for (const cfg of payload.configs ?? []) {
+        const key = String(cfg["key"]);
+        if (key.startsWith("secret:")) {
+          continue;
+        }
+        this.db.run(
+          `INSERT INTO configs (key, value_json, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+          key,
+          String(cfg["value_json"]),
+          String(cfg["updated_at"]),
+        );
+      }
+
+      if (payload.secrets) {
+        for (const [name, value] of Object.entries(payload.secrets)) {
+          this.secretStore.set(name, value);
+        }
+      }
+    });
+
+    return {
+      clients: payload.clients?.length ?? 0,
+      guidelines: payload.guidelines?.length ?? 0,
+      templates: payload.templates?.length ?? 0,
+      evalCases: payload.guideline_eval_cases?.length ?? 0,
+    };
+  }
+
+  runRetentionCleanup(retentionDays: number, now = new Date()): RetentionRunResult {
+    const cutoffIso = new Date(now.getTime() - retentionDays * 86_400_000).toISOString();
+
+    return this.db.transaction(() => {
+      const deletedMessages = this.db.run(
+        "DELETE FROM messages WHERE created_at < ?",
+        cutoffIso,
+      ).changes;
+      const deletedConversations = this.db.run(
+        `DELETE FROM conversations
+         WHERE last_message_at < ?
+         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id)`,
+        cutoffIso,
+      ).changes;
+      const deletedAuditLogs = this.db.run(
+        "DELETE FROM ai_audit_logs WHERE created_at < ?",
+        cutoffIso,
+      ).changes;
+      const deletedDedupEntries = this.db.run(
+        "DELETE FROM message_dedup WHERE processed_at < ?",
+        cutoffIso,
+      ).changes;
+
+      return {
+        deletedMessages,
+        deletedConversations,
+        deletedAuditLogs,
+        deletedDedupEntries,
+        cutoffIso,
+      };
+    });
+  }
+}

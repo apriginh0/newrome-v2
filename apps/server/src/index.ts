@@ -1,26 +1,41 @@
 import { fileURLToPath } from "node:url";
-import Fastify from "fastify";
-import { APP_VERSION } from "@newrome/shared";
+import { createApp } from "./api/server.js";
 
-export function buildServer() {
-  const app = Fastify({ logger: true });
+export { createApp } from "./api/server.js";
 
-  app.get("/health", async () => {
-    return { status: "ok", version: APP_VERSION };
-  });
+export async function startServer() {
+  const port = Number(process.env["PORT"] ?? 3456);
+  const host = process.env["HOST"] ?? "127.0.0.1";
+  const ctx = await createApp({ logger: true });
 
-  return app;
+  await ctx.app.listen({ port, host });
+  ctx.app.log.info(
+    { host, port, tokenProvided: Boolean(process.env["NEWROME_API_TOKEN"]) },
+    "NewRome v2 server ready",
+  );
+  if (!process.env["NEWROME_API_TOKEN"]) {
+    ctx.app.log.warn(
+      { apiToken: ctx.securityPolicy.authToken },
+      "Generated ephemeral API token (set NEWROME_API_TOKEN for headless deployments)",
+    );
+  }
+
+  const shutdown = async () => {
+    await ctx.close();
+    process.exit(0);
+  };
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
+
+  return ctx;
 }
 
 const isDirectExecution =
   process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1];
 
 if (isDirectExecution) {
-  const port = Number(process.env.PORT ?? 3456);
-  const host = process.env.HOST ?? "127.0.0.1";
-  const server = buildServer();
-  server.listen({ port, host }).catch((err) => {
-    server.log.error(err);
+  startServer().catch((err) => {
+    console.error(err);
     process.exit(1);
   });
 }

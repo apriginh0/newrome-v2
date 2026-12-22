@@ -1,0 +1,208 @@
+import type { DatabaseDriver } from "./driver.js";
+
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: "001_initial",
+    sql: `
+      CREATE TABLE IF NOT EXISTS clients (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT,
+        whatsapp TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_clients_email ON clients(email);
+      CREATE INDEX IF NOT EXISTS idx_clients_whatsapp ON clients(whatsapp);
+
+      CREATE TABLE IF NOT EXISTS guidelines (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        question TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        category TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS templates (
+        id TEXT PRIMARY KEY,
+        trigger_key TEXT NOT NULL UNIQUE,
+        subject TEXT NOT NULL,
+        body TEXT NOT NULL,
+        variables_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        channel TEXT NOT NULL CHECK(channel IN ('email', 'whatsapp')),
+        external_id TEXT NOT NULL,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        contact_name TEXT NOT NULL,
+        contact_address TEXT NOT NULL,
+        human_paused_until TEXT,
+        last_message_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(channel, external_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_conversations_last_msg ON conversations(last_message_at DESC);
+
+      CREATE TABLE IF NOT EXISTS messages (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL CHECK(channel IN ('email', 'whatsapp')),
+        direction TEXT NOT NULL CHECK(direction IN ('inbound', 'outbound')),
+        sender TEXT NOT NULL,
+        body TEXT NOT NULL,
+        media_type TEXT,
+        external_message_id TEXT,
+        is_simulation INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at);
+
+      CREATE TABLE IF NOT EXISTS pending_drafts (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL CHECK(channel IN ('email', 'whatsapp')),
+        incoming_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+        suggested_reply TEXT NOT NULL,
+        edited_reply TEXT,
+        confidence REAL NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('reply', 'draft', 'ignore', 'escalate')),
+        reason TEXT NOT NULL,
+        matched_guideline_ids_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL CHECK(status IN ('pending', 'approved', 'rejected', 'expired')) DEFAULT 'pending',
+        approval_code TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_drafts_status ON pending_drafts(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS outbound_queue (
+        id TEXT PRIMARY KEY,
+        channel TEXT NOT NULL CHECK(channel IN ('email', 'whatsapp')),
+        recipient TEXT NOT NULL,
+        subject TEXT,
+        body TEXT NOT NULL,
+        in_reply_to TEXT,
+        references_header TEXT,
+        conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+        status TEXT NOT NULL CHECK(status IN ('queued', 'sending', 'sent', 'failed', 'cancelled')) DEFAULT 'queued',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at TEXT NOT NULL,
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        sent_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_outbound_queue_status ON outbound_queue(status, next_attempt_at);
+
+      CREATE TABLE IF NOT EXISTS template_dispatches (
+        id TEXT PRIMARY KEY,
+        template_id TEXT NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        channel TEXT NOT NULL CHECK(channel IN ('email', 'whatsapp')),
+        recipient TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        rendered_body TEXT NOT NULL,
+        source TEXT NOT NULL CHECK(source IN ('ui', 'remote_email')),
+        status TEXT NOT NULL CHECK(status IN ('sent', 'failed', 'queued')),
+        error TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS ai_audit_logs (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+        channel TEXT NOT NULL CHECK(channel IN ('email', 'whatsapp', 'test')),
+        mode TEXT NOT NULL CHECK(mode IN ('simulation', 'copilot', 'autonomous', 'hybrid')),
+        provider TEXT NOT NULL,
+        model TEXT NOT NULL,
+        prompt_version TEXT NOT NULL,
+        action TEXT NOT NULL CHECK(action IN ('reply', 'draft', 'ignore', 'escalate')),
+        confidence REAL NOT NULL,
+        reason TEXT NOT NULL,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        estimated_cost_usd REAL NOT NULL DEFAULT 0,
+        guardrail_blocked INTEGER NOT NULL DEFAULT 0,
+        guardrail_reason TEXT,
+        pii_masked INTEGER NOT NULL DEFAULT 0,
+        simulated_reply TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_created_at ON ai_audit_logs(created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS guideline_eval_cases (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        input_message TEXT NOT NULL,
+        expected_action TEXT NOT NULL CHECK(expected_action IN ('reply', 'draft', 'ignore', 'escalate')),
+        expected_substring TEXT,
+        last_passed INTEGER,
+        last_actual_action TEXT,
+        last_run_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS message_dedup (
+        channel TEXT NOT NULL CHECK(channel IN ('email', 'whatsapp')),
+        external_message_id TEXT NOT NULL,
+        processed_at TEXT NOT NULL,
+        PRIMARY KEY(channel, external_message_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS configs (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
+];
+
+export function runMigrations(db: DatabaseDriver): number[] {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+  `);
+
+  const applied = new Set(
+    db.all<{ version: number }>("SELECT version FROM schema_migrations").map((row) => row.version),
+  );
+
+  const newlyApplied: number[] = [];
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) {
+      continue;
+    }
+    db.transaction(() => {
+      db.exec(migration.sql);
+      db.run(
+        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+        migration.version,
+        migration.name,
+        new Date().toISOString(),
+      );
+    });
+    newlyApplied.push(migration.version);
+  }
+
+  return newlyApplied;
+}
