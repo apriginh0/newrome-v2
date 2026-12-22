@@ -162,8 +162,22 @@ export function DashboardPage({
         onSamplesLoaded={() => void loadDashboardData()}
       />
 
-      {/* Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Metrics & ROI */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs font-medium text-slate-500">{t("dashboard.autoResolved")}</p>
+          <p className="mt-1.5 text-2xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
+            {(summary?.autoRepliedCount ?? 0) + (summary?.copilotApprovedCount ?? 0)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs font-medium text-slate-500">{t("dashboard.timeSaved")}</p>
+          <p className="mt-1.5 text-2xl font-bold text-brand-600 tabular-nums dark:text-brand-400">
+            {(summary?.estimatedMinutesSaved ?? 0) >= 60
+              ? `${((summary?.estimatedMinutesSaved ?? 0) / 60).toFixed(1)} ${t("dashboard.hoursShort")}`
+              : `${summary?.estimatedMinutesSaved ?? 0} ${t("dashboard.minutesShort")}`}
+          </p>
+        </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500">{t("dashboard.pendingDrafts")}</p>
           <p className="mt-1.5 text-2xl font-bold tabular-nums">{status.pendingDraftsCount}</p>

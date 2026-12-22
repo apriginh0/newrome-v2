@@ -14,26 +14,31 @@
 | Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                 | Concluída | 65/65 passando |
 | Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Concluída | 72/72 passando |
 | v2.0-RC  | Plano Conjunto Engenharia + Design (Frentes A, B e C)            | Concluída | 82/82 passando |
+| v2.0 GA  | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial  | Concluída | 93/93 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-- `npm run test:coverage`: **32 arquivos, 82/82 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **67.54% Stmts | 56.42% Branch | 59.71% Funcs | 69.31% Lines**
+- `npm run test:coverage`: **34 arquivos, 93/93 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **67.65% Stmts | 57.28% Branch | 60.45% Funcs | 69.24% Lines**
   - `apps/server/src/db`: **100%**
-  - `packages/shared/src/schemas`: **94.33% Stmts**
+  - `apps/server/src/services/plan-capabilities.ts`: **100%**
+  - `packages/shared/src/schemas`: **94.64% Stmts**
   - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
   - `apps/server/src/services/settings-service.ts`: **95.23% Stmts**
-  - `apps/server/src/ai/post-validator.ts`: **94.73% Stmts**
+  - `apps/server/src/ai/post-validator.ts`: **95.23% Stmts / 93.33% Branch**
+  - `apps/server/src/services/backup-service.ts`: **92.42% Stmts**
   - `apps/desktop/src/tray-support.ts`: **92.30% Stmts / 100% Funcs**
   - `apps/server/src/services/conversation-service.ts`: **92.18% Stmts**
-  - `apps/server/src/services/backup-service.ts`: **91.52% Stmts**
   - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
   - `apps/server/src/services/guideline-service.ts`: **89.61% Stmts**
+  - `apps/server/src/services/client-service.ts`: **89.43% Stmts / 91.79% Lines**
+  - `apps/server/src/services/csv-service.ts`: **87.30% Stmts**
+  - `apps/server/src/channels/email-filters.ts`: **83.14% Stmts**
   - `apps/server/src/services/template-dispatch-service.ts`: **81.96% Stmts / 89.09% Lines**
-  - `apps/web/src/pages`: **60.00% Stmts / 61.22% Lines**
+  - `apps/web/src/pages`: **59.53% Stmts / 60.51% Lines** (`TemplatesPage` 75.16%, `CopilotPage` 72.34%, `ConversationsPage` 71.69%)
 
 ---
 
@@ -147,3 +152,31 @@
   - `SettingsPage` reorganizada em 5 abas (`IA e Operação`, `E-mail`, `WhatsApp`, `Segurança e Backup`, `Diagnóstico`) + seletor rápido de idioma no cabeçalho, opções técnicas recolhidas em _"Opções avançadas"_, 100% dos `<select>` em linguagem humana (`pt`/`en`) e barra flutuante de alterações não salvas (_Descartar_ / _Salvar_).
   - `TokenGate` alinhado ao design system Indigo, `PanicBanner` evoluído para Topbar Operacional compacta (modo atual + status ao vivo dos canais + Pânico) e `ConfirmModal` com foco inicial seguro em _Cancelar_, focus-trap por `Tab`/`Shift+Tab` e restauração de foco ao fechar.
 - **Validação Final v2.0-RC:** `npm run check` e `npm run test:coverage` com **exit code 0** (**32/32 arquivos, 82/82 testes**, **67.54% Stmts / 69.31% Lines**).
+
+---
+
+## Plano v2.0 GA (General Availability) — 3 Frentes
+
+- **Frente 1 — Blindagem IA, Anti-Ban & Dados (`32303d2`):**
+  - Bloqueio de vazamento de placeholders de PII (`[CPF]`, `[CNPJ]`, `[PROCESSO_CNJ]`, `[TELEFONE]`, `[EMAIL]`) em `post-validator.ts` (evitando respostas robóticas ao cliente).
+  - Matching flexível do 9º dígito brasileiro (`buildBrazilPhoneVariants`) para JIDs WhatsApp legados de 12 dígitos vs 13 dígitos + bloqueio de contatos duplicados (`409`).
+  - `stripQuotedEmailReply()` em `email-filters.ts` removendo threads citadas (`On ... wrote:`, `Em ... escreveu:`, `-----Original Message-----`, linhas `>`) antes de enviar ao modelo de IA.
+  - Migração `005_ga_hardening` com índice `idx_outbound_queue_channel_sent_at` para rate limit persistente em SQLite (sobrevive a reinícios) + teto diário `maxMessagesPerDay` (padrão 250).
+  - Compliance LGPD Art. 18: expurgo opcional de histórico ao excluir cliente (`DELETE /api/clients/:id?purgeHistory=true`), dossiê individual exportável (`GET /api/clients/:id/dossier`) e backup criptografado com opção `includeHistory` (padrão `false`, metadados + mensagens opcionais).
+  - Detecção de contatos WhatsApp frios (`POST /api/templates/check-cold`) sem interação prévia para alerta anti-ban.
+  - Importação/exportação CSV RFC 4180 (detecção automática de `,` vs `;` do Excel BR e remoção de BOM UTF-8) para Clientes, Orientações e Auditoria (`csv-service.ts`).
+  - Contadores de ROI operacional em `AIEngine.getAuditSummary()` (`autoRepliedCount`, `draftedCount`, `estimatedMinutesSaved`) e arquitetura de licenciamento/planos (`plan-capabilities.ts` com perfis `self_hosted`, `free` e `pro`).
+- **Frente 2 — Ativação em 2 Minutos & UX Final (`d53d62f`):**
+  - Presets de 1 clique em `SettingsPage` para IA (OpenAI, Google Gemini, Anthropic Claude, Groq, OpenRouter, Ollama + `<datalist>` de modelos recomendados) e E-mail (Gmail, Outlook/365, Zoho, iCloud + dicas contextuais de Senha de App).
+  - Controles de `maxMessagesPerDay` (teto diário anti-ban) e `includeHistoryBackup` (backup completo com histórico) em Configurações.
+  - Guardião de alterações não salvas (`hasUnsavedSettings`) interceptando troca de página via `ConfirmModal` e fechamento de aba via `beforeunload`.
+  - Botão de bloqueio/saída de sessão na `Sidebar` para modo Web/Headless.
+  - `AuditPage` evoluída com carimbo de data/hora, filtro por ação, filtro "Somente bloqueios de guardrail", expansão da resposta simulada/original (`simulatedReply`) e exportação CSV.
+  - `CopilotPage` exibindo títulos reais das orientações correspondentes como chips, barra de busca e contador ao vivo de caracteres vs `maxReplyChars`.
+- **Frente 3 — Escala Comercial & Produto:**
+  - `ClientsPage`: importação/exportação CSV, botão de exportação de dossiê LGPD por cliente e checkbox de expurgo completo do histórico LGPD dentro do `ConfirmModal` de exclusão.
+  - `GuidelinesPage`: importação e exportação CSV de orientações.
+  - `DashboardPage`: cards de ROI operacional (_Resolvidos pela IA_ e _Tempo economizado_).
+  - `TemplatesPage`: consulta automática `checkColdWhatsAppContacts()` exibindo aviso âmbar anti-ban no `ConfirmModal` antes de disparos em lote para contatos frios no WhatsApp.
+  - Cobertura de testes UI adicionada em `apps/web/src/pages/ga.test.tsx` (6 novos cenários cobrindo presets 1-clique, auditoria, copiloto, LGPD, anti-ban frio e ROI).
+- **Validação Final v2.0 GA:** `npm run check` e `npm run test:coverage` com **exit code 0** (**34/34 arquivos, 93/93 testes**, **67.65% Stmts / 69.24% Lines**).

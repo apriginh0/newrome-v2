@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Pencil, Trash2, Users } from "lucide-react";
+import { Download, FileDown, Pencil, Trash2, Upload, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -14,6 +14,7 @@ export function ClientsPage({ api }: { api: ApiClient }) {
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [purgeHistory, setPurgeHistory] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -65,12 +66,67 @@ export function ClientsPage({ api }: { api: ApiClient }) {
   const handleConfirmDelete = async () => {
     if (!deleteId) return;
     const id = deleteId;
+    const shouldPurge = purgeHistory;
     setDeleteId(null);
+    setPurgeHistory(false);
     try {
-      await api.deleteClient(id);
+      const res = await api.deleteClient(id, shouldPurge);
       if (editingId === id) resetForm();
       await load();
-      toast.info(t("clients.deletedToast"));
+      if (shouldPurge) {
+        toast.info(t("clients.purgedToast", { conversations: res.purgedConversations ?? 0 }));
+      } else {
+        toast.info(t("clients.deletedToast"));
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleExportDossier = async (client: Client) => {
+    try {
+      const dossier = await api.exportClientDossier(client.id);
+      const blob = new Blob([JSON.stringify(dossier, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const slug =
+        client.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .slice(0, 32) || client.id;
+      a.download = `newrome-lgpd-dossier-${slug}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(t("clients.dossierExported"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      const csv = await api.exportClientsCsv();
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `newrome-clients-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleImportCsv = async (file: File) => {
+    try {
+      const text = await file.text();
+      const res = await api.importClientsCsv(text);
+      await load();
+      toast.success(
+        t("clients.csvImportedToast", { imported: res.imported, skipped: res.skipped }),
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     }
@@ -80,12 +136,36 @@ export function ClientsPage({ api }: { api: ApiClient }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">{t("clients.title")}</h1>
-        <input
-          className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-          placeholder={t("common.search")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            placeholder={t("common.search")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+            <Upload className="h-3.5 w-3.5" />
+            {t("clients.importCsv")}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleImportCsv(file);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => void handleExportCsv()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {t("clients.exportCsv")}
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -111,6 +191,15 @@ export function ClientsPage({ api }: { api: ApiClient }) {
                 <div className="flex gap-1">
                   <button
                     type="button"
+                    title={t("clients.exportDossier")}
+                    aria-label={t("clients.exportDossier")}
+                    onClick={() => void handleExportDossier(c)}
+                    className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <FileDown className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
                     aria-label={t("common.edit")}
                     onClick={() => {
                       setEditingId(c.id);
@@ -126,7 +215,10 @@ export function ClientsPage({ api }: { api: ApiClient }) {
                   <button
                     type="button"
                     aria-label={t("common.delete")}
-                    onClick={() => setDeleteId(c.id)}
+                    onClick={() => {
+                      setPurgeHistory(false);
+                      setDeleteId(c.id);
+                    }}
                     className="rounded-lg p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -206,8 +298,21 @@ export function ClientsPage({ api }: { api: ApiClient }) {
         message={t("confirm.deleteClientMessage")}
         confirmLabel={t("common.delete")}
         onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => setDeleteId(null)}
-      />
+        onCancel={() => {
+          setDeleteId(null);
+          setPurgeHistory(false);
+        }}
+      >
+        <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={purgeHistory}
+            onChange={(e) => setPurgeHistory(e.target.checked)}
+          />
+          <span>{t("clients.purgeHistoryOption")}</span>
+        </label>
+      </ConfirmModal>
     </div>
   );
 }

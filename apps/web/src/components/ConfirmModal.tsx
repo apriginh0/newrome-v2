@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +10,7 @@ export interface ConfirmModalProps {
   cancelLabel?: string;
   variant?: "danger" | "primary";
   busy?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -25,6 +26,7 @@ export function ConfirmModal({
   cancelLabel,
   variant = "danger",
   busy = false,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -106,6 +108,8 @@ export function ConfirmModal({
             <p className="text-sm text-slate-600 dark:text-slate-300">{message}</p>
           </div>
         </div>
+
+        {children && <div className="pt-1">{children}</div>}
 
         <div className="flex justify-end gap-2 pt-2">
           <button

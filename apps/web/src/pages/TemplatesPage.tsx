@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { FileText, Pencil, Search, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, FileText, Pencil, Search, Send, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Client, Template, TemplateDispatchLog } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -28,6 +28,7 @@ export function TemplatesPage({ api, refreshTick = 0 }: { api: ApiClient; refres
   const [variables, setVariables] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<{ subject: string; body: string } | null>(null);
   const [confirmDispatchOpen, setConfirmDispatchOpen] = useState(false);
+  const [coldWhatsAppCount, setColdWhatsAppCount] = useState(0);
   const [dispatching, setDispatching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -136,6 +137,21 @@ export function TemplatesPage({ api, refreshTick = 0 }: { api: ApiClient; refres
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const requestConfirmDispatch = async () => {
+    if (!canDispatch) return;
+    if (channels.includes("whatsapp")) {
+      try {
+        const res = await api.checkColdWhatsAppContacts(selectedClientIds);
+        setColdWhatsAppCount(Array.isArray(res.coldClientIds) ? res.coldClientIds.length : 0);
+      } catch {
+        setColdWhatsAppCount(0);
+      }
+    } else {
+      setColdWhatsAppCount(0);
+    }
+    setConfirmDispatchOpen(true);
   };
 
   const executeDispatch = async () => {
@@ -402,7 +418,7 @@ export function TemplatesPage({ api, refreshTick = 0 }: { api: ApiClient; refres
           <button
             type="button"
             disabled={!canDispatch || dispatching}
-            onClick={() => setConfirmDispatchOpen(true)}
+            onClick={() => void requestConfirmDispatch()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
@@ -467,8 +483,18 @@ export function TemplatesPage({ api, refreshTick = 0 }: { api: ApiClient; refres
         })}
         confirmLabel={t("templates.dispatchNow")}
         onConfirm={() => void executeDispatch()}
-        onCancel={() => setConfirmDispatchOpen(false)}
-      />
+        onCancel={() => {
+          setConfirmDispatchOpen(false);
+          setColdWhatsAppCount(0);
+        }}
+      >
+        {coldWhatsAppCount > 0 && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{t("templates.coldWarning", { count: coldWhatsAppCount })}</span>
+          </div>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

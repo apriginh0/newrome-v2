@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { BookOpen, Pencil, Play, Search, Trash2 } from "lucide-react";
+import { BookOpen, Download, Pencil, Play, Search, Trash2, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   AIDecisionAction,
@@ -136,22 +136,74 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
     }
   };
 
+  const handleExportCsv = async () => {
+    try {
+      const csv = await api.exportGuidelinesCsv();
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `newrome-guidelines-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleImportCsv = async (file: File) => {
+    try {
+      const text = await file.text();
+      const res = await api.importGuidelinesCsv(text);
+      await loadGuidelines();
+      toast.success(
+        t("guidelines.csvImportedToast", { imported: res.imported, skipped: res.skipped }),
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">{t("guidelines.title")}</h1>
         <div className="flex flex-wrap items-center gap-2">
           {tab === "guidelines" && (
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                aria-label={t("common.search")}
-                className="w-52 rounded-xl border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-sm dark:border-slate-700 dark:bg-slate-900"
-                placeholder={t("common.search")}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
+            <>
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  aria-label={t("common.search")}
+                  className="w-48 rounded-xl border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  placeholder={t("common.search")}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+                <Upload className="h-3.5 w-3.5" />
+                {t("guidelines.importCsv")}
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleImportCsv(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleExportCsv()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t("guidelines.exportCsv")}
+              </button>
+            </>
           )}
           <button
             type="button"
