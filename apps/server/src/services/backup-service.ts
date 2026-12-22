@@ -194,6 +194,19 @@ export class BackupService {
         );
       }
 
+      if ((payload.guidelines?.length ?? 0) > 0) {
+        const hasFts = this.db.get<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'guidelines_fts'",
+        );
+        if (hasFts) {
+          this.db.run("DELETE FROM guidelines_fts");
+          this.db.run(`
+            INSERT INTO guidelines_fts (guideline_id, title, question, answer)
+            SELECT id, title, question, answer FROM guidelines
+          `);
+        }
+      }
+
       if (payload.secrets) {
         for (const [name, value] of Object.entries(payload.secrets)) {
           this.secretStore.set(name, value);

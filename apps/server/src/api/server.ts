@@ -19,6 +19,7 @@ import {
 } from "@newrome/shared";
 import { NodeSqliteDriver, type DatabaseDriver } from "../db/driver.js";
 import { runMigrations } from "../db/migrations.js";
+import { LogStore } from "../logging/log-store.js";
 import { ensureSecureDir, resolveAppPaths } from "../paths.js";
 import { WsHub } from "../realtime/ws-hub.js";
 import { createDefaultMasterKeyProvider, SecretStore } from "../security/secret-store.js";
@@ -61,6 +62,7 @@ export interface AppContext {
   conversationService: ConversationService;
   backupService: BackupService;
   wsHub: WsHub;
+  logStore: LogStore;
   securityPolicy: SecurityPolicy;
   channelStates: Record<"email" | "whatsapp", ChannelState>;
   close: () => Promise<void>;
@@ -76,6 +78,7 @@ export interface CreateAppOptions {
   staticDir?: string;
   logger?: boolean;
   secretStore?: SecretStore;
+  logStore?: LogStore;
   authRateLimiter?: AuthRateLimiter;
   autoStartChannels?: boolean;
   registerExtraRoutes?: (ctx: AppContext) => void;
@@ -83,12 +86,20 @@ export interface CreateAppOptions {
 
 export async function createApp(options: CreateAppOptions = {}): Promise<AppContext> {
   const paths = resolveAppPaths(options.dataDir);
-  if (!options.dbDriver && (options.dbPath ?? paths.dbPath) !== ":memory:") {
+  const isMemoryDb = Boolean(options.dbDriver) || (options.dbPath ?? paths.dbPath) === ":memory:";
+  if (!isMemoryDb) {
     ensureSecureDir(paths.dataDir);
   }
 
   const db = options.dbDriver ?? new NodeSqliteDriver(options.dbPath ?? paths.dbPath);
   runMigrations(db);
+
+  const logStore =
+    options.logStore ??
+    new LogStore({
+      filePath: isMemoryDb ? null : paths.logFilePath,
+    });
+  logStore.info("server", "Database initialized and migrations applied");
 
   const secretStore =
     options.secretStore ?? new SecretStore(db, createDefaultMasterKeyProvider(paths.masterKeyPath));
@@ -175,6 +186,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
 
     const clientIp = req.ip || "127.0.0.1";
     if (rateLimiter.isBlocked(clientIp)) {
+      logStore.warn("auth", "Rate-limited request blocked", { ip: clientIp, path: urlPath });
       return reply.code(429).send({ error: "Too many failed authentication attempts" });
     }
 
@@ -410,7 +422,61 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
 
   app.post("/api/retention/run", async () => {
     const retentionDays = settingsService.getSettings().security.retentionDays;
-    return backupService.runRetentionCleanup(retentionDays);
+    const res = backupService.runRetentionCleanup(retentionDays);
+    logStore.info("retention", "Retention cleanup executed", {
+      deletedMessages: res.deletedMessages,
+      deletedAuditLogs: res.deletedAuditLogs,
+    });
+    return res;
+  });
+
+  // Diagnostics & Observability
+  app.get("/api/diagnostics/logs", async (req) => {
+    const query = req.query as { limit?: string };
+    const parsedLimit = Number(query.limit ?? 100);
+    const limit = Number.isFinite(parsedLimit) ? Math.max(1, Math.min(200, parsedLimit)) : 100;
+    return { entries: logStore.getRecent(limit) };
+  });
+
+  app.get("/api/diagnostics/bundle", async () => {
+    const settings = settingsService.getSettings();
+    const backend = secretStore.getBackendInfo();
+    const totals = db.get<{
+      totalCalls: number;
+      totalInputTokens: number;
+      totalOutputTokens: number;
+      totalEstimatedCostUsd: number;
+      guardrailBlocks: number;
+      simulationsCount: number;
+    }>(`
+      SELECT
+        count(*) as totalCalls,
+        coalesce(sum(input_tokens), 0) as totalInputTokens,
+        coalesce(sum(output_tokens), 0) as totalOutputTokens,
+        coalesce(sum(estimated_cost_usd), 0) as totalEstimatedCostUsd,
+        coalesce(sum(guardrail_blocked), 0) as guardrailBlocks,
+        coalesce(sum(CASE WHEN mode = 'simulation' THEN 1 ELSE 0 END), 0) as simulationsCount
+      FROM ai_audit_logs
+    `);
+
+    return logStore.buildDiagnosticBundle({
+      appVersion: APP_VERSION,
+      db,
+      operationMode: settings.operation.mode,
+      panicPaused: settings.operation.panicPaused,
+      storageBackend: backend.backend,
+      storageSecure: backend.secure,
+      channels: channelStates,
+      auditSummary: {
+        totalCalls: totals?.totalCalls ?? 0,
+        totalInputTokens: totals?.totalInputTokens ?? 0,
+        totalOutputTokens: totals?.totalOutputTokens ?? 0,
+        totalEstimatedCostUsd: Number((totals?.totalEstimatedCostUsd ?? 0).toFixed(6)),
+        guardrailBlocks: totals?.guardrailBlocks ?? 0,
+        simulationsCount: totals?.simulationsCount ?? 0,
+        byAction: {},
+      },
+    });
   });
 
   const ctx: AppContext = {
@@ -424,6 +490,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     conversationService,
     backupService,
     wsHub,
+    logStore,
     securityPolicy,
     channelStates,
     close: async () => {

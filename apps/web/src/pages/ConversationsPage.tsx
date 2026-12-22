@@ -83,11 +83,9 @@ export function ConversationsPage({
     if (!text) return;
     setSending(true);
     try {
-      const res = await api.replyConversation(selected.id, text);
+      const saved = await api.replyConversation(selected.id, text);
       setReplyText("");
-      setMessages((prev) =>
-        prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message],
-      );
+      setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
       await loadList();
       toast.success(t("conversations.replyQueued"));
     } catch (err) {

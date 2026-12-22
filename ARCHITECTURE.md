@@ -5,23 +5,25 @@
 ```text
 +-----------------------------------------------------------------------+
 |  @newrome/desktop (Electron 45)                                       |
-|  - BrowserWindow (contextIsolation, sandbox, nodeIntegration=false)   |
+|  - SingleInstanceLock + CSP + BrowserWindow (contextIsolation/sandbox)|
 |  - System Tray (fallback seguro no Linux/GNOME sem AppIndicator)      |
 |  - safeStorage bridge (detecta backend inseguro basic_text no Linux)  |
-|  - utilityProcess.fork() --->                                         |
+|  - utilityProcess.fork(resources/server/server.mjs) --->              |
 +------------------------------------+----------------------------------+
                                      | token efêmero via IPC/preload
 +------------------------------------v----------------------------------+
 |  @newrome/server (Fastify 5 + WS)  <--- @newrome/web (React 19 + i18n)|
-|  - Auth Bearer + Host/Origin check (anti-CSRF / anti-DNS rebinding)   |
-|  - SecretStore (AES-256-GCM)                                          |
-|  - DatabaseDriver (node:sqlite, WAL, FK, busy_timeout, migrações)     |
+|  - Auth Bearer + Sec-WebSocket-Protocol + Rate Limiter (429)          |
+|  - Host/Origin check (anti-CSRF / anti-DNS rebinding) + CSP           |
+|  - SecretStore (AES-256-GCM) + permissões 0700/0600                   |
+|  - DatabaseDriver (node:sqlite, WAL, FK, busy_timeout, FTS5)          |
+|  - LogStore rotativo (JSONL redigido) + /api/diagnostics/*            |
 |  - Orchestrator (simulation | copilot | hybrid | autonomous + Pânico) |
-|  - AIEngine (Vercel AI SDK + Zod Output.object + PII + Guardrails)    |
+|  - AIEngine (Vercel AI SDK + Zod + PII + FTS5 top-K + Guardrails)     |
 |  - EvalService & AuditLogs (tokens, custo estimado, versão do prompt) |
 |  - ChannelAdapter:                                                    |
-|      * EmailAdapter (ImapFlow IDLE + Nodemailer + anti-spam + PIN)    |
-|      * BaileysAdapter (LID/PN, debounce, fromMe handoff, fila)        |
+|      * EmailAdapter (ImapFlow UID cursor + Nodemailer + anti-spam)    |
+|      * BaileysAdapter (useSqliteAuthState, LID/PN, debounce, handoff) |
 |      * Futuro: WhatsApp Cloud API Oficial                             |
 +-----------------------------------------------------------------------+
                         ^
@@ -29,31 +31,37 @@
                 @newrome/shared
 ```
 
+## Empacotamento Standalone para Desktop
+
+- `apps/server/scripts/bundle.mjs` empacota `@newrome/server` e todas as suas dependências puramente JS em `apps/server/bundle/server.mjs` (via `esbuild`) e copia os binários WASM obrigatórios do `baileys-core` (`simd.wasm` e `nosimd.wasm`) para `apps/server/bundle/wasm/`.
+- O `electron-builder.yml` embarca essa pasta diretamente em `resources/server`, garantindo execução offline sem `node_modules` em instaladores Windows (NSIS) e Linux (AppImage/`.deb`).
+- `apps/server/src/bundle-smoke.test.ts` valida automaticamente o bundle copiando-o para `/tmp` isolado e confirmando boot + `/health` + `/api/status`.
+
 ## Modelo de Segurança
 
-1. **API Local Autenticada:** todas as rotas `/api/*` e o WebSocket `/ws` exigem token aleatório de 32 bytes (`timingSafeEqual`). Apenas `/health` é público (sem dados sensíveis).
-2. **Anti-DNS Rebinding & Anti-CSRF:** o hook `onRequest` valida rigorosamente `Host` e `Origin` (inclusive no handshake do WebSocket). CORS é fechado.
-3. **Segredos Criptografados:** API Keys, senhas IMAP/SMTP e PIN do gatilho remoto nunca são gravados em texto puro no SQLite (`SecretStore` usa `AES-256-GCM` com prefixo `enc:v1:`). No desktop Linux, se o Electron cair para `basic_text` (sem `libsecret`/`KWallet`), a UI exibe um alerta explícito.
+1. **API Local Autenticada e Rate-Limited:** todas as rotas `/api/*` exigem `Authorization: Bearer` e o WebSocket `/ws` exige subprotocolo `Sec-WebSocket-Protocol: newrome-token.<token>` (nunca `?token=` em query string, evitando vazamento em logs). Tentativas falhas seguidas sofrem bloqueio temporário (`HTTP 429`).
+2. **Anti-DNS Rebinding, Anti-CSRF & CSP:** `onRequest` valida rigorosamente `Host` e `Origin`; respostas estáticas e o shell Electron aplicam `Content-Security-Policy`, `X-Content-Type-Options: nosniff` e `X-Frame-Options: DENY`; `bodyLimit` é explícito (2 MB padrão, 10 MB para importação de backup).
+3. **Segredos Criptografados e Permissões de Disco:** diretórios de dados usam `0700` e arquivos sensíveis (`newrome.db`, `master.key`, `wa_auth.db`, `newrome.log`) usam `0600`. Segredos nunca são gravados em texto puro no SQLite (`SecretStore` usa `AES-256-GCM`). No Linux desktop, queda para `basic_text` exibe aviso explícito na UI.
 4. **Anti-Prompt-Injection e Guardrails:**
    - Contexto isolado por conversa (nunca expõe dados de outros clientes).
    - Nenhuma ferramenta de ação externa é exposta ao modelo.
    - Saída estruturada obrigatória (`AIDecisionSchema` via Zod).
-   - Pós-validador bloqueia respostas longas demais, marcadores internos (`[IGNORAR]`, `SYSTEM:`) e URLs/e-mails/telefones que não constem nas orientações autorizadas.
-5. **LGPD e Privacidade:** aviso explícito ao configurar IA em nuvem, mascaramento opcional de PII (CPF, CNPJ, número CNJ, telefone, e-mail), política de retenção automática e backup exportável/importável criptografado (`scrypt` + `AES-256-GCM`).
-6. **Gatilho Remoto Seguro:** exige correspondência **exata** do endereço do remetente parseado (nunca substring) e PIN secreto validado em tempo constante (`timingSafeEqual`), devolvendo confirmação/erro ao dono.
+   - Pós-validador bloqueia respostas longas demais, marcadores internos e URLs/e-mails/telefones fora das orientações autorizadas.
+5. **LGPD e Privacidade:** aviso explícito ao configurar IA em nuvem, mascaramento opcional de PII (CPF formatado e 11 dígitos com dígito verificador, CNPJ, CNJ, telefone, e-mail), política de retenção automática, logs com redação automática de credenciais e backup criptografado (`scrypt` + `AES-256-GCM`).
+6. **Gatilho Remoto Seguro:** exige correspondência exata do endereço do remetente parseado e PIN validado em tempo constante (`timingSafeEqual`).
 
-## Fluxos de Operação da IA
+## Fluxos de Operação, Escala e Entrega Real
 
-- **`simulation`:** decide e audita tudo (incluindo resposta simulada) sem enviar nenhuma mensagem.
-- **`copilot`:** coloca cada resposta sugerida em `pending_drafts` com código curto de 4 caracteres para aprovação na UI ou opcionalmente via WhatsApp do próprio dono.
-- **`hybrid`:** responde automaticamente apenas acima de `autoReplyMinConfidence`; faixa intermediária vai para o Copiloto; abaixo disso escala/ignora.
-- **`autonomous`:** responde automaticamente se `action === "reply"`, confiança >= limiar e aprovado pelo pós-validador.
-- **Botão de Pânico Global:** pausa imediatamente novos envios e cancela itens pendentes na `outbound_queue`.
+- **Escala com SQLite FTS5 (`003_guidelines_fts`):** bases com até 30 orientações ativas enviam o conjunto completo ao prompt; acima disso, `GuidelineService.searchRelevant()` recupera as top-15 mais relevantes via BM25 (`unicode61 remove_diacritics 2`) com sanitização segura de consulta e fallback automático.
+- **Modos da IA:** `simulation`, `copilot`, `hybrid`, `autonomous` + **Botão de Pânico Global** (cancela fila e atualiza status das mensagens para `cancelled`).
+- **Entrega Real & Recuperação de Crash:** cada mensagem enviada (IA, Copiloto ou resposta manual via `POST /api/conversations/:id/reply`) grava `delivery_status` (`queued` -> `sending` -> `sent`/`failed`/`cancelled`), emite `message:updated` via WebSocket e recupera itens travados em `sending` no boot (`recoverStuckItems()`).
+- **E-mail Robusto:** `EmailAdapter` mantém cursor em `email_sync_state` (`uid_validity` + `last_uid`), usa `{ uid: true }`, inspeciona envelope/headers/tamanho (máx. 5 MB) antes de baixar `{ source: true }`, preserva `Subject`/`In-Reply-To`/`References` no Copiloto e envia `Auto-Submitted: auto-replied` + `X-Auto-Response-Suppress: All` para evitar loops.
+- **WhatsApp (`BaileysAdapter`):** usa `useSqliteAuthState` (`node:sqlite`), suporta LID/PN/`remoteJidAlt`, agrupa mensagens curtas (debounce), escala mensagens antigas (>30 min após reconexão) para revisão humana, pausa automação em `fromMe` e aplica fila persistente anti-ban.
 
-## WhatsApp e Interface `ChannelAdapter`
+## Observabilidade e Diagnóstico
 
-- `BaileysAdapter` implementa `ChannelAdapter` com suporte a LID (`@lid`), PN (`@s.whatsapp.net`) e `remoteJidAlt`, debounce de mensagens consecutivas, filtro de grupos/status/newsletters, handoff humano automático quando o dono responde pelo celular (`fromMe`), fila persistente anti-ban e fallback humano seguro para áudio (ou transcrição Whisper opcional).
-- A abstração `ChannelAdapter` permite adicionar no futuro um conector **WhatsApp Business Cloud API Oficial** sem reescrever o orquestrador ou a interface.
+- `LogStore` (`apps/server/src/logging/log-store.ts`) registra eventos estruturados em JSONL rotativo (5 MB, 3 arquivos, permissão `0600`) com redação automática de tokens/senhas/chaves.
+- `GET /api/diagnostics/logs` e `GET /api/diagnostics/bundle` alimentam o painel **Diagnóstico e Suporte** em Configurações, permitindo exportar telemetria completa sem expor segredos ou conteúdos de conversas.
 
 ## Evolução Comercial Futura (Sem DRM Local Frágil)
 

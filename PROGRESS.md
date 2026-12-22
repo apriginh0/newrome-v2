@@ -12,22 +12,25 @@
 | Fase 6   | Shell Desktop Electron (`@newrome/desktop`) e Documentação       | Concluída | 55/55 passando |
 | Sprint 1 | Blindagem de Produção (P0 + Segurança P1)                        | Concluída | 59/59 passando |
 | Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                 | Concluída | 65/65 passando |
-| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Em curso  | —              |
+| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Concluída | 72/72 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-- `npm run test:coverage`: **25 arquivos, 55/55 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **55.67% Stmts | 46.43% Branch | 45.51% Funcs | 57.21% Lines**
+- `npm run test:coverage`: **30 arquivos, 72/72 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.02% Stmts | 54.26% Branch | 56.99% Funcs | 67.67% Lines**
   - `apps/server/src/db`: **100%**
-  - `packages/shared/src/schemas`: **94.11% Stmts**
+  - `packages/shared/src/schemas`: **94.33% Stmts**
+  - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
   - `apps/server/src/services/settings-service.ts`: **95.23% Stmts**
-  - `apps/server/src/services/backup-service.ts`: **90.74% Stmts**
-  - `apps/server/src/services/client-service.ts`: **88.13% Stmts**
-  - `apps/server/src/channels/whatsapp/message-debouncer.ts`: **86.48% Stmts**
-  - `apps/server/src/channels/whatsapp/jid-utils.ts`: **83.33% Stmts**
+  - `apps/server/src/ai/post-validator.ts`: **94.73% Stmts**
+  - `apps/server/src/services/conversation-service.ts`: **91.66% Stmts**
+  - `apps/server/src/services/backup-service.ts`: **91.52% Stmts**
+  - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
+  - `apps/server/src/services/guideline-service.ts`: **89.61% Stmts**
+  - `apps/web/src/pages/ConversationsPage.tsx`: **83.60% Stmts / 85.71% Lines**
 
 ---
 
@@ -98,3 +101,23 @@
   - `CopilotPage`: atalho `Ctrl+Enter` / `Cmd+Enter` para aprovar e enviar durante edição.
   - `SettingsPage`: cobertura integral dos parâmetros do backend — grade de horários de atendimento por dia (dom–sáb) + fuso + mensagem fora do expediente, portas/TLS/polling/blocklist de E-mail, filtro/delays/rate-limits/newsletters/blocklist do WhatsApp e DDI padrão (`defaultCountryCode`).
 - **Validação Sprint 2:** `npm run check` exit code 0 (**27/27 arquivos, 65/65 testes** incluindo `apps/web/src/pages/sprint2.test.tsx`).
+
+---
+
+## Sprint 3 — Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)
+
+- **Escala com SQLite FTS5 (`003_guidelines_fts`, `guideline-service.ts`, `backup-service.ts`, `ai-engine.ts`):**
+  - Tabela virtual `guidelines_fts` (`unicode61 remove_diacritics 2`) sincronizada automaticamente em `create`, `update`, `delete` e `importEncrypted`.
+  - `GuidelineService.searchRelevant()` usa busca direta para bases <= 30 orientações e ranking BM25 top-15 para bases maiores, com sanitização segura contra operadores FTS5 malformados (`buildSafeFtsQuery`) e fallback automático.
+  - Coberto por `apps/server/src/services/guideline-fts.test.ts` (base com 60 orientações, diacritics pt-BR, update/delete e queries malformadas).
+- **Observabilidade e Diagnóstico (`logging/log-store.ts`, `api/server.ts`, `SettingsPage.tsx`):**
+  - `LogStore` com gravação JSONL rotativa (5 MB, 3 arquivos, `0600`), ring buffer em memória e redação automática de tokens/senhas/chaves (`Bearer`, `sk-`, `newrome-token.`, `apiKey`, `password`, `remoteTriggerPin`).
+  - Endpoints autenticados `GET /api/diagnostics/logs` e `GET /api/diagnostics/bundle` + painel **Diagnóstico e Suporte** em Configurações (visualizador ao vivo + botão de exportação `.json`).
+  - Coberto por `apps/server/src/logging/log-store.test.ts`.
+- **Testes E2E do Pipeline Completo (`apps/server/src/e2e-pipeline.test.ts`):**
+  - Valida de ponta a ponta via `createFullServer` (com mocks de fronteira): E-mail IMAP (`{ uid: true }`) -> Copiloto (preservando `Re: Subject` e `In-Reply-To`) -> `POST /api/drafts/:id/approve` -> fila -> SMTP (`Auto-Submitted: auto-replied`) -> status `sent`; WhatsApp debounce 3 mensagens -> Híbrido -> `fromMe` handoff -> `POST /api/conversations/:id/reply` -> fila -> `resume`; e redação de segredos em `/api/diagnostics/*`.
+  - Durante a execução, o E2E detectou e corrigiu um mismatch real de contrato entre `POST /api/conversations/:id/reply` e `ApiClient.replyConversation` / `ConversationsPage`.
+- **CI Multiplataforma & Documentação:**
+  - Adicionado `.github/workflows/ci.yml` com matriz `ubuntu-latest` + `windows-latest` em Node 24 (`npm ci`, `npm run check`, `npm run test:coverage`).
+  - `README.md` e `ARCHITECTURE.md` atualizados com a arquitetura final pronta para produção.
+- **Validação Sprint 3:** `npm run check` e `npm run test:coverage` com **exit code 0** (**30/30 arquivos, 72/72 testes**).

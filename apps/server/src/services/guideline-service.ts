@@ -26,6 +26,21 @@ function mapGuideline(row: GuidelineRow): Guideline {
   };
 }
 
+/**
+ * Extracts safe unicode word tokens for FTS5 MATCH queries so arbitrary user
+ * messages containing punctuation, quotes or FTS operators never trigger syntax errors.
+ */
+export function buildSafeFtsQuery(rawQuery: string): string | null {
+  const rawTokens = rawQuery.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const filtered = rawTokens.filter((token) => token.length >= 2);
+  const pool = filtered.length > 0 ? filtered : rawTokens;
+  const unique = Array.from(new Set(pool.map((t) => t.toLowerCase()))).slice(0, 12);
+  if (unique.length === 0) {
+    return null;
+  }
+  return unique.map((token) => `"${token}"*`).join(" OR ");
+}
+
 export class GuidelineService {
   constructor(private readonly db: DatabaseDriver) {}
 
@@ -57,21 +72,26 @@ export class GuidelineService {
     const now = new Date().toISOString();
     const id = nanoid();
     const title = input.title?.trim() || input.question.trim().slice(0, 80);
+    const question = input.question.trim();
+    const answer = input.answer.trim();
     const category = input.category?.trim() ? input.category.trim() : null;
     const enabled = input.enabled === false ? 0 : 1;
 
-    this.db.run(
-      `INSERT INTO guidelines (id, title, question, answer, category, enabled, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      id,
-      title,
-      input.question.trim(),
-      input.answer.trim(),
-      category,
-      enabled,
-      now,
-      now,
-    );
+    this.db.transaction(() => {
+      this.db.run(
+        `INSERT INTO guidelines (id, title, question, answer, category, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        id,
+        title,
+        question,
+        answer,
+        category,
+        enabled,
+        now,
+        now,
+      );
+      this.syncFtsRow(id, title, question, answer);
+    });
 
     const created = this.getById(id);
     if (!created) {
@@ -99,21 +119,109 @@ export class GuidelineService {
       input.enabled !== undefined ? (input.enabled ? 1 : 0) : existing.enabled ? 1 : 0;
     const now = new Date().toISOString();
 
-    this.db.run(
-      `UPDATE guidelines SET title = ?, question = ?, answer = ?, category = ?, enabled = ?, updated_at = ? WHERE id = ?`,
-      title,
-      question,
-      answer,
-      category,
-      enabled,
-      now,
-      id,
-    );
+    this.db.transaction(() => {
+      this.db.run(
+        `UPDATE guidelines SET title = ?, question = ?, answer = ?, category = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+        title,
+        question,
+        answer,
+        category,
+        enabled,
+        now,
+        id,
+      );
+      this.syncFtsRow(id, title, question, answer);
+    });
     return this.getById(id);
   }
 
   delete(id: string): boolean {
-    const result = this.db.run("DELETE FROM guidelines WHERE id = ?", id);
-    return result.changes > 0;
+    return this.db.transaction(() => {
+      const result = this.db.run("DELETE FROM guidelines WHERE id = ?", id);
+      if (result.changes > 0) {
+        this.deleteFtsRow(id);
+      }
+      return result.changes > 0;
+    });
+  }
+
+  rebuildFtsIndex(): void {
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM guidelines_fts");
+      this.db.run(`
+        INSERT INTO guidelines_fts (guideline_id, title, question, answer)
+        SELECT id, title, question, answer FROM guidelines
+      `);
+    });
+  }
+
+  /**
+   * For small knowledge bases (<= directLimitThreshold), returns all enabled guidelines.
+   * For larger knowledge bases, retrieves the top-K most relevant enabled guidelines via SQLite FTS5 BM25.
+   */
+  searchRelevant(
+    query: string,
+    options?: { limit?: number; directLimitThreshold?: number },
+  ): Guideline[] {
+    const limit = Math.max(1, options?.limit ?? 15);
+    const directLimitThreshold = Math.max(1, options?.directLimitThreshold ?? 30);
+
+    const countRow = this.db.get<{ cnt: number }>(
+      "SELECT count(*) as cnt FROM guidelines WHERE enabled = 1",
+    );
+    const totalEnabled = countRow?.cnt ?? 0;
+
+    if (totalEnabled === 0) {
+      return [];
+    }
+
+    if (totalEnabled <= directLimitThreshold) {
+      return this.list({ enabledOnly: true });
+    }
+
+    const ftsQuery = buildSafeFtsQuery(query);
+    if (ftsQuery) {
+      try {
+        const matched = this.db
+          .all<GuidelineRow>(
+            `SELECT g.*
+             FROM guidelines_fts f
+             INNER JOIN guidelines g ON g.id = f.guideline_id
+             WHERE guidelines_fts MATCH ? AND g.enabled = 1
+             ORDER BY bm25(guidelines_fts) ASC
+             LIMIT ?`,
+            ftsQuery,
+            limit,
+          )
+          .map(mapGuideline);
+        if (matched.length > 0) {
+          return matched;
+        }
+      } catch {
+        // Fallback below if FTS query fails unexpectedly
+      }
+    }
+
+    return this.db
+      .all<GuidelineRow>(
+        "SELECT * FROM guidelines WHERE enabled = 1 ORDER BY updated_at DESC LIMIT ?",
+        limit,
+      )
+      .map(mapGuideline);
+  }
+
+  private syncFtsRow(id: string, title: string, question: string, answer: string): void {
+    this.db.run("DELETE FROM guidelines_fts WHERE guideline_id = ?", id);
+    this.db.run(
+      "INSERT INTO guidelines_fts (guideline_id, title, question, answer) VALUES (?, ?, ?, ?)",
+      id,
+      title,
+      question,
+      answer,
+    );
+  }
+
+  private deleteFtsRow(id: string): void {
+    this.db.run("DELETE FROM guidelines_fts WHERE guideline_id = ?", id);
   }
 }

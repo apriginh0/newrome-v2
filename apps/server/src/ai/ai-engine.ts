@@ -168,7 +168,6 @@ export class AIEngine {
   async evaluate(input: AIEvaluateInput): Promise<AIEvaluateResult> {
     const settings = this.settingsService.getSettings();
     const mode = input.modeOverride ?? settings.operation.mode;
-    const guidelines = this.guidelineService.list({ enabledOnly: true });
     const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
     const shouldMask = settings.ai.piiMaskingEnabled && settings.ai.provider !== "ollama";
 
@@ -189,6 +188,7 @@ export class AIEngine {
       sanitizedMessage = res.maskedText;
     }
 
+    const guidelines = this.guidelineService.searchRelevant(sanitizedMessage);
     const system = buildSystemPrompt(guidelines);
     const messages: ConversationTurn[] = [
       ...sanitizedHistory,

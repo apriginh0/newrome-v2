@@ -282,6 +282,10 @@
     "importBackup": "Importar Backup",
     "language": "Idioma",
     "theme": "Tema",
-    "defaultCountryCode": "País padrão p/ telefones (ISO-2)"
+    "defaultCountryCode": "País padrão p/ telefones (ISO-2)",
+    "diagnosticsSection": "Diagnóstico e Suporte",
+    "diagnosticsPrivacyNote": "Logs redigidos automaticamente: nenhuma senha, chave de API ou conteúdo de mensagens de clientes é incluído no pacote de diagnóstico.",
+    "exportDiagnostics": "Exportar Diagnóstico (.json)",
+    "diagnosticsExported": "Pacote de diagnóstico exportado."
   }
 }

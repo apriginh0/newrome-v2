@@ -282,6 +282,10 @@
     "importBackup": "Import Backup",
     "language": "Language",
     "theme": "Theme",
-    "defaultCountryCode": "Default phone country (ISO-2)"
+    "defaultCountryCode": "Default phone country (ISO-2)",
+    "diagnosticsSection": "Diagnostics & Support",
+    "diagnosticsPrivacyNote": "Automatically redacted logs: no passwords, API keys, or client message contents are ever included in the diagnostic bundle.",
+    "exportDiagnostics": "Export Diagnostics (.json)",
+    "diagnosticsExported": "Diagnostic bundle exported."
   }
 }

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   AIProviderType,
@@ -11,7 +11,7 @@ import type {
 } from "@newrome/shared";
 import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
-import type { ApiClient } from "../lib/api";
+import type { ApiClient, DiagnosticLogEntry } from "../lib/api";
 
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "0"] as const;
 
@@ -39,6 +39,20 @@ export function SettingsPage({
   const [emailBlocklistText, setEmailBlocklistText] = useState("");
   const [waBlocklistText, setWaBlocklistText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [diagLogs, setDiagLogs] = useState<DiagnosticLogEntry[]>([]);
+  const [loadingDiag, setLoadingDiag] = useState(false);
+
+  const loadDiagnosticLogs = useCallback(async () => {
+    setLoadingDiag(true);
+    try {
+      const res = await api.getDiagnosticLogs(50);
+      setDiagLogs(Array.isArray(res.entries) ? res.entries : []);
+    } catch {
+      setDiagLogs([]);
+    } finally {
+      setLoadingDiag(false);
+    }
+  }, [api]);
 
   useEffect(() => {
     void api.getSettings().then((loaded) => {
@@ -46,7 +60,8 @@ export function SettingsPage({
       setEmailBlocklistText(loaded.email.blocklist.join("\n"));
       setWaBlocklistText(loaded.whatsapp.blocklist.join("\n"));
     });
-  }, [api]);
+    void loadDiagnosticLogs();
+  }, [api, loadDiagnosticLogs]);
 
   if (!settings) {
     return (
@@ -168,6 +183,22 @@ export function SettingsPage({
       URL.revokeObjectURL(url);
       setBackupPassword("");
       toast.success(t("settings.backupExported"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleExportDiagnostics = async () => {
+    try {
+      const bundle = await api.getDiagnosticBundle();
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `newrome-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(t("settings.diagnosticsExported"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     }
@@ -1024,6 +1055,62 @@ export function SettingsPage({
           >
             {t("settings.runRetention")}
           </button>
+        </div>
+      </section>
+
+      {/* Diagnostics & Support */}
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">{t("settings.diagnosticsSection")}</h2>
+            <p className="text-xs text-slate-500">{t("settings.diagnosticsPrivacyNote")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={loadingDiag}
+              onClick={() => void loadDiagnosticLogs()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingDiag ? "animate-spin" : ""}`} />
+              {t("common.refresh")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportDiagnostics()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t("settings.exportDiagnostics")}
+            </button>
+          </div>
+        </div>
+
+        <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-xs text-slate-200 dark:border-slate-800">
+          {diagLogs.length === 0 ? (
+            <p className="text-slate-400">{t("common.empty")}</p>
+          ) : (
+            <ul className="space-y-1">
+              {diagLogs.map((entry, idx) => (
+                <li key={`${entry.timestamp}-${idx}`} className="flex flex-wrap gap-2">
+                  <span className="text-slate-500">{entry.timestamp.slice(11, 19)}</span>
+                  <span
+                    className={`rounded px-1 text-[10px] font-bold uppercase ${
+                      entry.level === "error"
+                        ? "bg-red-500/20 text-red-300"
+                        : entry.level === "warn"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-emerald-500/20 text-emerald-300"
+                    }`}
+                  >
+                    {entry.level}
+                  </span>
+                  <span className="text-brand-300">[{entry.scope}]</span>
+                  <span className="break-all text-slate-100">{entry.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
     </div>

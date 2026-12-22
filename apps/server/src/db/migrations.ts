@@ -193,6 +193,21 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 3,
+    name: "003_guidelines_fts",
+    sql: `
+      CREATE VIRTUAL TABLE IF NOT EXISTS guidelines_fts USING fts5(
+        guideline_id UNINDEXED,
+        title,
+        question,
+        answer,
+        tokenize = 'unicode61 remove_diacritics 2'
+      );
+      INSERT INTO guidelines_fts (guideline_id, title, question, answer)
+      SELECT id, title, question, answer FROM guidelines;
+    `,
+  },
 ];
 
 export function runMigrations(db: DatabaseDriver): number[] {

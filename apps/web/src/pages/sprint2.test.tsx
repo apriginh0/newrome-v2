@@ -231,21 +231,18 @@ describe("Sprint 2 Commercial UX & Flows", () => {
           return {
             ok: true,
             json: async () => ({
+              id: "m2",
+              conversationId: "conv1",
+              channel: "whatsapp",
+              direction: "outbound",
+              sender: "human-manual",
+              body: "Estou verificando agora!",
+              mediaType: null,
+              externalMessageId: null,
+              isSimulation: false,
+              deliveryStatus: "queued",
               queueItemId: "q1",
-              message: {
-                id: "m2",
-                conversationId: "conv1",
-                channel: "whatsapp",
-                direction: "outbound",
-                sender: "human",
-                body: "Estou verificando agora!",
-                mediaType: null,
-                externalMessageId: null,
-                isSimulation: false,
-                deliveryStatus: "queued",
-                queueItemId: "q1",
-                createdAt: "",
-              },
+              createdAt: "",
             }),
           };
         }

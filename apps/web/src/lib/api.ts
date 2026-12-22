@@ -30,6 +30,14 @@ export interface AuthConfig {
   token: string;
 }
 
+export interface DiagnosticLogEntry {
+  timestamp: string;
+  level: "info" | "warn" | "error";
+  scope: string;
+  message: string;
+  meta?: Record<string, unknown>;
+}
+
 export interface ServerStatus {
   version: string;
   mode: AppSettings["operation"]["mode"];
@@ -211,7 +219,7 @@ export class ApiClient {
   resumeConversation(id: string): Promise<Conversation> {
     return this.request(`/api/conversations/${id}/resume`, { method: "POST" });
   }
-  replyConversation(id: string, body: string): Promise<{ message: Message; queueItemId: string }> {
+  replyConversation(id: string, body: string): Promise<Message> {
     return this.request(`/api/conversations/${id}/reply`, {
       method: "POST",
       body: JSON.stringify({ body }),
@@ -259,6 +267,12 @@ export class ApiClient {
   }
   runRetention(): Promise<RetentionRunResult> {
     return this.request("/api/retention/run", { method: "POST" });
+  }
+  getDiagnosticLogs(limit = 50): Promise<{ entries: DiagnosticLogEntry[] }> {
+    return this.request(`/api/diagnostics/logs?limit=${limit}`);
+  }
+  getDiagnosticBundle(): Promise<Record<string, unknown>> {
+    return this.request("/api/diagnostics/bundle");
   }
 
   connectWs(

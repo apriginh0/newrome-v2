@@ -140,6 +140,9 @@ export async function createFullServer(
 
       emailAdapter.onStatus((state) => {
         appCtx.channelStates.email = state;
+        appCtx.logStore.info("channel:email", `Status changed to ${state.status}`, {
+          lastError: state.lastError,
+        });
         appCtx.wsHub.broadcast({
           type: "channel:status",
           payload: state,
@@ -152,6 +155,9 @@ export async function createFullServer(
 
       whatsappAdapter.onStatus((state) => {
         appCtx.channelStates.whatsapp = state;
+        appCtx.logStore.info("channel:whatsapp", `Status changed to ${state.status}`, {
+          lastError: state.lastError,
+        });
         appCtx.wsHub.broadcast({
           type: "channel:status",
           payload: state,
