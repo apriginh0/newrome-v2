@@ -1,0 +1,112 @@
+import crypto from "node:crypto";
+import type { LanguageModel } from "ai";
+import { describe, expect, it, vi } from "vitest";
+import { NodeSqliteDriver } from "../db/driver.js";
+import { runMigrations } from "../db/migrations.js";
+import { InjectedMasterKeyProvider, SecretStore } from "../security/secret-store.js";
+import { GuidelineService } from "../services/guideline-service.js";
+import { SettingsService } from "../services/settings-service.js";
+import { AIEngine } from "./ai-engine.js";
+
+function setup() {
+  const db = new NodeSqliteDriver(":memory:");
+  runMigrations(db);
+  const store = new SecretStore(
+    db,
+    new InjectedMasterKeyProvider(crypto.randomBytes(32).toString("base64"), "test"),
+  );
+  const settings = new SettingsService(db, store);
+  settings.updateSettings({ ai: { provider: "openai", model: "gpt-4o-mini", apiKey: "sk-test" } });
+  const guidelines = new GuidelineService(db);
+  guidelines.create({ title: "Horário", question: "Horário?", answer: "Atendemos das 9h às 18h." });
+  return { db, settings, guidelines };
+}
+
+describe("AIEngine", () => {
+  it("mascara PII antes de enviar para nuvem e registra custo/tokens na auditoria", async () => {
+    const { db, settings, guidelines } = setup();
+    const generateDecision = vi.fn().mockResolvedValue({
+      output: {
+        action: "reply",
+        confidence: 0.95,
+        matchedGuidelineIds: [],
+        replyText: "Atendemos das 9h às 18h.",
+        reason: "Cooberto pela orientação de horário.",
+      },
+      inputTokens: 1000,
+      outputTokens: 200,
+    });
+
+    const engine = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision,
+    });
+
+    const res = await engine.evaluate({
+      channel: "whatsapp",
+      conversationId: null,
+      incomingMessage: "Meu CPF é 123.456.789-01. Qual o horário?",
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.piiMasked).toBe(true);
+    const callArgs = generateDecision.mock.calls[0]?.[0] as {
+      messages: Array<{ content: string }>;
+    };
+    expect(callArgs.messages[0]?.content).toContain("[CPF]");
+    expect(callArgs.messages[0]?.content).not.toContain("123.456.789-01");
+    expect(res.auditLog?.estimatedCostUsd).toBeGreaterThan(0);
+    expect(engine.getAuditSummary().totalInputTokens).toBe(1000);
+    db.close();
+  });
+
+  it("bloqueia resposta via guardrail quando IA inventa link não autorizado", async () => {
+    const { db, settings, guidelines } = setup();
+    const engine = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision: vi.fn().mockResolvedValue({
+        output: {
+          action: "reply",
+          confidence: 0.99,
+          matchedGuidelineIds: [],
+          replyText: "Acesse https://site-falso.com para pagar.",
+          reason: "Teste de guardrail",
+        },
+        inputTokens: 100,
+        outputTokens: 50,
+      }),
+    });
+
+    const res = await engine.evaluate({
+      channel: "email",
+      conversationId: null,
+      incomingMessage: "Como pagar?",
+    });
+
+    expect(res.guardrailBlocked).toBe(true);
+    expect(res.decision.action).toBe("escalate");
+    expect(res.decision.replyText).toBeNull();
+    expect(engine.getAuditSummary().guardrailBlocks).toBe(1);
+    db.close();
+  });
+
+  it("retorna fallback seguro em caso de erro do provedor", async () => {
+    const { db, settings, guidelines } = setup();
+    const engine = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision: vi.fn().mockRejectedValue(new Error("timeout")),
+    });
+
+    const res = await engine.evaluate({
+      channel: "email",
+      conversationId: null,
+      incomingMessage: "Oi",
+    });
+
+    expect(res.ok).toBe(false);
+    expect(res.decision.action).toBe("escalate");
+    expect(res.decision.replyText).toBeNull();
+    expect(res.errorMessage).toBe("timeout");
+    db.close();
+  });
+});

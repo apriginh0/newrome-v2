@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import type { Guideline } from "@newrome/shared";
+import { validateReply } from "./post-validator.js";
+
+const GUIDELINES: Guideline[] = [
+  {
+    id: "g1",
+    title: "Contato",
+    question: "Como falar?",
+    answer: "Acesse https://escritorio.com.br ou ligue (11) 3333-4444 ou contato@escritorio.com.br",
+    category: null,
+    enabled: true,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+  },
+];
+
+describe("validateReply", () => {
+  it("aprova resposta com contatos autorizados e bloqueia links/telefones/e-mails inventados", () => {
+    expect(
+      validateReply(
+        "Você pode acessar https://escritorio.com.br ou ligar (11) 3333-4444.",
+        GUIDELINES,
+      ).valid,
+    ).toBe(true);
+
+    const badUrl = validateReply("Clique em https://golpe.example.com", GUIDELINES);
+    expect(badUrl.valid).toBe(false);
+    expect(badUrl.violations.some((v) => v.startsWith("unauthorized_url"))).toBe(true);
+
+    const badPhone = validateReply("Ligue para (11) 99999-0000", GUIDELINES);
+    expect(badPhone.valid).toBe(false);
+    expect(badPhone.violations.some((v) => v.startsWith("unauthorized_phone"))).toBe(true);
+
+    const badEmail = validateReply("Escreva para invasor@evil.com", GUIDELINES);
+    expect(badEmail.valid).toBe(false);
+    expect(badEmail.violations.some((v) => v.startsWith("unauthorized_email"))).toBe(true);
+  });
+
+  it("bloqueia marcadores internos e respostas acima do limite", () => {
+    const marker = validateReply("Desculpe [IGNORAR]", GUIDELINES);
+    expect(marker.valid).toBe(false);
+    expect(marker.violations.some((v) => v.startsWith("forbidden_marker"))).toBe(true);
+
+    const tooLong = validateReply("a".repeat(200), GUIDELINES, 100);
+    expect(tooLong.valid).toBe(false);
+    expect(tooLong.violations.some((v) => v.startsWith("reply_too_long"))).toBe(true);
+  });
+});

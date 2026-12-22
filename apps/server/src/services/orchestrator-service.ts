@@ -1,0 +1,532 @@
+import crypto from "node:crypto";
+import { nanoid } from "nanoid";
+import type {
+  ChannelType,
+  Message,
+  PendingDraft,
+  PendingDraftStatus,
+  WsEvent,
+} from "@newrome/shared";
+import { isWithinBusinessHours } from "../ai/business-hours.js";
+import type { AIEngine } from "../ai/ai-engine.js";
+import type { DatabaseDriver } from "../db/driver.js";
+import type { ConversationService } from "./conversation-service.js";
+import type { SettingsService } from "./settings-service.js";
+
+export interface NormalizedInboundMessage {
+  channel: ChannelType;
+  externalConversationId: string;
+  externalMessageId: string;
+  contactName: string;
+  contactAddress: string;
+  clientId?: string | null;
+  subject?: string | null;
+  inReplyTo?: string | null;
+  referencesHeader?: string | null;
+  text: string;
+  mediaType?: string | null;
+  forceEscalateToHuman?: boolean;
+  timestamp?: Date;
+}
+
+export interface OrchestratorDispatchFn {
+  (payload: {
+    channel: ChannelType;
+    recipient: string;
+    subject?: string | null;
+    body: string;
+    conversationId: string;
+    inReplyTo?: string | null;
+    referencesHeader?: string | null;
+  }): Promise<void>;
+}
+
+export interface OrchestratorOutcome {
+  status:
+    | "duplicate"
+    | "human_paused"
+    | "panic_paused"
+    | "outside_hours_ignored"
+    | "outside_hours_replied"
+    | "simulated"
+    | "draft_created"
+    | "replied"
+    | "ignored"
+    | "escalated";
+  conversationId?: string;
+  messageId?: string;
+  draft?: PendingDraft;
+  replySent?: string;
+}
+
+interface DraftRow {
+  id: string;
+  conversation_id: string;
+  channel: ChannelType;
+  incoming_message_id: string | null;
+  incoming_text?: string | null;
+  contact_name?: string | null;
+  contact_address?: string | null;
+  suggested_reply: string;
+  edited_reply: string | null;
+  confidence: number;
+  action: PendingDraft["action"];
+  reason: string;
+  matched_guideline_ids_json: string;
+  status: PendingDraftStatus;
+  approval_code: string;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+function mapDraft(row: DraftRow): PendingDraft {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    channel: row.channel,
+    incomingMessageId: row.incoming_message_id,
+    incomingText: row.incoming_text ?? null,
+    contactName: row.contact_name ?? null,
+    contactAddress: row.contact_address ?? null,
+    suggestedReply: row.suggested_reply,
+    editedReply: row.edited_reply,
+    confidence: row.confidence,
+    action: row.action,
+    reason: row.reason,
+    matchedGuidelineIds: JSON.parse(row.matched_guideline_ids_json) as string[],
+    status: row.status,
+    approvalCode: row.approval_code,
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at,
+  };
+}
+
+function generateApprovalCode(): string {
+  return crypto.randomBytes(2).toString("hex").toUpperCase();
+}
+
+export class OrchestratorService {
+  private sender: OrchestratorDispatchFn = async () => {
+    // No-op until channel dispatcher is attached
+  };
+  private onDraftCreatedHook?: (draft: PendingDraft) => void;
+
+  constructor(
+    private readonly db: DatabaseDriver,
+    private readonly settingsService: SettingsService,
+    private readonly conversationService: ConversationService,
+    private readonly aiEngine: AIEngine,
+    private readonly emitEvent: (event: WsEvent) => void,
+  ) {}
+
+  setSender(fn: OrchestratorDispatchFn): void {
+    this.sender = fn;
+  }
+
+  onDraftCreated(fn: (draft: PendingDraft) => void): void {
+    this.onDraftCreatedHook = fn;
+  }
+
+  togglePanic(paused: boolean): { paused: boolean; cancelledQueued: number } {
+    this.settingsService.setPanicPaused(paused);
+    let cancelledQueued = 0;
+    if (paused) {
+      cancelledQueued = this.db.run(
+        "UPDATE outbound_queue SET status = 'cancelled', last_error = 'Panic pause activated' WHERE status = 'queued'",
+      ).changes;
+    }
+    this.emitEvent({
+      type: "panic:changed",
+      payload: { paused },
+      timestamp: new Date().toISOString(),
+    });
+    return { paused, cancelledQueued };
+  }
+
+  async handleInboundMessage(msg: NormalizedInboundMessage): Promise<OrchestratorOutcome> {
+    if (this.conversationService.hasProcessed(msg.channel, msg.externalMessageId)) {
+      return { status: "duplicate" };
+    }
+    this.conversationService.markProcessed(msg.channel, msg.externalMessageId);
+
+    const now = msg.timestamp ?? new Date();
+    const conv = this.conversationService.upsertConversation({
+      channel: msg.channel,
+      externalId: msg.externalConversationId,
+      clientId: msg.clientId ?? null,
+      contactName: msg.contactName,
+      contactAddress: msg.contactAddress,
+      timestamp: now.toISOString(),
+    });
+
+    const savedMsg: Message = this.conversationService.addMessage({
+      conversationId: conv.id,
+      channel: msg.channel,
+      direction: "inbound",
+      sender: msg.contactAddress,
+      body: msg.text,
+      mediaType: msg.mediaType ?? null,
+      externalMessageId: msg.externalMessageId,
+      isSimulation: false,
+      createdAt: now.toISOString(),
+    });
+
+    this.emitEvent({
+      type: "message:received",
+      payload: savedMsg,
+      timestamp: new Date().toISOString(),
+    });
+
+    if (this.conversationService.isHumanPaused(conv.id, now)) {
+      return { status: "human_paused", conversationId: conv.id, messageId: savedMsg.id };
+    }
+
+    const settings = this.settingsService.getSettings();
+    if (settings.operation.panicPaused) {
+      return { status: "panic_paused", conversationId: conv.id, messageId: savedMsg.id };
+    }
+
+    if (msg.forceEscalateToHuman) {
+      const draft = this.createDraft({
+        conversationId: conv.id,
+        channel: msg.channel,
+        incomingMessageId: savedMsg.id,
+        suggestedReply: "Recebi sua mídia/áudio. Em instantes um atendente humano irá responder.",
+        confidence: 0,
+        action: "escalate",
+        reason: "Media/audio requires human review",
+        matchedGuidelineIds: [],
+      });
+      return { status: "draft_created", conversationId: conv.id, messageId: savedMsg.id, draft };
+    }
+
+    if (!isWithinBusinessHours(settings.operation.businessHours, now)) {
+      const behavior = settings.operation.businessHours.outsideBehavior;
+      if (behavior === "ignore") {
+        return {
+          status: "outside_hours_ignored",
+          conversationId: conv.id,
+          messageId: savedMsg.id,
+        };
+      }
+      if (behavior === "auto_reply_message" && settings.operation.mode !== "simulation") {
+        const text = settings.operation.businessHours.outsideMessage.trim();
+        if (text) {
+          await this.sender({
+            channel: msg.channel,
+            recipient: msg.contactAddress,
+            subject: msg.subject ? `Re: ${msg.subject.replace(/^re:\s*/i, "")}` : null,
+            body: text,
+            conversationId: conv.id,
+            inReplyTo: msg.inReplyTo ?? msg.externalMessageId,
+            referencesHeader: msg.referencesHeader ?? null,
+          });
+          this.conversationService.addMessage({
+            conversationId: conv.id,
+            channel: msg.channel,
+            direction: "outbound",
+            sender: "bot",
+            body: text,
+          });
+          return {
+            status: "outside_hours_replied",
+            conversationId: conv.id,
+            messageId: savedMsg.id,
+            replySent: text,
+          };
+        }
+      }
+    }
+
+    const history = this.conversationService
+      .getRecentHistoryForAI(conv.id, 10)
+      .filter((_, idx, arr) => idx < arr.length - 1);
+
+    const evalRes = await this.aiEngine.evaluate({
+      channel: msg.channel,
+      conversationId: conv.id,
+      incomingMessage: msg.text,
+      history,
+    });
+
+    if (evalRes.auditLog) {
+      this.emitEvent({
+        type: "audit:logged",
+        payload: evalRes.auditLog,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const { decision } = evalRes;
+    const mode = settings.operation.mode;
+
+    if (mode === "simulation") {
+      if (decision.replyText) {
+        this.conversationService.addMessage({
+          conversationId: conv.id,
+          channel: msg.channel,
+          direction: "outbound",
+          sender: "bot-simulation",
+          body: decision.replyText,
+          isSimulation: true,
+        });
+      }
+      return { status: "simulated", conversationId: conv.id, messageId: savedMsg.id };
+    }
+
+    if (decision.action === "ignore") {
+      return { status: "ignored", conversationId: conv.id, messageId: savedMsg.id };
+    }
+
+    if (decision.action === "escalate" || !decision.replyText) {
+      return { status: "escalated", conversationId: conv.id, messageId: savedMsg.id };
+    }
+
+    const withinHours = isWithinBusinessHours(settings.operation.businessHours, now);
+    const forceCopilotForOutsideHours =
+      !withinHours && settings.operation.businessHours.outsideBehavior === "copilot";
+
+    if (mode === "copilot" || forceCopilotForOutsideHours) {
+      const draft = this.createDraft({
+        conversationId: conv.id,
+        channel: msg.channel,
+        incomingMessageId: savedMsg.id,
+        suggestedReply: decision.replyText,
+        confidence: decision.confidence,
+        action: decision.action,
+        reason: decision.reason,
+        matchedGuidelineIds: decision.matchedGuidelineIds,
+      });
+      return { status: "draft_created", conversationId: conv.id, messageId: savedMsg.id, draft };
+    }
+
+    if (mode === "autonomous") {
+      if (
+        decision.action === "reply" &&
+        decision.confidence >= settings.operation.autoReplyMinConfidence &&
+        !evalRes.guardrailBlocked
+      ) {
+        await this.sender({
+          channel: msg.channel,
+          recipient: msg.contactAddress,
+          subject: msg.subject ? `Re: ${msg.subject.replace(/^re:\s*/i, "")}` : null,
+          body: decision.replyText,
+          conversationId: conv.id,
+          inReplyTo: msg.inReplyTo ?? msg.externalMessageId,
+          referencesHeader: msg.referencesHeader ?? null,
+        });
+        this.conversationService.addMessage({
+          conversationId: conv.id,
+          channel: msg.channel,
+          direction: "outbound",
+          sender: "bot",
+          body: decision.replyText,
+        });
+        return {
+          status: "replied",
+          conversationId: conv.id,
+          messageId: savedMsg.id,
+          replySent: decision.replyText,
+        };
+      }
+      return { status: "escalated", conversationId: conv.id, messageId: savedMsg.id };
+    }
+
+    // Hybrid mode
+    if (
+      decision.action === "reply" &&
+      decision.confidence >= settings.operation.autoReplyMinConfidence &&
+      !evalRes.guardrailBlocked
+    ) {
+      await this.sender({
+        channel: msg.channel,
+        recipient: msg.contactAddress,
+        subject: msg.subject ? `Re: ${msg.subject.replace(/^re:\s*/i, "")}` : null,
+        body: decision.replyText,
+        conversationId: conv.id,
+        inReplyTo: msg.inReplyTo ?? msg.externalMessageId,
+        referencesHeader: msg.referencesHeader ?? null,
+      });
+      this.conversationService.addMessage({
+        conversationId: conv.id,
+        channel: msg.channel,
+        direction: "outbound",
+        sender: "bot",
+        body: decision.replyText,
+      });
+      return {
+        status: "replied",
+        conversationId: conv.id,
+        messageId: savedMsg.id,
+        replySent: decision.replyText,
+      };
+    }
+
+    if (decision.confidence >= settings.operation.copilotMinConfidence) {
+      const draft = this.createDraft({
+        conversationId: conv.id,
+        channel: msg.channel,
+        incomingMessageId: savedMsg.id,
+        suggestedReply: decision.replyText,
+        confidence: decision.confidence,
+        action: decision.action,
+        reason: decision.reason,
+        matchedGuidelineIds: decision.matchedGuidelineIds,
+      });
+      return { status: "draft_created", conversationId: conv.id, messageId: savedMsg.id, draft };
+    }
+
+    return { status: "escalated", conversationId: conv.id, messageId: savedMsg.id };
+  }
+
+  private createDraft(input: {
+    conversationId: string;
+    channel: ChannelType;
+    incomingMessageId: string;
+    suggestedReply: string;
+    confidence: number;
+    action: PendingDraft["action"];
+    reason: string;
+    matchedGuidelineIds: string[];
+  }): PendingDraft {
+    const id = nanoid();
+    const approvalCode = generateApprovalCode();
+    const createdAt = new Date().toISOString();
+
+    this.db.run(
+      `INSERT INTO pending_drafts
+       (id, conversation_id, channel, incoming_message_id, suggested_reply, edited_reply, confidence,
+        action, reason, matched_guideline_ids_json, status, approval_code, created_at, resolved_at)
+       VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'pending', ?, ?, NULL)`,
+      id,
+      input.conversationId,
+      input.channel,
+      input.incomingMessageId,
+      input.suggestedReply,
+      input.confidence,
+      input.action,
+      input.reason,
+      JSON.stringify(input.matchedGuidelineIds),
+      approvalCode,
+      createdAt,
+    );
+
+    const draft = this.getDraftById(id);
+    if (!draft) {
+      throw new Error("Failed to read created draft");
+    }
+    this.emitEvent({
+      type: "draft:created",
+      payload: draft,
+      timestamp: new Date().toISOString(),
+    });
+    this.onDraftCreatedHook?.(draft);
+    return draft;
+  }
+
+  listDrafts(status?: PendingDraftStatus): PendingDraft[] {
+    const where = status ? "WHERE d.status = ?" : "";
+    const params = status ? [status] : [];
+    return this.db
+      .all<DraftRow>(
+        `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
+         FROM pending_drafts d
+         LEFT JOIN messages m ON m.id = d.incoming_message_id
+         LEFT JOIN conversations c ON c.id = d.conversation_id
+         ${where}
+         ORDER BY d.created_at DESC`,
+        ...params,
+      )
+      .map(mapDraft);
+  }
+
+  getDraftById(id: string): PendingDraft | null {
+    const row = this.db.get<DraftRow>(
+      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
+       FROM pending_drafts d
+       LEFT JOIN messages m ON m.id = d.incoming_message_id
+       LEFT JOIN conversations c ON c.id = d.conversation_id
+       WHERE d.id = ?`,
+      id,
+    );
+    return row ? mapDraft(row) : null;
+  }
+
+  getPendingDraftByCode(code: string): PendingDraft | null {
+    const row = this.db.get<DraftRow>(
+      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
+       FROM pending_drafts d
+       LEFT JOIN messages m ON m.id = d.incoming_message_id
+       LEFT JOIN conversations c ON c.id = d.conversation_id
+       WHERE upper(d.approval_code) = ? AND d.status = 'pending'
+       ORDER BY d.created_at DESC
+       LIMIT 1`,
+      code.trim().toUpperCase(),
+    );
+    return row ? mapDraft(row) : null;
+  }
+
+  async approveDraft(id: string, editedReply?: string): Promise<PendingDraft | null> {
+    const draft = this.getDraftById(id);
+    if (!draft || draft.status !== "pending") {
+      return null;
+    }
+    const settings = this.settingsService.getSettings();
+    if (settings.operation.panicPaused) {
+      throw new Error("Cannot send while panic pause is active");
+    }
+
+    const conv = this.conversationService.getById(draft.conversationId);
+    if (!conv) {
+      throw new Error("Conversation not found for draft");
+    }
+
+    const finalText = editedReply?.trim() || draft.suggestedReply;
+    await this.sender({
+      channel: draft.channel,
+      recipient: conv.contactAddress,
+      body: finalText,
+      conversationId: conv.id,
+    });
+
+    this.conversationService.addMessage({
+      conversationId: conv.id,
+      channel: draft.channel,
+      direction: "outbound",
+      sender: "human-approved",
+      body: finalText,
+    });
+
+    const resolvedAt = new Date().toISOString();
+    this.db.run(
+      `UPDATE pending_drafts SET status = 'approved', edited_reply = ?, resolved_at = ? WHERE id = ?`,
+      editedReply?.trim() ?? null,
+      resolvedAt,
+      id,
+    );
+
+    const updated = this.getDraftById(id);
+    if (updated) {
+      this.emitEvent({ type: "draft:updated", payload: updated, timestamp: resolvedAt });
+    }
+    return updated;
+  }
+
+  rejectDraft(id: string): PendingDraft | null {
+    const draft = this.getDraftById(id);
+    if (!draft || draft.status !== "pending") {
+      return null;
+    }
+    const resolvedAt = new Date().toISOString();
+    this.db.run(
+      "UPDATE pending_drafts SET status = 'rejected', resolved_at = ? WHERE id = ?",
+      resolvedAt,
+      id,
+    );
+    const updated = this.getDraftById(id);
+    if (updated) {
+      this.emitEvent({ type: "draft:updated", payload: updated, timestamp: resolvedAt });
+    }
+    return updated;
+  }
+}

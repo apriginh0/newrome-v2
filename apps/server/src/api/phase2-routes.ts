@@ -1,0 +1,115 @@
+import { z } from "zod";
+import {
+  AITestChatRequestSchema,
+  AITestConnectionRequestSchema,
+  CreateGuidelineEvalCaseSchema,
+  DraftActionRequestSchema,
+  PendingDraftStatusSchema,
+} from "@newrome/shared";
+import type { AIEngine } from "../ai/ai-engine.js";
+import type { EvalService } from "../services/eval-service.js";
+import type { OrchestratorService } from "../services/orchestrator-service.js";
+import type { AppContext } from "./server.js";
+
+export function registerPhase2Routes(
+  ctx: AppContext,
+  deps: {
+    aiEngine: AIEngine;
+    orchestrator: OrchestratorService;
+    evalService: EvalService;
+  },
+): void {
+  const { app } = ctx;
+
+  app.post("/api/ai/chat", async (req, reply) => {
+    const parsed = AITestChatRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
+    }
+    const res = await deps.aiEngine.evaluate({
+      channel: "test",
+      conversationId: null,
+      incomingMessage: parsed.data.message,
+      history: parsed.data.history,
+      modeOverride: "simulation",
+    });
+    if (res.auditLog) {
+      ctx.wsHub.broadcast({
+        type: "audit:logged",
+        payload: res.auditLog,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    return res;
+  });
+
+  app.post("/api/ai/test", async (req, reply) => {
+    const parsed = AITestConnectionRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
+    }
+    return deps.aiEngine.testConnection(parsed.data);
+  });
+
+  app.get("/api/drafts", async (req) => {
+    const query = req.query as { status?: string };
+    const parsed = query.status ? PendingDraftStatusSchema.safeParse(query.status) : null;
+    return deps.orchestrator.listDrafts(parsed?.success ? parsed.data : undefined);
+  });
+
+  app.post("/api/drafts/:id/approve", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = DraftActionRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
+    }
+    try {
+      const updated = await deps.orchestrator.approveDraft(id, parsed.data.editedReply);
+      if (!updated) return reply.code(404).send({ error: "Pending draft not found" });
+      return updated;
+    } catch (error) {
+      return reply.code(409).send({ error: (error as Error).message });
+    }
+  });
+
+  app.post("/api/drafts/:id/reject", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const updated = deps.orchestrator.rejectDraft(id);
+    if (!updated) return reply.code(404).send({ error: "Pending draft not found" });
+    return updated;
+  });
+
+  app.get("/api/audit", async (req) => {
+    const query = req.query as { limit?: string };
+    const limit = Math.min(500, Math.max(1, Number(query.limit ?? 100) || 100));
+    return deps.aiEngine.listAuditLogs(limit);
+  });
+
+  app.get("/api/audit/summary", async () => deps.aiEngine.getAuditSummary());
+
+  app.get("/api/evals", async () => deps.evalService.list());
+
+  app.post("/api/evals", async (req, reply) => {
+    const parsed = CreateGuidelineEvalCaseSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
+    }
+    return reply.code(201).send(deps.evalService.create(parsed.data));
+  });
+
+  app.delete("/api/evals/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!deps.evalService.delete(id)) return reply.code(404).send({ error: "Eval case not found" });
+    return { deleted: true };
+  });
+
+  app.post("/api/evals/run", async () => deps.evalService.runAll());
+
+  app.post("/api/panic", async (req, reply) => {
+    const parsed = z.object({ paused: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
+    }
+    return deps.orchestrator.togglePanic(parsed.data.paused);
+  });
+}
