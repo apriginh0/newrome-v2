@@ -1,0 +1,78 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+export interface SafeStorageLike {
+  isEncryptionAvailable(): boolean;
+  encryptString(plainText: string): Buffer;
+  decryptString(encrypted: Buffer): string;
+  getSelectedStorageBackend?: () =>
+    "basic_text" | "gnome_libsecret" | "kwallet" | "kwallet5" | "kwallet6" | "unknown";
+}
+
+export interface DesktopMasterKeyResult {
+  masterKeyB64: string;
+  backend: string;
+  secure: boolean;
+  warning: string | null;
+}
+
+const KEY_BYTES = 32;
+
+export function loadOrCreateDesktopMasterKey(
+  keyFilePath: string,
+  safeStorage: SafeStorageLike,
+  platform: NodeJS.Platform,
+): DesktopMasterKeyResult {
+  const backend =
+    platform === "linux"
+      ? (safeStorage.getSelectedStorageBackend?.() ?? "unknown")
+      : safeStorage.isEncryptionAvailable()
+        ? `${platform}_safestorage`
+        : "file_fallback";
+
+  const linuxInsecure = platform === "linux" && (backend === "basic_text" || backend === "unknown");
+  const encryptionAvailable = safeStorage.isEncryptionAvailable();
+
+  const secure = encryptionAvailable && !linuxInsecure;
+  const warning = secure
+    ? null
+    : linuxInsecure
+      ? "OS keyring (libsecret/KWallet) is unavailable; Electron is using basic_text storage. Secrets are weakly protected on disk."
+      : "OS encryption is unavailable; master key is stored with file permissions only (0600).";
+
+  fs.mkdirSync(path.dirname(keyFilePath), { recursive: true });
+
+  if (fs.existsSync(keyFilePath)) {
+    const raw = fs.readFileSync(keyFilePath);
+    if (encryptionAvailable) {
+      try {
+        const decrypted = safeStorage.decryptString(raw).trim();
+        const buf = Buffer.from(decrypted, "base64");
+        if (buf.length === KEY_BYTES) {
+          return { masterKeyB64: decrypted, backend, secure, warning };
+        }
+      } catch {
+        // Fallback check if file was written before safeStorage was enabled
+      }
+    }
+    const plain = raw.toString("utf8").trim();
+    const buf = Buffer.from(plain, "base64");
+    if (buf.length === KEY_BYTES) {
+      return { masterKeyB64: plain, backend, secure, warning };
+    }
+  }
+
+  const generatedB64 = crypto.randomBytes(KEY_BYTES).toString("base64");
+  const content = encryptionAvailable
+    ? safeStorage.encryptString(generatedB64)
+    : Buffer.from(generatedB64, "utf8");
+  fs.writeFileSync(keyFilePath, content, { mode: 0o600 });
+  try {
+    fs.chmodSync(keyFilePath, 0o600);
+  } catch {
+    // chmod may be a no-op on Windows
+  }
+
+  return { masterKeyB64: generatedB64, backend, secure, warning };
+}
