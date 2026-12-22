@@ -29,17 +29,17 @@ export function TokenGate({ defaultBaseUrl, onConnect }: TokenGateProps) {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50/70 via-slate-50 to-slate-100 p-6 dark:from-brand-950/30 dark:via-slate-950 dark:to-slate-950">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-8 shadow-lg dark:border-slate-800 dark:bg-slate-900"
+        className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-8 shadow-xl dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-blue-600 p-2.5 text-white">
+        <div className="flex items-center gap-3.5">
+          <div className="rounded-xl bg-brand-600 p-2.5 text-white shadow-xs">
             <ShieldCheck className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold">{t("tokenGate.title")}</h1>
+            <h1 className="text-xl font-bold tracking-tight">{t("tokenGate.title")}</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {t("tokenGate.description")}
             </p>
@@ -49,7 +49,7 @@ export function TokenGate({ defaultBaseUrl, onConnect }: TokenGateProps) {
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("tokenGate.serverUrl")}</span>
           <input
-            className="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700"
+            className="w-full rounded-xl border border-slate-300 bg-transparent px-3.5 py-2 dark:border-slate-700"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             required
@@ -60,19 +60,23 @@ export function TokenGate({ defaultBaseUrl, onConnect }: TokenGateProps) {
           <span className="font-medium">{t("tokenGate.tokenLabel")}</span>
           <input
             type="password"
-            className="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700"
+            className="w-full rounded-xl border border-slate-300 bg-transparent px-3.5 py-2 dark:border-slate-700"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             required
           />
         </label>
 
-        {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+        {error && (
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+            {error}
+          </p>
+        )}
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+          className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
         >
           {submitting ? t("common.loading") : t("tokenGate.connect")}
         </button>

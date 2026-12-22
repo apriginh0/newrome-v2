@@ -55,6 +55,27 @@
     "pauseBtn": "Botão de Pânico",
     "resumeBtn": "Retomar Envios"
   },
+  "modes": {
+    "simulation": "Simulação (dry-run)",
+    "copilot": "Copiloto (aprovação humana)",
+    "hybrid": "Híbrido (automático + Copiloto)",
+    "autonomous": "Autônomo (envio direto)"
+  },
+  "filters": {
+    "registered_only": "Apenas clientes cadastrados",
+    "all": "Todos os contatos",
+    "blocklist": "Todos exceto lista de bloqueio"
+  },
+  "outsideBehaviors": {
+    "copilot": "Enviar para a fila do Copiloto",
+    "ignore": "Ignorar fora do expediente",
+    "auto_reply_message": "Enviar mensagem automática de ausência"
+  },
+  "themes": {
+    "system": "Automático (Sistema)",
+    "light": "Claro",
+    "dark": "Escuro"
+  },
   "security": {
     "insecureStorageTitle": "Armazenamento de segredos sem cofre seguro do SO",
     "lgpdNotice": "Aviso LGPD: ao usar um provedor de IA em nuvem, as mensagens dos clientes são processadas por terceiros. Use o mascaramento de PII abaixo e prefira modelos locais (Ollama) para sigilo máximo."
@@ -304,6 +325,17 @@
     "diagnosticsSection": "Diagnóstico e Suporte",
     "diagnosticsPrivacyNote": "Logs redigidos automaticamente: nenhuma senha, chave de API ou conteúdo de mensagens de clientes é incluído no pacote de diagnóstico.",
     "exportDiagnostics": "Exportar Diagnóstico (.json)",
-    "diagnosticsExported": "Pacote de diagnóstico exportado."
+    "diagnosticsExported": "Pacote de diagnóstico exportado.",
+    "tabs": {
+      "ai": "IA e Operação",
+      "email": "E-mail",
+      "whatsapp": "WhatsApp",
+      "security": "Segurança e Backup",
+      "diagnostics": "Diagnóstico"
+    },
+    "advancedOptions": "Opções avançadas",
+    "unsavedBanner": "Você tem alterações não salvas.",
+    "discardChanges": "Descartar",
+    "changesDiscarded": "Alterações descartadas."
   }
 }

@@ -13,24 +13,27 @@
 | Sprint 1 | Blindagem de Produção (P0 + Segurança P1)                        | Concluída | 59/59 passando |
 | Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                 | Concluída | 65/65 passando |
 | Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Concluída | 72/72 passando |
+| v2.0-RC  | Plano Conjunto Engenharia + Design (Frentes A, B e C)            | Concluída | 82/82 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-- `npm run test:coverage`: **30 arquivos, 72/72 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.02% Stmts | 54.26% Branch | 56.99% Funcs | 67.67% Lines**
+- `npm run test:coverage`: **32 arquivos, 82/82 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **67.54% Stmts | 56.42% Branch | 59.71% Funcs | 69.31% Lines**
   - `apps/server/src/db`: **100%**
   - `packages/shared/src/schemas`: **94.33% Stmts**
   - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
   - `apps/server/src/services/settings-service.ts`: **95.23% Stmts**
   - `apps/server/src/ai/post-validator.ts`: **94.73% Stmts**
-  - `apps/server/src/services/conversation-service.ts`: **91.66% Stmts**
+  - `apps/desktop/src/tray-support.ts`: **92.30% Stmts / 100% Funcs**
+  - `apps/server/src/services/conversation-service.ts`: **92.18% Stmts**
   - `apps/server/src/services/backup-service.ts`: **91.52% Stmts**
   - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
   - `apps/server/src/services/guideline-service.ts`: **89.61% Stmts**
-  - `apps/web/src/pages/ConversationsPage.tsx`: **83.60% Stmts / 85.71% Lines**
+  - `apps/server/src/services/template-dispatch-service.ts`: **81.96% Stmts / 89.09% Lines**
+  - `apps/web/src/pages`: **60.00% Stmts / 61.22% Lines**
 
 ---
 
@@ -121,3 +124,26 @@
   - Adicionado `.github/workflows/ci.yml` com matriz `ubuntu-latest` + `windows-latest` em Node 24 (`npm ci`, `npm run check`, `npm run test:coverage`).
   - `README.md` e `ARCHITECTURE.md` atualizados com a arquitetura final pronta para produção.
 - **Validação Sprint 3:** `npm run check` e `npm run test:coverage` com **exit code 0** (**30/30 arquivos, 72/72 testes**).
+
+---
+
+## Release Candidate (v2.0-RC) — Plano Conjunto Engenharia + Design
+
+- **Frente A — Correções de Engenharia & Desktop (`da6e585`):**
+  - Migração `004_release_candidate`: `conversations.last_subject`, `outbound_queue.is_automated`, `template_dispatches.queue_item_id`.
+  - `ConversationService.getMessages()` corrigido para retornar as últimas `N` mensagens reordenadas cronologicamente + paginação `before` (testado com 120 mensagens em `conversation-service.test.ts`).
+  - Respostas manuais por e-mail preservam `Re: <Assunto Original>` e omitem `Auto-Submitted` conforme RFC 3834 (enquanto disparos automáticos/templates mantêm `Auto-Submitted: auto-replied`).
+  - `EmailAdapter.pollInbox()` libera o lock IMAP antes de acionar a IA (lote máximo de 20/ciclo).
+  - `AIEngine` mantém FTS5 top-15 no prompt, mas valida URLs/contatos no guardrail contra todas as orientações ativas (zero falsos positivos entre turnos).
+  - `TemplateDispatchService` unificado com `OutboundQueueWorker` (status real `queued` -> `sent`/`failed` em E-mail e WhatsApp).
+  - Ícones gerados em `512×512` (`icon.png`, compatível com NSIS Windows e Linux HiDPI) e `24×24` (`tray-icon.png`), e System Tray respeitando `shouldCreateTray` no GNOME com labels localizados (`pt`/`en`) + Pausar/Retomar Pânico.
+- **Frente B — Experiência de Atendimento (`1762171`):**
+  - `ConversationsPage`: layout travado no viewport + auto-scroll, carregamento de mensagens antigas, busca de conversas, telefones/JIDs formatados (`+55 (11) 99999-8888`), horários, badges de autoria (`IA`, `Copiloto`, `Manual`), `<textarea>` multi-linha com `Ctrl+Enter` e alternância Lista ↔ Chat no mobile.
+  - `CopilotPage`: badges semânticos de confiança, contexto expansível das últimas mensagens na própria fila e link direto **"Abrir na Inbox"**.
+  - `DashboardPage`: cards estruturados no Chat de Simulação (chip de ação, confiança, alerta de guardrail e justificativa).
+  - `GuidelinesPage`: barra de busca conectada à API.
+  - `TemplatesPage`: detecção automática de variáveis `{VAR}` com inputs dinâmicos, filtro + _"Selecionar todos"_ para clientes e `ConfirmModal` antes de disparos em lote.
+- **Frente C — Configurações, Coesão Visual & Acessibilidade:**
+  - `SettingsPage` reorganizada em 5 abas (`IA e Operação`, `E-mail`, `WhatsApp`, `Segurança e Backup`, `Diagnóstico`) + seletor rápido de idioma no cabeçalho, opções técnicas recolhidas em _"Opções avançadas"_, 100% dos `<select>` em linguagem humana (`pt`/`en`) e barra flutuante de alterações não salvas (_Descartar_ / _Salvar_).
+  - `TokenGate` alinhado ao design system Indigo, `PanicBanner` evoluído para Topbar Operacional compacta (modo atual + status ao vivo dos canais + Pânico) e `ConfirmModal` com foco inicial seguro em _Cancelar_, focus-trap por `Tab`/`Shift+Tab` e restauração de foco ao fechar.
+- **Validação Final v2.0-RC:** `npm run check` e `npm run test:coverage` com **exit code 0** (**32/32 arquivos, 82/82 testes**, **67.54% Stmts / 69.31% Lines**).

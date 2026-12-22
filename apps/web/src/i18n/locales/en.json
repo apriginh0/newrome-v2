@@ -55,6 +55,27 @@
     "pauseBtn": "Panic Pause",
     "resumeBtn": "Resume Sending"
   },
+  "modes": {
+    "simulation": "Simulation (dry-run)",
+    "copilot": "Copilot (human approval)",
+    "hybrid": "Hybrid (auto + Copilot)",
+    "autonomous": "Autonomous (direct reply)"
+  },
+  "filters": {
+    "registered_only": "Registered clients only",
+    "all": "All contacts",
+    "blocklist": "Everyone except blocklist"
+  },
+  "outsideBehaviors": {
+    "copilot": "Send to Copilot queue",
+    "ignore": "Ignore outside business hours",
+    "auto_reply_message": "Send automated away message"
+  },
+  "themes": {
+    "system": "System (Auto)",
+    "light": "Light",
+    "dark": "Dark"
+  },
   "security": {
     "insecureStorageTitle": "Secrets stored without a secure OS keyring",
     "lgpdNotice": "Privacy notice: when using a cloud AI provider, client messages are processed by third parties. Keep PII masking enabled below or use local models (Ollama) for maximum privacy."
@@ -304,6 +325,17 @@
     "diagnosticsSection": "Diagnostics & Support",
     "diagnosticsPrivacyNote": "Automatically redacted logs: no passwords, API keys, or client message contents are ever included in the diagnostic bundle.",
     "exportDiagnostics": "Export Diagnostics (.json)",
-    "diagnosticsExported": "Diagnostic bundle exported."
+    "diagnosticsExported": "Diagnostic bundle exported.",
+    "tabs": {
+      "ai": "AI & Operation",
+      "email": "Email",
+      "whatsapp": "WhatsApp",
+      "security": "Security & Backup",
+      "diagnostics": "Diagnostics"
+    },
+    "advancedOptions": "Advanced options",
+    "unsavedBanner": "You have unsaved changes.",
+    "discardChanges": "Discard",
+    "changesDiscarded": "Changes discarded."
   }
 }

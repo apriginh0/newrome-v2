@@ -461,9 +461,16 @@ describe("Sprint 2 Commercial UX & Flows", () => {
     );
 
     expect(await screen.findByDisplayValue("America/Sao_Paulo")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("993")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("BR")).toBeInTheDocument();
     expect(screen.getByText("Segunda")).toBeInTheDocument();
+
+    // Navigate to Email tab and expand Advanced options to inspect IMAP port
+    await user.click(screen.getByRole("tab", { name: "E-mail" }));
+    await user.click(screen.getByText("Opções avançadas"));
+    expect(screen.getByDisplayValue("993")).toBeInTheDocument();
+
+    // Navigate to Security & Backup tab to inspect defaultCountryCode
+    await user.click(screen.getByRole("tab", { name: "Segurança e Backup" }));
+    expect(screen.getByDisplayValue("BR")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => {

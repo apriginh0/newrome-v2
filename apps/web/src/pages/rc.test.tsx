@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { PanicBanner } from "../components/Banners";
 import { ToastProvider } from "../components/ToastProvider";
 import i18n from "../i18n";
 import { ApiClient, type ServerStatus } from "../lib/api";
@@ -8,6 +10,7 @@ import { extractTemplateVariables, formatContactAddress } from "../lib/format";
 import { ConversationsPage } from "./ConversationsPage";
 import { CopilotPage } from "./CopilotPage";
 import { DashboardPage } from "./DashboardPage";
+import { SettingsPage } from "./SettingsPage";
 import { TemplatesPage } from "./TemplatesPage";
 
 afterEach(() => {
@@ -366,5 +369,154 @@ describe("Release Candidate — Frente B (Inbox, Copiloto, Simulador e Templates
     expect(await screen.findByText("escalate")).toBeInTheDocument();
     expect(screen.getByText(/Guardrail bloqueado/i)).toBeInTheDocument();
     expect(screen.getByText("Link não autorizado bloqueado.")).toBeInTheDocument();
+  });
+});
+
+describe("Release Candidate — Frente C (Configurações em abas, Dirty Bar, Topbar e A11y)", () => {
+  it("SettingsPage usa abas, rótulos traduzidos e barra flutuante de alterações não salvas com Descartar", async () => {
+    const user = userEvent.setup();
+    const baseSettings = {
+      ai: {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        baseUrl: "",
+        timeoutMs: 30000,
+        maxReplyChars: 1200,
+        piiMaskingEnabled: true,
+        hasApiKey: true,
+      },
+      operation: {
+        mode: "copilot",
+        autoReplyMinConfidence: 0.85,
+        copilotMinConfidence: 0.5,
+        panicPaused: false,
+        businessHours: {
+          enabled: false,
+          timezone: "America/Sao_Paulo",
+          days: {},
+          outsideBehavior: "copilot",
+          outsideMessage: "",
+        },
+      },
+      email: {
+        enabled: false,
+        address: "",
+        imapHost: "imap.gmail.com",
+        imapPort: 993,
+        imapSecure: true,
+        smtpHost: "smtp.gmail.com",
+        smtpPort: 465,
+        smtpSecure: true,
+        pollIntervalSeconds: 60,
+        contactFilterMode: "registered_only",
+        blocklist: [],
+        remoteTriggerEnabled: false,
+        hasPassword: false,
+        hasRemoteTriggerPin: false,
+      },
+      whatsapp: {
+        enabled: false,
+        contactFilterMode: "registered_only",
+        blocklist: [],
+        ignoreGroups: true,
+        ignoreBroadcasts: true,
+        ignoreNewsletters: true,
+        debounceMs: 4000,
+        handoffPauseMinutes: 30,
+        minDelayMs: 1200,
+        maxDelayMs: 3500,
+        sendComposing: true,
+        maxMessagesPerMinute: 12,
+        maxMessagesPerHour: 120,
+        transcribeAudioEnabled: false,
+        mobileApprovalEnabled: false,
+        ownerPhone: "",
+      },
+      security: {
+        retentionDays: 90,
+        storageBackend: "file_aes256_gcm",
+        storageSecure: true,
+        storageWarning: null,
+      },
+      general: { language: "pt", theme: "light", defaultCountryCode: "BR" },
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes("/diagnostics/logs")) {
+          return { ok: true, json: async () => ({ entries: [] }) };
+        }
+        return { ok: true, json: async () => baseSettings };
+      }),
+    );
+
+    render(
+      <ToastProvider>
+        <SettingsPage api={createClient()} onSettingsChanged={vi.fn()} />
+      </ToastProvider>,
+    );
+
+    // Human-readable translated labels (not raw enum names)
+    expect(await screen.findByText("Copiloto (aprovação humana)")).toBeInTheDocument();
+    expect(screen.queryByText(/Você tem alterações não salvas/i)).not.toBeInTheDocument();
+
+    // Edit model -> dirty bar appears
+    const modelInput = screen.getByDisplayValue("gpt-4o-mini");
+    await user.clear(modelInput);
+    await user.type(modelInput, "gpt-4.1-mini");
+    expect(await screen.findByText(/Você tem alterações não salvas/i)).toBeInTheDocument();
+
+    // Discard reverts input and hides dirty bar
+    await user.click(screen.getByRole("button", { name: "Descartar" }));
+    expect(screen.getByDisplayValue("gpt-4o-mini")).toBeInTheDocument();
+    expect(screen.queryByText(/Você tem alterações não salvas/i)).not.toBeInTheDocument();
+  });
+
+  it("ConfirmModal move foco inicial para Cancelar e fecha com Escape; PanicBanner exibe modo e canais", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+
+    render(
+      <>
+        <PanicBanner
+          paused={false}
+          mode="hybrid"
+          channels={{
+            email: {
+              channel: "email",
+              status: "connected",
+              lastError: null,
+              connectedAt: "",
+              updatedAt: "",
+            },
+            whatsapp: {
+              channel: "whatsapp",
+              status: "stopped",
+              lastError: null,
+              connectedAt: null,
+              updatedAt: "",
+            },
+          }}
+          onToggle={vi.fn()}
+        />
+        <ConfirmModal
+          open={true}
+          title="Excluir item"
+          message="Confirma exclusão?"
+          onConfirm={vi.fn()}
+          onCancel={onCancel}
+        />
+      </>,
+    );
+
+    expect(screen.getByText("Híbrido (automático + Copiloto)")).toBeInTheDocument();
+    expect(screen.getByText(/E-mail: Conectado/i)).toBeInTheDocument();
+
+    const cancelBtn = screen.getByRole("button", { name: "Cancelar" });
+    expect(cancelBtn).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 });

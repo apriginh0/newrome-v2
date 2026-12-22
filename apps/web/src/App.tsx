@@ -237,6 +237,8 @@ function AppShell() {
         <SecurityWarningBanner warning={securityWarning} />
         <PanicBanner
           paused={status.panicPaused}
+          mode={status.mode}
+          channels={status.channels}
           onToggle={(paused) =>
             void api.togglePanic(paused).then(() => {
               void refreshStatus();
