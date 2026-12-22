@@ -13,6 +13,10 @@
     "clients": "Clients",
     "settings": "Settings"
   },
+  "ws": {
+    "connected": "Live updates active",
+    "reconnecting": "Reconnecting..."
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",
@@ -28,7 +32,8 @@
     "yes": "Yes",
     "no": "No",
     "enabled": "Enabled",
-    "disabled": "Disabled"
+    "disabled": "Disabled",
+    "openMenu": "Open menu"
   },
   "status": {
     "stopped": "Stopped",
@@ -37,6 +42,13 @@
     "connected": "Connected",
     "reconnecting": "Reconnecting",
     "error": "Error"
+  },
+  "delivery": {
+    "queued": "Queued",
+    "sending": "Sending",
+    "sent": "Sent",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
   },
   "panic": {
     "activeTitle": "EMERGENCY PAUSE ACTIVE — All outbound messages are blocked",
@@ -55,6 +67,35 @@
     "connect": "Connect",
     "invalid": "Authentication failed. Check the server URL and token."
   },
+  "onboarding": {
+    "title": "Get started with NewRome",
+    "subtitle": "Complete the 4 steps below to operate safely in production.",
+    "dismiss": "Dismiss guide",
+    "stepAi": "Configure an AI provider (BYOK or local Ollama)",
+    "stepGuidelines": "Add at least one authorized guideline",
+    "stepChannel": "Connect Email or WhatsApp",
+    "stepSimulation": "Run a test in the Simulation Chat below",
+    "loadSamples": "Load 3 sample guidelines",
+    "samplesLoaded": "3 sample guidelines created successfully.",
+    "goToSettings": "Open Settings",
+    "goToGuidelines": "Open Guidelines"
+  },
+  "confirm": {
+    "deleteClientTitle": "Delete client",
+    "deleteClientMessage": "Are you sure you want to delete this client? This action cannot be undone.",
+    "deleteGuidelineTitle": "Delete guideline",
+    "deleteGuidelineMessage": "Are you sure you want to delete this guideline? The AI will no longer use it.",
+    "deleteEvalTitle": "Delete test case",
+    "deleteEvalMessage": "Are you sure you want to delete this evaluation test case?",
+    "deleteTemplateTitle": "Delete template",
+    "deleteTemplateMessage": "Are you sure you want to permanently delete this template?",
+    "logoutWhatsAppTitle": "Disconnect WhatsApp session",
+    "logoutWhatsAppMessage": "Your current session will be cleared and you will need to scan a new QR code to reconnect."
+  },
+  "notifications": {
+    "newDraftTitle": "New Copilot draft",
+    "newDraftBody": "A new AI suggestion is waiting for your approval."
+  },
   "dashboard": {
     "title": "Dashboard",
     "modeLabel": "Operation mode",
@@ -71,7 +112,10 @@
     "guardrailBlocks": "Guardrail blocks",
     "testChatTitle": "AI Test Chat (Simulation)",
     "testChatPlaceholder": "Type a message as a client...",
-    "testChatAsk": "Simulate"
+    "testChatAsk": "Simulate",
+    "channelStarted": "Channel started.",
+    "channelStopped": "Channel stopped.",
+    "whatsappLoggedOut": "WhatsApp session disconnected."
   },
   "copilot": {
     "title": "Copilot Queue",
@@ -85,7 +129,11 @@
     "incoming": "Client message",
     "suggestion": "AI suggestion",
     "reason": "Reason",
-    "guidelines": "Matched guidelines"
+    "guidelines": "Matched guidelines",
+    "shortcutHint": "Tip: press Ctrl+Enter to approve and send",
+    "approvedToast": "Draft approved and queued for sending.",
+    "rejectedToast": "Draft discarded.",
+    "emptyDescription": "New AI drafts will appear here automatically in real time."
   },
   "audit": {
     "title": "Simulation & Audit",
@@ -95,7 +143,8 @@
     "tokens": "Tokens",
     "cost": "Cost",
     "guardrail": "Guardrail blocked",
-    "piiMasked": "PII masked"
+    "piiMasked": "PII masked",
+    "emptyDescription": "AI decisions, token usage and cost estimates will appear here."
   },
   "conversations": {
     "title": "Conversations / Inbox",
@@ -103,25 +152,40 @@
     "humanPaused": "Paused (human handoff)",
     "resumeAutomation": "Resume Automation",
     "simulationBadge": "Simulation",
-    "selectPrompt": "Select a conversation to view history."
+    "selectPrompt": "Select a conversation to view history.",
+    "replyPlaceholder": "Write a manual reply to the client...",
+    "sendReply": "Send reply",
+    "manualReplyHint": "Sending a manual reply pauses automation for this conversation during the configured handoff window.",
+    "replyQueued": "Reply queued for delivery.",
+    "resumedToast": "Automation resumed for this conversation.",
+    "emptyDescription": "Incoming WhatsApp and Email messages will appear here in real time."
   },
   "guidelines": {
     "title": "Guidelines & Evaluation",
     "tabGuidelines": "Guidelines",
     "tabEvals": "Test Cases",
+    "titleField": "Title",
     "question": "Question / Context",
     "answer": "Authorized answer",
     "category": "Category",
+    "enabledToggle": "Guideline enabled",
+    "newGuideline": "New Guideline",
+    "editGuideline": "Edit Guideline",
     "evalName": "Case name",
     "evalInput": "Input message",
     "expectedAction": "Expected action",
     "expectedSubstring": "Expected substring (optional)",
     "runEvals": "Run Evaluation",
     "passed": "Passed",
-    "failed": "Failed"
+    "failed": "Failed",
+    "savedToast": "Guideline saved.",
+    "deletedToast": "Guideline deleted.",
+    "emptyDescription": "Add authorized questions and answers to keep AI responses accurate."
   },
   "templates": {
     "title": "Templates & Quick Dispatch",
+    "newTemplate": "New Template",
+    "editTemplate": "Edit Template",
     "triggerKey": "Trigger key",
     "subject": "Subject",
     "body": "Body (use {CLIENTE})",
@@ -130,7 +194,11 @@
     "channels": "Channels",
     "preview": "Preview",
     "dispatchNow": "Dispatch Now",
-    "history": "Dispatch History"
+    "history": "Dispatch History",
+    "savedToast": "Template saved.",
+    "deletedToast": "Template deleted.",
+    "dispatchedToast": "Dispatch completed.",
+    "emptyDescription": "Create reusable templates with {CLIENTE} for fast client updates."
   },
   "clients": {
     "title": "Clients",
@@ -139,7 +207,10 @@
     "whatsapp": "WhatsApp (e.g. +1 415 555 2671)",
     "notes": "Notes",
     "newClient": "New Client",
-    "editClient": "Edit Client"
+    "editClient": "Edit Client",
+    "savedToast": "Client saved.",
+    "deletedToast": "Client deleted.",
+    "emptyDescription": "Register your clients to enable contact filters, templates and automatic matching."
   },
   "settings": {
     "title": "Settings",
@@ -157,32 +228,60 @@
     "autoThreshold": "Auto-reply confidence threshold",
     "copilotThreshold": "Copilot confidence threshold",
     "businessHoursEnabled": "Enable business hours schedule",
+    "timezone": "Timezone (IANA)",
     "outsideBehavior": "Outside business hours",
+    "outsideMessage": "Automated outside-hours message",
+    "days": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    },
     "emailSection": "Email (IMAP / SMTP)",
     "emailAddress": "Email Address",
     "emailPassword": "Password / App Password",
     "imapHost": "IMAP Host",
+    "imapPort": "IMAP Port",
+    "imapSecure": "IMAP TLS/SSL",
     "smtpHost": "SMTP Host",
+    "smtpPort": "SMTP Port",
+    "smtpSecure": "SMTP TLS/SSL",
+    "pollIntervalSeconds": "Polling interval (sec)",
     "contactFilter": "Contact filter",
+    "blocklistLabel": "Blocklist (one per line or comma-separated)",
+    "blocklistPlaceholder": "spam@domain.com, newsletter@example.com",
     "remoteTriggerEnabled": "Enable remote email trigger",
     "remoteTriggerPin": "Secret trigger PIN",
     "testEmail": "Test Email",
     "whatsappSection": "WhatsApp (Anti-ban & Flow)",
+    "whatsappFilter": "WhatsApp contact filter",
     "ignoreGroups": "Ignore groups",
     "ignoreBroadcasts": "Ignore status & broadcasts",
+    "ignoreNewsletters": "Ignore channels/newsletters (@newsletter)",
     "debounceMs": "Debounce messages (ms)",
     "handoffMinutes": "Human handoff pause (min)",
+    "minDelayMs": "Minimum anti-ban delay (ms)",
+    "maxDelayMs": "Maximum anti-ban delay (ms)",
     "maxPerMinute": "Max msgs/minute",
-    "transcribeAudio": "Transcribe audio (OpenAI Whisper)",
+    "maxPerHour": "Max msgs/hour",
+    "sendComposing": "Send \"typing...\" presence indicator",
+    "transcribeAudio": "Transcribe audio (OpenAI / Groq Whisper)",
     "mobileApproval": "Approve Copilot drafts from phone",
     "ownerPhone": "Owner phone (for mobile approval)",
     "securitySection": "Security, Backup & Retention",
     "retentionDays": "Retention period (days)",
     "runRetention": "Run Cleanup Now",
     "backupPassword": "Backup password",
+    "backupPasswordShort": "Backup password must have at least 8 characters.",
+    "backupExported": "Encrypted backup exported.",
+    "provideBackupPassword": "Provide the backup password before importing.",
     "exportBackup": "Export Encrypted Backup",
     "importBackup": "Import Backup",
     "language": "Language",
-    "theme": "Theme"
+    "theme": "Theme",
+    "defaultCountryCode": "Default phone country (ISO-2)"
   }
 }

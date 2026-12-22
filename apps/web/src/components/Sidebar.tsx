@@ -6,7 +6,9 @@ import {
   MessageSquareText,
   Settings,
   ShieldAlert,
+  Sparkles,
   Users,
+  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -24,6 +26,9 @@ interface SidebarProps {
   activePage: PageId;
   onSelect: (page: PageId) => void;
   pendingDraftsCount: number;
+  wsConnected?: boolean;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 const ITEMS: Array<{ id: PageId; icon: typeof LayoutDashboard; labelKey: string }> = [
@@ -37,16 +42,47 @@ const ITEMS: Array<{ id: PageId; icon: typeof LayoutDashboard; labelKey: string 
   { id: "settings", icon: Settings, labelKey: "nav.settings" },
 ];
 
-export function Sidebar({ activePage, onSelect, pendingDraftsCount }: SidebarProps) {
+export function Sidebar({
+  activePage,
+  onSelect,
+  pendingDraftsCount,
+  wsConnected = true,
+  mobileOpen = false,
+  onCloseMobile,
+}: SidebarProps) {
   const { t } = useTranslation();
 
-  return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-        <div className="text-lg font-bold tracking-tight text-blue-600 dark:text-blue-400">
-          {t("app.name")}
+  const handleSelect = (page: PageId) => {
+    onSelect(page);
+    onCloseMobile?.();
+  };
+
+  const content = (
+    <div className="flex h-full w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-xs">
+            <Sparkles className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+              {t("app.name")}
+            </div>
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              {t("app.subtitle")}
+            </div>
+          </div>
         </div>
-        <div className="text-xs text-slate-500 dark:text-slate-400">{t("app.subtitle")}</div>
+        {onCloseMobile && (
+          <button
+            type="button"
+            aria-label={t("common.cancel")}
+            onClick={onCloseMobile}
+            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 md:hidden dark:hover:bg-slate-800"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       <nav className="flex-1 space-y-1 p-3">
@@ -57,11 +93,11 @@ export function Sidebar({ activePage, onSelect, pendingDraftsCount }: SidebarPro
             <button
               key={item.id}
               type="button"
-              onClick={() => onSelect(item.id)}
-              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
+              onClick={() => handleSelect(item.id)}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                 active
-                  ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-brand-50 text-brand-700 shadow-2xs dark:bg-brand-950/60 dark:text-brand-300"
+                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80"
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -69,7 +105,7 @@ export function Sidebar({ activePage, onSelect, pendingDraftsCount }: SidebarPro
                 {t(item.labelKey)}
               </span>
               {item.id === "copilot" && pendingDraftsCount > 0 && (
-                <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">
+                <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">
                   {pendingDraftsCount}
                 </span>
               )}
@@ -77,6 +113,36 @@ export function Sidebar({ activePage, onSelect, pendingDraftsCount }: SidebarPro
           );
         })}
       </nav>
-    </aside>
+
+      <div className="border-t border-slate-200 px-4 py-3 text-xs dark:border-slate-800">
+        <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              wsConnected ? "bg-emerald-500" : "animate-pulse bg-amber-500"
+            }`}
+          />
+          <span>{wsConnected ? t("ws.connected") : t("ws.reconnecting")}</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex">{content}</aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 flex bg-slate-950/50 backdrop-blur-xs md:hidden"
+          onClick={onCloseMobile}
+        >
+          <aside className="h-full" onClick={(e) => e.stopPropagation()}>
+            {content}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

@@ -11,8 +11,8 @@
 | Fase 5   | Interface Web Moderna (`@newrome/web`)                           | Concluída | 51/51 passando |
 | Fase 6   | Shell Desktop Electron (`@newrome/desktop`) e Documentação       | Concluída | 55/55 passando |
 | Sprint 1 | Blindagem de Produção (P0 + Segurança P1)                        | Concluída | 59/59 passando |
-| Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                 | Em curso  | —              |
-| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Pendente  | —              |
+| Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                 | Concluída | 65/65 passando |
+| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Em curso  | —              |
 
 ---
 
@@ -81,3 +81,20 @@
 - **Segurança & DX:**
   - Remoção de `?token=` na URL do WebSocket (autenticação exclusiva via `Sec-WebSocket-Protocol`), `AuthRateLimiter` (HTTP 429), `redact` no Pino, `bodyLimit` explícito, permissões `0700`/`0600` no diretório de dados/DB/chaves, máscara de CPF sem pontuação com validação de dígitos verificadores (`pii-masker.ts`), `app.requestSingleInstanceLock()` + CSP no Electron e proxy Vite (`/api`, `/ws`, `/health`) em dev.
 - **Validação Sprint 1:** `npm run check` exit code 0 (**26/26 arquivos, 59/59 testes**).
+
+---
+
+## Sprint 2 — UX Completa e Estética de Produto Comercial (P2)
+
+- **Design System & Componentes Comerciais (`apps/web/src/index.css`, `components/`):**
+  - Tokens `@theme` refinados (paleta índigo NewRome, foco acessível, tipografia tabular/monospace), `ToastProvider` global com animações, `ConfirmModal` acessível (`Escape`/backdrop) em todas as ações destrutivas (excluir cliente, orientação, eval, template e logout do WhatsApp), `EmptyState` e `Skeleton`/`CardSkeleton`.
+- **Onboarding & Navegação Responsiva (`OnboardingCard.tsx`, `Sidebar.tsx`, `App.tsx`):**
+  - Checklist de 4 passos no Dashboard com botão de 1 clique **"Carregar 3 orientações de exemplo"** (em `pt` e `en`).
+  - Drawer mobile responsivo (`< md`) + indicador de conexão WebSocket ao vivo (`Tempo real ativo` / `Reconectando...`).
+  - Atualização em tempo real nas telas abertas via eventos WS (`draft:created`/`updated`, `message:received`/`updated`, `audit:logged`, `dispatch:completed`) + notificação nativa do SO quando chega rascunho em segundo plano.
+- **Fluxos Completos nas Telas:**
+  - `ConversationsPage`: compositor de resposta manual (`POST /api/conversations/:id/reply`) com badges de entrega real (`queued`, `sending`, `sent`, `failed`, `cancelled`) e pausa automática de handoff.
+  - `GuidelinesPage` e `TemplatesPage`: modo completo de edição (`PATCH`) + toggle de orientação ativa + confirmação em modal.
+  - `CopilotPage`: atalho `Ctrl+Enter` / `Cmd+Enter` para aprovar e enviar durante edição.
+  - `SettingsPage`: cobertura integral dos parâmetros do backend — grade de horários de atendimento por dia (dom–sáb) + fuso + mensagem fora do expediente, portas/TLS/polling/blocklist de E-mail, filtro/delays/rate-limits/newsletters/blocklist do WhatsApp e DDI padrão (`defaultCountryCode`).
+- **Validação Sprint 2:** `npm run check` exit code 0 (**27/27 arquivos, 65/65 testes** incluindo `apps/web/src/pages/sprint2.test.tsx`).

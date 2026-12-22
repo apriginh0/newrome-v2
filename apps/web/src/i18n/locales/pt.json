@@ -13,6 +13,10 @@
     "clients": "Clientes",
     "settings": "Configurações"
   },
+  "ws": {
+    "connected": "Tempo real ativo",
+    "reconnecting": "Reconectando..."
+  },
   "common": {
     "save": "Salvar",
     "cancel": "Cancelar",
@@ -28,7 +32,8 @@
     "yes": "Sim",
     "no": "Não",
     "enabled": "Ativo",
-    "disabled": "Inativo"
+    "disabled": "Inativo",
+    "openMenu": "Abrir menu"
   },
   "status": {
     "stopped": "Parado",
@@ -37,6 +42,13 @@
     "connected": "Conectado",
     "reconnecting": "Reconectando",
     "error": "Erro"
+  },
+  "delivery": {
+    "queued": "Na fila",
+    "sending": "Enviando",
+    "sent": "Enviado",
+    "failed": "Falhou",
+    "cancelled": "Cancelado"
   },
   "panic": {
     "activeTitle": "PAUSA DE EMERGÊNCIA ATIVA — Todos os envios estão bloqueados",
@@ -55,6 +67,35 @@
     "connect": "Conectar",
     "invalid": "Não foi possível autenticar. Verifique a URL e o token."
   },
+  "onboarding": {
+    "title": "Primeiros passos no NewRome",
+    "subtitle": "Complete os 4 passos abaixo para operar com segurança em produção.",
+    "dismiss": "Ocultar guia",
+    "stepAi": "Configurar provedor de IA (BYOK ou Ollama local)",
+    "stepGuidelines": "Cadastrar pelo menos uma orientação autorizada",
+    "stepChannel": "Conectar E-mail ou WhatsApp",
+    "stepSimulation": "Executar um teste no Chat de Simulação abaixo",
+    "loadSamples": "Carregar 3 orientações de exemplo",
+    "samplesLoaded": "3 orientações de exemplo criadas com sucesso.",
+    "goToSettings": "Ir para Configurações",
+    "goToGuidelines": "Abrir Orientações"
+  },
+  "confirm": {
+    "deleteClientTitle": "Excluir cliente",
+    "deleteClientMessage": "Tem certeza que deseja excluir este cliente? Esta ação não pode ser desfeita.",
+    "deleteGuidelineTitle": "Excluir orientação",
+    "deleteGuidelineMessage": "Tem certeza que deseja excluir esta orientação? A IA deixará de usá-la nas respostas.",
+    "deleteEvalTitle": "Excluir caso de teste",
+    "deleteEvalMessage": "Tem certeza que deseja excluir este caso de avaliação?",
+    "deleteTemplateTitle": "Excluir template",
+    "deleteTemplateMessage": "Tem certeza que deseja excluir este template permanentemente?",
+    "logoutWhatsAppTitle": "Desconectar sessão do WhatsApp",
+    "logoutWhatsAppMessage": "A sessão atual será encerrada e você precisará escanear um novo QR Code para reconectar."
+  },
+  "notifications": {
+    "newDraftTitle": "Novo rascunho no Copiloto",
+    "newDraftBody": "Há uma nova sugestão aguardando aprovação."
+  },
   "dashboard": {
     "title": "Dashboard",
     "modeLabel": "Modo de operação",
@@ -71,7 +112,10 @@
     "guardrailBlocks": "Bloqueios de guardrail",
     "testChatTitle": "Chat de Teste de IA (Simulação)",
     "testChatPlaceholder": "Digite uma pergunta como se fosse um cliente...",
-    "testChatAsk": "Simular"
+    "testChatAsk": "Simular",
+    "channelStarted": "Canal iniciado.",
+    "channelStopped": "Canal parado.",
+    "whatsappLoggedOut": "Sessão do WhatsApp desconectada."
   },
   "copilot": {
     "title": "Fila do Copiloto",
@@ -85,7 +129,11 @@
     "incoming": "Mensagem do cliente",
     "suggestion": "Sugestão da IA",
     "reason": "Motivo",
-    "guidelines": "Orientações usadas"
+    "guidelines": "Orientações usadas",
+    "shortcutHint": "Dica: pressione Ctrl+Enter para aprovar e enviar",
+    "approvedToast": "Rascunho aprovado e enviado para a fila.",
+    "rejectedToast": "Rascunho descartado.",
+    "emptyDescription": "Novos rascunhos aparecerão aqui automaticamente em tempo real."
   },
   "audit": {
     "title": "Simulação e Auditoria",
@@ -95,7 +143,8 @@
     "tokens": "Tokens",
     "cost": "Custo",
     "guardrail": "Guardrail bloqueado",
-    "piiMasked": "PII mascarado"
+    "piiMasked": "PII mascarado",
+    "emptyDescription": "As decisões de IA, tokens e custos estimados aparecerão aqui."
   },
   "conversations": {
     "title": "Conversas / Inbox",
@@ -103,25 +152,40 @@
     "humanPaused": "Pausada (handoff humano)",
     "resumeAutomation": "Retomar Automação",
     "simulationBadge": "Simulação",
-    "selectPrompt": "Selecione uma conversa para visualizar o histórico."
+    "selectPrompt": "Selecione uma conversa para visualizar o histórico.",
+    "replyPlaceholder": "Escreva uma resposta manual para o cliente...",
+    "sendReply": "Enviar resposta",
+    "manualReplyHint": "Responder manualmente pausa a automação nesta conversa pelo tempo configurado.",
+    "replyQueued": "Resposta adicionada à fila de envio.",
+    "resumedToast": "Automação retomada para esta conversa.",
+    "emptyDescription": "Mensagens recebidas por WhatsApp e E-mail aparecerão aqui em tempo real."
   },
   "guidelines": {
     "title": "Orientações e Avaliação",
     "tabGuidelines": "Orientações",
     "tabEvals": "Casos de Teste",
+    "titleField": "Título",
     "question": "Pergunta / Contexto",
     "answer": "Resposta autorizada",
     "category": "Categoria",
+    "enabledToggle": "Orientação ativa",
+    "newGuideline": "Nova Orientação",
+    "editGuideline": "Editar Orientação",
     "evalName": "Nome do caso",
     "evalInput": "Mensagem de entrada",
     "expectedAction": "Ação esperada",
     "expectedSubstring": "Trecho esperado (opcional)",
     "runEvals": "Rodar Avaliação",
     "passed": "Aprovado",
-    "failed": "Falhou"
+    "failed": "Falhou",
+    "savedToast": "Orientação salva.",
+    "deletedToast": "Orientação excluída.",
+    "emptyDescription": "Cadastre perguntas e respostas autorizadas para guiar a IA sem alucinações."
   },
   "templates": {
     "title": "Templates e Disparo Rápido",
+    "newTemplate": "Novo Template",
+    "editTemplate": "Editar Template",
     "triggerKey": "Gatilho",
     "subject": "Assunto",
     "body": "Corpo (use {CLIENTE})",
@@ -130,7 +194,11 @@
     "channels": "Canais",
     "preview": "Pré-visualizar",
     "dispatchNow": "Disparar Agora",
-    "history": "Histórico de Disparos"
+    "history": "Histórico de Disparos",
+    "savedToast": "Template salvo.",
+    "deletedToast": "Template excluído.",
+    "dispatchedToast": "Disparo concluído.",
+    "emptyDescription": "Crie templates reutilizáveis com {CLIENTE} para avisos rápidos."
   },
   "clients": {
     "title": "Clientes",
@@ -139,7 +207,10 @@
     "whatsapp": "WhatsApp (ex: (11) 99999-8888 ou +351...)",
     "notes": "Observações",
     "newClient": "Novo Cliente",
-    "editClient": "Editar Cliente"
+    "editClient": "Editar Cliente",
+    "savedToast": "Cliente salvo.",
+    "deletedToast": "Cliente excluído.",
+    "emptyDescription": "Cadastre seus clientes para liberar filtros, templates e reconhecimento automático."
   },
   "settings": {
     "title": "Configurações",
@@ -157,32 +228,60 @@
     "autoThreshold": "Limiar p/ resposta automática",
     "copilotThreshold": "Limiar p/ Copiloto",
     "businessHoursEnabled": "Ativar controle de horário de atendimento",
+    "timezone": "Fuso horário (IANA)",
     "outsideBehavior": "Fora do expediente",
+    "outsideMessage": "Mensagem automática fora do expediente",
+    "days": {
+      "0": "Domingo",
+      "1": "Segunda",
+      "2": "Terça",
+      "3": "Quarta",
+      "4": "Quinta",
+      "5": "Sexta",
+      "6": "Sábado"
+    },
     "emailSection": "E-mail (IMAP / SMTP)",
     "emailAddress": "Endereço de E-mail",
     "emailPassword": "Senha / Senha de App",
     "imapHost": "Host IMAP",
+    "imapPort": "Porta IMAP",
+    "imapSecure": "IMAP TLS/SSL",
     "smtpHost": "Host SMTP",
+    "smtpPort": "Porta SMTP",
+    "smtpSecure": "SMTP TLS/SSL",
+    "pollIntervalSeconds": "Intervalo de polling (seg)",
     "contactFilter": "Filtro de contatos",
+    "blocklistLabel": "Lista de bloqueio (um por linha ou vírgula)",
+    "blocklistPlaceholder": "spam@dominio.com, newsletter@exemplo.com",
     "remoteTriggerEnabled": "Ativar gatilho remoto por e-mail",
     "remoteTriggerPin": "PIN secreto do gatilho",
     "testEmail": "Testar E-mail",
     "whatsappSection": "WhatsApp (Anti-ban e Fluxo)",
+    "whatsappFilter": "Filtro de contatos WhatsApp",
     "ignoreGroups": "Ignorar grupos",
     "ignoreBroadcasts": "Ignorar status e listas de transmissão",
+    "ignoreNewsletters": "Ignorar canais/newsletters (@newsletter)",
     "debounceMs": "Agrupar mensagens (ms)",
     "handoffMinutes": "Pausa após resposta manual (min)",
+    "minDelayMs": "Delay mínimo anti-ban (ms)",
+    "maxDelayMs": "Delay máximo anti-ban (ms)",
     "maxPerMinute": "Máx. msgs/minuto",
-    "transcribeAudio": "Transcrever áudios (OpenAI Whisper)",
+    "maxPerHour": "Máx. msgs/hora",
+    "sendComposing": "Simular indicador \"digitando...\"",
+    "transcribeAudio": "Transcrever áudios (OpenAI / Groq Whisper)",
     "mobileApproval": "Aprovar rascunhos do Copiloto pelo celular",
     "ownerPhone": "Telefone do dono (para aprovação móvel)",
     "securitySection": "Segurança, Backup e LGPD",
     "retentionDays": "Retenção de conversas/logs (dias)",
     "runRetention": "Executar Limpeza Agora",
     "backupPassword": "Senha do backup",
+    "backupPasswordShort": "A senha do backup precisa ter pelo menos 8 caracteres.",
+    "backupExported": "Backup criptografado exportado.",
+    "provideBackupPassword": "Informe a senha do backup antes de importar.",
     "exportBackup": "Exportar Backup Criptografado",
     "importBackup": "Importar Backup",
     "language": "Idioma",
-    "theme": "Tema"
+    "theme": "Tema",
+    "defaultCountryCode": "País padrão p/ telefones (ISO-2)"
   }
 }

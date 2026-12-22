@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Menu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings, WsEvent } from "@newrome/shared";
 import { PanicBanner, SecurityWarningBanner } from "./components/Banners";
 import { Sidebar, type PageId } from "./components/Sidebar";
+import { ToastProvider } from "./components/ToastProvider";
 import { TokenGate } from "./components/TokenGate";
 import { ApiClient, type AuthConfig, type ServerStatus } from "./lib/api";
 import { AuditPage } from "./pages/AuditPage";
@@ -17,13 +19,28 @@ import { TemplatesPage } from "./pages/TemplatesPage";
 const STORAGE_KEY = "newrome_auth";
 
 export function App() {
-  const { i18n } = useTranslation();
+  return (
+    <ToastProvider>
+      <AppShell />
+    </ToastProvider>
+  );
+}
+
+function AppShell() {
+  const { t, i18n } = useTranslation();
   const [auth, setAuth] = useState<AuthConfig | null>(null);
   const [booting, setBooting] = useState(true);
   const [activePage, setActivePage] = useState<PageId>("dashboard");
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [securityWarning, setSecurityWarning] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [draftsTick, setDraftsTick] = useState(0);
+  const [conversationsTick, setConversationsTick] = useState(0);
+  const [auditTick, setAuditTick] = useState(0);
+  const [dispatchesTick, setDispatchesTick] = useState(0);
 
   const api = useMemo(() => (auth ? new ApiClient(auth) : null), [auth]);
 
@@ -97,23 +114,54 @@ export function App() {
       })
       .catch(() => {});
 
-    const disconnect = api.connectWs((event: WsEvent) => {
-      if (event.type === "whatsapp:qr") {
-        setQrDataUrl(event.payload.dataUrl);
-      } else if (event.type === "channel:status") {
-        setStatus((prev) =>
-          prev
-            ? { ...prev, channels: { ...prev.channels, [event.payload.channel]: event.payload } }
-            : prev,
-        );
-      } else if (event.type === "panic:changed") {
-        setStatus((prev) => (prev ? { ...prev, panicPaused: event.payload.paused } : prev));
-      } else if (event.type === "draft:created" || event.type === "draft:updated") {
-        void refreshStatus();
-      } else if (event.type === "security:warning") {
-        setSecurityWarning(event.payload.message);
-      }
-    });
+    const disconnect = api.connectWs(
+      (event: WsEvent) => {
+        if (event.type === "whatsapp:qr") {
+          setQrDataUrl(event.payload.dataUrl);
+        } else if (event.type === "channel:status") {
+          setStatus((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  channels: { ...prev.channels, [event.payload.channel]: event.payload },
+                }
+              : prev,
+          );
+        } else if (event.type === "panic:changed") {
+          setStatus((prev) => (prev ? { ...prev, panicPaused: event.payload.paused } : prev));
+        } else if (event.type === "draft:created" || event.type === "draft:updated") {
+          setDraftsTick((n) => n + 1);
+          void refreshStatus();
+          if (
+            event.type === "draft:created" &&
+            typeof document !== "undefined" &&
+            document.hidden &&
+            typeof Notification !== "undefined" &&
+            Notification.permission === "granted"
+          ) {
+            try {
+              new Notification(i18n.t("notifications.newDraftTitle"), {
+                body:
+                  event.payload.contactName ??
+                  event.payload.contactAddress ??
+                  i18n.t("notifications.newDraftBody"),
+              });
+            } catch {
+              // ignore OS notification error in unsupported environments
+            }
+          }
+        } else if (event.type === "message:received" || event.type === "message:updated") {
+          setConversationsTick((n) => n + 1);
+        } else if (event.type === "audit:logged") {
+          setAuditTick((n) => n + 1);
+        } else if (event.type === "dispatch:completed") {
+          setDispatchesTick((n) => n + 1);
+        } else if (event.type === "security:warning") {
+          setSecurityWarning(event.payload.message);
+        }
+      },
+      (connected) => setWsConnected(connected),
+    );
 
     return () => disconnect();
   }, [api, i18n, refreshStatus]);
@@ -161,8 +209,30 @@ export function App() {
         activePage={activePage}
         onSelect={setActivePage}
         pendingDraftsCount={status.pendingDraftsCount}
+        wsConnected={wsConnected}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 md:hidden dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            aria-label={t("common.openMenu")}
+            onClick={() => setMobileMenuOpen(true)}
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <span className="text-sm font-bold tracking-tight text-brand-600 dark:text-brand-400">
+            {t("app.name")}
+          </span>
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${
+              wsConnected ? "bg-emerald-500" : "animate-pulse bg-amber-500"
+            }`}
+            title={wsConnected ? t("ws.connected") : t("ws.reconnecting")}
+          />
+        </div>
         <SecurityWarningBanner warning={securityWarning} />
         <PanicBanner
           paused={status.panicPaused}
@@ -172,32 +242,42 @@ export function App() {
             })
           }
         />
-        <main className="flex-1 overflow-y-auto p-6">
-          {activePage === "dashboard" && (
-            <DashboardPage
-              api={api}
-              status={status}
-              qrDataUrl={qrDataUrl}
-              onRefreshStatus={() => void refreshStatus()}
-            />
-          )}
-          {activePage === "copilot" && (
-            <CopilotPage api={api} onChanged={() => void refreshStatus()} />
-          )}
-          {activePage === "audit" && <AuditPage api={api} />}
-          {activePage === "conversations" && <ConversationsPage api={api} />}
-          {activePage === "guidelines" && <GuidelinesPage api={api} />}
-          {activePage === "templates" && <TemplatesPage api={api} />}
-          {activePage === "clients" && <ClientsPage api={api} />}
-          {activePage === "settings" && (
-            <SettingsPage
-              api={api}
-              onSettingsChanged={(next) => {
-                applyTheme(next.general.theme);
-                void refreshStatus();
-              }}
-            />
-          )}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="mx-auto max-w-6xl">
+            {activePage === "dashboard" && (
+              <DashboardPage
+                api={api}
+                status={status}
+                qrDataUrl={qrDataUrl}
+                auditTick={auditTick}
+                onNavigate={setActivePage}
+                onRefreshStatus={() => void refreshStatus()}
+              />
+            )}
+            {activePage === "copilot" && (
+              <CopilotPage
+                api={api}
+                refreshTick={draftsTick}
+                onChanged={() => void refreshStatus()}
+              />
+            )}
+            {activePage === "audit" && <AuditPage api={api} refreshTick={auditTick} />}
+            {activePage === "conversations" && (
+              <ConversationsPage api={api} refreshTick={conversationsTick} />
+            )}
+            {activePage === "guidelines" && <GuidelinesPage api={api} />}
+            {activePage === "templates" && <TemplatesPage api={api} refreshTick={dispatchesTick} />}
+            {activePage === "clients" && <ClientsPage api={api} />}
+            {activePage === "settings" && (
+              <SettingsPage
+                api={api}
+                onSettingsChanged={(next) => {
+                  applyTheme(next.general.theme);
+                  void refreshStatus();
+                }}
+              />
+            )}
+          </div>
         </main>
       </div>
     </div>

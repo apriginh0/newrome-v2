@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Pencil, X } from "lucide-react";
+import { Check, MessageSquareText, Pencil, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { PendingDraft, PendingDraftStatus } from "@newrome/shared";
+import { EmptyState } from "../components/EmptyState";
+import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
 
-export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () => void }) {
+export function CopilotPage({
+  api,
+  refreshTick = 0,
+  onChanged,
+}: {
+  api: ApiClient;
+  refreshTick?: number;
+  onChanged: () => void;
+}) {
   const { t } = useTranslation();
+  const toast = useToast();
   const [filter, setFilter] = useState<PendingDraftStatus>("pending");
   const [drafts, setDrafts] = useState<PendingDraft[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -19,7 +30,7 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshTick]);
 
   const handleApprove = async (id: string, text?: string) => {
     setError(null);
@@ -28,31 +39,39 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
       setEditingId(null);
       await load();
       onChanged();
+      toast.success(t("copilot.approvedToast"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toast.error(msg);
     }
   };
 
   const handleReject = async (id: string) => {
-    await api.rejectDraft(id);
-    await load();
-    onChanged();
+    try {
+      await api.rejectDraft(id);
+      await load();
+      onChanged();
+      toast.info(t("copilot.rejectedToast"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">{t("copilot.title")}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t("copilot.title")}</h1>
         <div className="flex gap-2">
           {(["pending", "approved", "rejected"] as PendingDraftStatus[]).map((status) => (
             <button
               key={status}
               type="button"
               onClick={() => setFilter(status)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+              className={`rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
                 filter === status
-                  ? "bg-blue-600 text-white"
-                  : "border border-slate-300 dark:border-slate-700"
+                  ? "bg-brand-600 text-white"
+                  : "border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
               }`}
             >
               {t(`copilot.${status}`)}
@@ -61,12 +80,18 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
         </div>
       </div>
 
-      {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && (
+        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+          {error}
+        </p>
+      )}
 
       {drafts.length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-          {t("common.empty")}
-        </p>
+        <EmptyState
+          icon={MessageSquareText}
+          title={t("common.empty")}
+          description={t("copilot.emptyDescription")}
+        />
       ) : (
         <div className="space-y-3">
           {drafts.map((draft) => {
@@ -74,25 +99,26 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
             return (
               <div
                 key={draft.id}
-                className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+                className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <span>
+                  <span className="font-mono">
                     #{draft.approvalCode} · <strong className="uppercase">{draft.channel}</strong> ·{" "}
                     {draft.contactName ?? draft.contactAddress}
+                    {draft.subject ? ` · ${draft.subject}` : ""}
                   </span>
                   <span>
                     {t("copilot.confidence")}:{" "}
-                    <strong>{Math.round(draft.confidence * 100)}%</strong>
+                    <strong className="tabular-nums">{Math.round(draft.confidence * 100)}%</strong>
                   </span>
                 </div>
 
                 {draft.incomingText && (
-                  <div className="rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">
+                  <div className="rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">
                     <p className="mb-1 text-xs font-semibold text-slate-500">
                       {t("copilot.incoming")}
                     </p>
-                    <p>{draft.incomingText}</p>
+                    <p className="whitespace-pre-wrap">{draft.incomingText}</p>
                   </div>
                 )}
 
@@ -101,14 +127,25 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
                     {t("copilot.suggestion")}
                   </p>
                   {isEditing ? (
-                    <textarea
-                      className="w-full rounded-lg border border-slate-300 bg-transparent p-2.5 text-sm dark:border-slate-700"
-                      rows={3}
-                      value={editedText}
-                      onChange={(e) => setEditedText(e.target.value)}
-                    />
+                    <div className="space-y-1">
+                      <textarea
+                        className="w-full rounded-xl border border-slate-300 bg-transparent p-2.5 text-sm dark:border-slate-700"
+                        rows={4}
+                        value={editedText}
+                        onChange={(e) => setEditedText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                            e.preventDefault();
+                            void handleApprove(draft.id, editedText);
+                          }
+                        }}
+                      />
+                      <p className="text-[11px] text-slate-500">{t("copilot.shortcutHint")}</p>
+                    </div>
                   ) : (
-                    <p>{draft.editedReply ?? draft.suggestedReply}</p>
+                    <p className="whitespace-pre-wrap">
+                      {draft.editedReply ?? draft.suggestedReply}
+                    </p>
                   )}
                 </div>
 
@@ -123,7 +160,7 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
                         <button
                           type="button"
                           onClick={() => void handleApprove(draft.id, editedText)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                         >
                           <Check className="h-3.5 w-3.5" />
                           {t("common.send")}
@@ -131,7 +168,7 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700"
+                          className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700"
                         >
                           {t("common.cancel")}
                         </button>
@@ -141,7 +178,7 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
                         <button
                           type="button"
                           onClick={() => void handleApprove(draft.id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                         >
                           <Check className="h-3.5 w-3.5" />
                           {t("copilot.approveSend")}
@@ -152,7 +189,7 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
                             setEditingId(draft.id);
                             setEditedText(draft.suggestedReply);
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium dark:border-slate-700"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           {t("copilot.editSend")}
@@ -160,7 +197,7 @@ export function CopilotPage({ api, onChanged }: { api: ApiClient; onChanged: () 
                         <button
                           type="button"
                           onClick={() => void handleReject(draft.id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 dark:border-red-900 dark:text-red-300"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
                         >
                           <X className="h-3.5 w-3.5" />
                           {t("copilot.discard")}

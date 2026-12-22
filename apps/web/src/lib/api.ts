@@ -211,6 +211,12 @@ export class ApiClient {
   resumeConversation(id: string): Promise<Conversation> {
     return this.request(`/api/conversations/${id}/resume`, { method: "POST" });
   }
+  replyConversation(id: string, body: string): Promise<{ message: Message; queueItemId: string }> {
+    return this.request(`/api/conversations/${id}/reply`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    });
+  }
 
   // Channels
   startChannel(channel: "email" | "whatsapp"): Promise<ChannelState> {
@@ -255,7 +261,10 @@ export class ApiClient {
     return this.request("/api/retention/run", { method: "POST" });
   }
 
-  connectWs(onEvent: (event: WsEvent) => void): () => void {
+  connectWs(
+    onEvent: (event: WsEvent) => void,
+    onConnectionChange?: (connected: boolean) => void,
+  ): () => void {
     const base = this.auth.baseUrl.replace(/\/+$/, "");
     const wsBase = base.startsWith("https://")
       ? base.replace(/^https:/, "wss:")
@@ -269,6 +278,9 @@ export class ApiClient {
       if (closed) return;
       try {
         socket = new WebSocket(wsUrl, [`newrome-token.${this.auth.token}`]);
+        socket.onopen = () => {
+          onConnectionChange?.(true);
+        };
         socket.onmessage = (ev) => {
           try {
             const parsed = JSON.parse(String(ev.data)) as WsEvent;
@@ -278,11 +290,13 @@ export class ApiClient {
           }
         };
         socket.onclose = () => {
+          onConnectionChange?.(false);
           if (!closed) {
             reconnectTimer = window.setTimeout(connect, 3000);
           }
         };
       } catch {
+        onConnectionChange?.(false);
         if (!closed) {
           reconnectTimer = window.setTimeout(connect, 3000);
         }
