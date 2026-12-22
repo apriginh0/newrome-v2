@@ -1,0 +1,299 @@
+import type {
+  AIAuditLog,
+  AIAuditSummary,
+  AppSettings,
+  ChannelState,
+  Client,
+  Conversation,
+  CreateClient,
+  CreateGuideline,
+  CreateGuidelineEvalCase,
+  CreateTemplate,
+  EncryptedBackupEnvelope,
+  Guideline,
+  GuidelineEvalCase,
+  GuidelineEvalResult,
+  Message,
+  PendingDraft,
+  RetentionRunResult,
+  Template,
+  TemplateDispatchLog,
+  UpdateClient,
+  UpdateGuideline,
+  UpdateSettings,
+  UpdateTemplate,
+  WsEvent,
+} from "@newrome/shared";
+
+export interface AuthConfig {
+  baseUrl: string;
+  token: string;
+}
+
+export interface ServerStatus {
+  version: string;
+  mode: AppSettings["operation"]["mode"];
+  panicPaused: boolean;
+  channels: Record<"email" | "whatsapp", ChannelState>;
+  pendingDraftsCount: number;
+  security: AppSettings["security"];
+}
+
+export class ApiClient {
+  constructor(private readonly auth: AuthConfig) {}
+
+  private url(path: string): string {
+    const cleanBase = this.auth.baseUrl.replace(/\/+$/, "");
+    return `${cleanBase}${path}`;
+  }
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(this.url(path), {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${this.auth.token}`,
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (!res.ok) {
+      let message = `HTTP ${res.status}`;
+      try {
+        const err = (await res.json()) as { error?: string };
+        if (err.error) message = err.error;
+      } catch {
+        // ignore JSON parse error
+      }
+      throw new Error(message);
+    }
+    return (await res.json()) as T;
+  }
+
+  getStatus(): Promise<ServerStatus> {
+    return this.request("/api/status");
+  }
+
+  togglePanic(paused: boolean): Promise<{ paused: boolean; cancelledQueued: number }> {
+    return this.request("/api/panic", { method: "POST", body: JSON.stringify({ paused }) });
+  }
+
+  // Clients
+  listClients(search?: string): Promise<Client[]> {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : "";
+    return this.request(`/api/clients${qs}`);
+  }
+  createClient(data: CreateClient): Promise<Client> {
+    return this.request("/api/clients", { method: "POST", body: JSON.stringify(data) });
+  }
+  updateClient(id: string, data: UpdateClient): Promise<Client> {
+    return this.request(`/api/clients/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+  deleteClient(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/clients/${id}`, { method: "DELETE" });
+  }
+
+  // Guidelines & Evals
+  listGuidelines(search?: string): Promise<Guideline[]> {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : "";
+    return this.request(`/api/guidelines${qs}`);
+  }
+  createGuideline(data: CreateGuideline): Promise<Guideline> {
+    return this.request("/api/guidelines", { method: "POST", body: JSON.stringify(data) });
+  }
+  updateGuideline(id: string, data: UpdateGuideline): Promise<Guideline> {
+    return this.request(`/api/guidelines/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+  deleteGuideline(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/guidelines/${id}`, { method: "DELETE" });
+  }
+  listEvals(): Promise<GuidelineEvalCase[]> {
+    return this.request("/api/evals");
+  }
+  createEval(data: CreateGuidelineEvalCase): Promise<GuidelineEvalCase> {
+    return this.request("/api/evals", { method: "POST", body: JSON.stringify(data) });
+  }
+  deleteEval(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/evals/${id}`, { method: "DELETE" });
+  }
+  runEvals(): Promise<{
+    total: number;
+    passed: number;
+    failed: number;
+    results: GuidelineEvalResult[];
+  }> {
+    return this.request("/api/evals/run", { method: "POST" });
+  }
+
+  // Templates & Dispatches
+  listTemplates(): Promise<Template[]> {
+    return this.request("/api/templates");
+  }
+  createTemplate(data: CreateTemplate): Promise<Template> {
+    return this.request("/api/templates", { method: "POST", body: JSON.stringify(data) });
+  }
+  updateTemplate(id: string, data: UpdateTemplate): Promise<Template> {
+    return this.request(`/api/templates/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+  deleteTemplate(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/templates/${id}`, { method: "DELETE" });
+  }
+  previewTemplate(
+    id: string,
+    clientId: string,
+    variables?: Record<string, string>,
+  ): Promise<{ subject: string; body: string }> {
+    return this.request(`/api/templates/${id}/preview`, {
+      method: "POST",
+      body: JSON.stringify({ clientId, variables }),
+    });
+  }
+  dispatchTemplate(
+    id: string,
+    payload: {
+      clientIds: string[];
+      channels: Array<"email" | "whatsapp">;
+      variables?: Record<string, string>;
+    },
+  ): Promise<TemplateDispatchLog[]> {
+    return this.request(`/api/templates/${id}/dispatch`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+  listDispatches(): Promise<TemplateDispatchLog[]> {
+    return this.request("/api/dispatches");
+  }
+
+  // AI & Audit & Copilot
+  testChat(message: string): Promise<{
+    ok: boolean;
+    decision: { action: string; confidence: number; replyText: string | null; reason: string };
+    guardrailBlocked: boolean;
+  }> {
+    return this.request("/api/ai/chat", { method: "POST", body: JSON.stringify({ message }) });
+  }
+  testAI(payload?: {
+    provider?: AppSettings["ai"]["provider"];
+    model?: string;
+    baseUrl?: string;
+    apiKey?: string;
+  }): Promise<{ ok: boolean; message: string }> {
+    return this.request("/api/ai/test", { method: "POST", body: JSON.stringify(payload ?? {}) });
+  }
+  listDrafts(status?: PendingDraft["status"]): Promise<PendingDraft[]> {
+    const qs = status ? `?status=${status}` : "";
+    return this.request(`/api/drafts${qs}`);
+  }
+  approveDraft(id: string, editedReply?: string): Promise<PendingDraft> {
+    return this.request(`/api/drafts/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify(editedReply ? { editedReply } : {}),
+    });
+  }
+  rejectDraft(id: string): Promise<PendingDraft> {
+    return this.request(`/api/drafts/${id}/reject`, { method: "POST" });
+  }
+  listAudit(): Promise<AIAuditLog[]> {
+    return this.request("/api/audit");
+  }
+  getAuditSummary(): Promise<AIAuditSummary> {
+    return this.request("/api/audit/summary");
+  }
+
+  // Conversations
+  listConversations(channel?: "email" | "whatsapp"): Promise<Conversation[]> {
+    const qs = channel ? `?channel=${channel}` : "";
+    return this.request(`/api/conversations${qs}`);
+  }
+  getConversationMessages(id: string): Promise<Message[]> {
+    return this.request(`/api/conversations/${id}/messages`);
+  }
+  resumeConversation(id: string): Promise<Conversation> {
+    return this.request(`/api/conversations/${id}/resume`, { method: "POST" });
+  }
+
+  // Channels
+  startChannel(channel: "email" | "whatsapp"): Promise<ChannelState> {
+    return this.request(`/api/channels/${channel}/start`, { method: "POST" });
+  }
+  stopChannel(channel: "email" | "whatsapp"): Promise<ChannelState> {
+    return this.request(`/api/channels/${channel}/stop`, { method: "POST" });
+  }
+  logoutWhatsApp(): Promise<ChannelState> {
+    return this.request("/api/channels/whatsapp/logout", { method: "POST" });
+  }
+  testEmail(payload?: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
+    return this.request("/api/channels/email/test", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
+  }
+
+  // Settings, Backup & Retention
+  getSettings(): Promise<AppSettings> {
+    return this.request("/api/settings");
+  }
+  updateSettings(patch: UpdateSettings): Promise<AppSettings> {
+    return this.request("/api/settings", { method: "PATCH", body: JSON.stringify(patch) });
+  }
+  exportBackup(password: string, includeSecrets = false): Promise<EncryptedBackupEnvelope> {
+    return this.request("/api/backup/export", {
+      method: "POST",
+      body: JSON.stringify({ password, includeSecrets }),
+    });
+  }
+  importBackup(
+    password: string,
+    envelope: EncryptedBackupEnvelope,
+  ): Promise<{ clients: number; guidelines: number; templates: number; evalCases: number }> {
+    return this.request("/api/backup/import", {
+      method: "POST",
+      body: JSON.stringify({ password, envelope }),
+    });
+  }
+  runRetention(): Promise<RetentionRunResult> {
+    return this.request("/api/retention/run", { method: "POST" });
+  }
+
+  connectWs(onEvent: (event: WsEvent) => void): () => void {
+    const base = this.auth.baseUrl.replace(/\/+$/, "");
+    const wsBase = base.startsWith("https://")
+      ? base.replace(/^https:/, "wss:")
+      : base.replace(/^http:/, "ws:");
+    const wsUrl = `${wsBase}/ws`;
+    let closed = false;
+    let socket: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+
+    const connect = () => {
+      if (closed) return;
+      try {
+        socket = new WebSocket(wsUrl, [`newrome-token.${this.auth.token}`]);
+        socket.onmessage = (ev) => {
+          try {
+            const parsed = JSON.parse(String(ev.data)) as WsEvent;
+            onEvent(parsed);
+          } catch {
+            // ignore malformed event
+          }
+        };
+        socket.onclose = () => {
+          if (!closed) {
+            reconnectTimer = window.setTimeout(connect, 3000);
+          }
+        };
+      } catch {
+        if (!closed) {
+          reconnectTimer = window.setTimeout(connect, 3000);
+        }
+      }
+    };
+
+    connect();
+    return () => {
+      closed = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      socket?.close();
+    };
+  }
+}

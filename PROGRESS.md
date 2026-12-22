@@ -8,8 +8,8 @@
 | Fase 2 | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria | Concluída | 31/31 passando |
 | Fase 3 | Canal E-mail e Gatilhos Seguros | Concluída | 39/39 passando |
 | Fase 4 | Canal WhatsApp via Baileys v7 | Concluída | 47/47 passando |
-| Fase 5 | Interface Web Moderna (`@newrome/web`) | Em andamento | — |
-| Fase 6 | Shell Desktop Electron (`@newrome/desktop`) e Documentação | Pendente | — |
+| Fase 5 | Interface Web Moderna (`@newrome/web`) | Concluída | 51/51 passando |
+| Fase 6 | Shell Desktop Electron (`@newrome/desktop`) e Documentação | Em andamento | — |
 
 ---
 
@@ -27,8 +27,14 @@
 
 ## Fase 4 — Canal WhatsApp via Baileys v7
 
-- `channels/whatsapp/`: `jid-utils.ts` (LID/PN/`remoteJidAlt`/filtro grupos/status/broadcast), `message-debouncer.ts`, `outbound-queue-worker.ts` (delay humanizado, `composing`, rate limit min/hora, pânico), `audio-transcriber.ts` (Whisper quando habilitado ou escalação segura), `mobile-approval.ts` (aprovação de rascunhos pelo próprio celular), `baileys-adapter.ts` (QR dataURL, reconexão backoff, handoff humano `fromMe`).
-- `runtime.ts`: liga todas as camadas e adaptadores ao Fastify em `index.ts`.
-- `api/phase4-routes.ts`: `/api/channels/whatsapp/start|stop|logout`.
-- **Testes:** 47/47 passando.
+- `channels/whatsapp/`: `jid-utils.ts`, `message-debouncer.ts`, `outbound-queue-worker.ts`, `audio-transcriber.ts`, `mobile-approval.ts`, `baileys-adapter.ts`.
+- `runtime.ts`, `api/phase4-routes.ts`.
+
+## Fase 5 — Interface Web Moderna (`@newrome/web`)
+
+- `src/lib/api.ts`: cliente HTTP + WebSocket autenticado (suporta bridge Electron ou `sessionStorage` via `TokenGate`), incluindo `importBackup` e `exportBackup`.
+- `src/i18n/`: `pt.json` e `en.json` completos com troca instantânea sem reiniciar.
+- `src/components/`: `Sidebar.tsx`, `Banners.tsx` (`PanicBanner` e `SecurityWarningBanner`), `StatusBadge.tsx`, `TokenGate.tsx`.
+- `src/pages/`: `DashboardPage`, `CopilotPage`, `AuditPage`, `ConversationsPage`, `GuidelinesPage`, `TemplatesPage`, `ClientsPage`, `SettingsPage` (com aviso LGPD, `outsideBehavior`, `ownerPhone`, backup export/import, retenção).
+- **Testes:** 51/51 passando (incluindo `App.test.tsx` e `pages.test.tsx` em `jsdom`).
 - **Pendências / Bloqueios:** Nenhum.
