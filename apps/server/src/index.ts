@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url";
-import { createApp } from "./api/server.js";
+import { createFullServer } from "./runtime.js";
 
 export { createApp } from "./api/server.js";
+export { createFullServer } from "./runtime.js";
 
 export async function startServer() {
   const port = Number(process.env["PORT"] ?? 3456);
   const host = process.env["HOST"] ?? "127.0.0.1";
-  const ctx = await createApp({ logger: true });
+  const ctx = await createFullServer({ logger: true });
 
   await ctx.app.listen({ port, host });
   ctx.app.log.info(
