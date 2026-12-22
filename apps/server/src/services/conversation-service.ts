@@ -9,6 +9,7 @@ interface ConversationRow {
   client_id: string | null;
   contact_name: string;
   contact_address: string;
+  last_subject: string | null;
   human_paused_until: string | null;
   last_message_at: string;
   created_at: string;
@@ -38,6 +39,7 @@ function mapConversation(row: ConversationRow): Conversation {
     clientId: row.client_id,
     contactName: row.contact_name,
     contactAddress: row.contact_address,
+    lastSubject: row.last_subject ?? null,
     humanPausedUntil: row.human_paused_until,
     lastMessageAt: row.last_message_at,
     createdAt: row.created_at,
@@ -106,9 +108,11 @@ export class ConversationService {
     clientId?: string | null;
     contactName: string;
     contactAddress: string;
+    lastSubject?: string | null;
     timestamp?: string;
   }): Conversation {
     const now = input.timestamp ?? new Date().toISOString();
+    const cleanSubject = input.lastSubject?.trim() ? input.lastSubject.trim() : null;
     const existing = this.findByExternal(input.channel, input.externalId);
     if (existing) {
       this.db.run(
@@ -116,12 +120,14 @@ export class ConversationService {
          SET client_id = COALESCE(?, client_id),
              contact_name = ?,
              contact_address = ?,
+             last_subject = COALESCE(?, last_subject),
              last_message_at = ?,
              updated_at = ?
          WHERE id = ?`,
         input.clientId ?? null,
         input.contactName,
         input.contactAddress,
+        cleanSubject,
         now,
         now,
         existing.id,
@@ -132,14 +138,15 @@ export class ConversationService {
     const id = nanoid();
     this.db.run(
       `INSERT INTO conversations
-       (id, channel, external_id, client_id, contact_name, contact_address, human_paused_until, last_message_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+       (id, channel, external_id, client_id, contact_name, contact_address, last_subject, human_paused_until, last_message_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
       id,
       input.channel,
       input.externalId,
       input.clientId ?? null,
       input.contactName,
       input.contactAddress,
+      cleanSubject,
       now,
       now,
       now,
@@ -220,12 +227,33 @@ export class ConversationService {
     return row?.external_message_id ?? null;
   }
 
-  getMessages(conversationId: string, limit = 100): Message[] {
+  getMessages(conversationId: string, limit = 100, options?: { before?: string }): Message[] {
+    const clamped = Math.max(1, Math.min(500, limit));
+    if (options?.before) {
+      return this.db
+        .all<MessageRow>(
+          `SELECT * FROM (
+             SELECT rowid AS _rowid, * FROM messages
+             WHERE conversation_id = ? AND created_at < ?
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT ?
+           ) ORDER BY created_at ASC, _rowid ASC`,
+          conversationId,
+          options.before,
+          clamped,
+        )
+        .map(mapMessage);
+    }
     return this.db
       .all<MessageRow>(
-        `SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT ?`,
+        `SELECT * FROM (
+           SELECT rowid AS _rowid, * FROM messages
+           WHERE conversation_id = ?
+           ORDER BY created_at DESC, rowid DESC
+           LIMIT ?
+         ) ORDER BY created_at ASC, _rowid ASC`,
         conversationId,
-        limit,
+        clamped,
       )
       .map(mapMessage);
   }

@@ -5,10 +5,19 @@ import type { ClientService } from "./client-service.js";
 import type { SettingsService } from "./settings-service.js";
 import type { TemplateService } from "./template-service.js";
 
+export type TemplateChannelSendResult = {
+  status?: "sent" | "queued";
+  queueItemId?: string | null;
+} | void;
+
 export type ChannelSenderMap = Partial<
   Record<
     ChannelType,
-    (payload: { recipient: string; subject: string; body: string }) => Promise<void>
+    (payload: {
+      recipient: string;
+      subject: string;
+      body: string;
+    }) => Promise<TemplateChannelSendResult>
   >
 >;
 
@@ -23,6 +32,7 @@ interface DispatchRow {
   source: "ui" | "remote_email";
   status: "sent" | "failed" | "queued";
   error: string | null;
+  queue_item_id: string | null;
   created_at: string;
 }
 
@@ -38,6 +48,7 @@ function mapDispatch(row: DispatchRow): TemplateDispatchLog {
     source: row.source,
     status: row.status,
     error: row.error,
+    queueItemId: row.queue_item_id ?? null,
     createdAt: row.created_at,
   };
 }
@@ -55,7 +66,11 @@ export class TemplateDispatchService {
 
   registerSender(
     channel: ChannelType,
-    fn: (payload: { recipient: string; subject: string; body: string }) => Promise<void>,
+    fn: (payload: {
+      recipient: string;
+      subject: string;
+      body: string;
+    }) => Promise<TemplateChannelSendResult>,
   ): void {
     this.senders[channel] = fn;
   }
@@ -128,7 +143,13 @@ export class TemplateDispatchService {
         }
 
         try {
-          await sender({ recipient, subject: rendered.subject, body: rendered.body });
+          const result = await sender({
+            recipient,
+            subject: rendered.subject,
+            body: rendered.body,
+          });
+          const status = result && result.status ? result.status : "sent";
+          const queueItemId = result && result.queueItemId ? result.queueItemId : null;
           logs.push(
             this.record({
               templateId: template.id,
@@ -138,8 +159,9 @@ export class TemplateDispatchService {
               subject: rendered.subject,
               renderedBody: rendered.body,
               source: input.source,
-              status: "sent",
+              status,
               error: null,
+              queueItemId,
             }),
           );
         } catch (error) {
@@ -169,13 +191,39 @@ export class TemplateDispatchService {
       .map(mapDispatch);
   }
 
+  updateStatusByQueueItemId(
+    queueItemId: string,
+    status: "sent" | "failed" | "queued",
+    error?: string | null,
+  ): TemplateDispatchLog | null {
+    const updated = this.db.run(
+      "UPDATE template_dispatches SET status = ?, error = ? WHERE queue_item_id = ?",
+      status,
+      error ?? null,
+      queueItemId,
+    );
+    if (updated.changes === 0) return null;
+    const row = this.db.get<DispatchRow>(
+      "SELECT * FROM template_dispatches WHERE queue_item_id = ?",
+      queueItemId,
+    );
+    if (!row) return null;
+    const mapped = mapDispatch(row);
+    this.emitEvent({
+      type: "dispatch:completed",
+      payload: mapped,
+      timestamp: new Date().toISOString(),
+    });
+    return mapped;
+  }
+
   private record(entry: Omit<TemplateDispatchLog, "id" | "createdAt">): TemplateDispatchLog {
     const id = nanoid();
     const createdAt = new Date().toISOString();
     this.db.run(
       `INSERT INTO template_dispatches
-       (id, template_id, client_id, channel, recipient, subject, rendered_body, source, status, error, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, template_id, client_id, channel, recipient, subject, rendered_body, source, status, error, queue_item_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       entry.templateId,
       entry.clientId,
@@ -186,6 +234,7 @@ export class TemplateDispatchService {
       entry.source,
       entry.status,
       entry.error,
+      entry.queueItemId ?? null,
       createdAt,
     );
     const row = this.db.get<DispatchRow>("SELECT * FROM template_dispatches WHERE id = ?", id);

@@ -202,17 +202,14 @@ describe("Full-Pipeline E2E", () => {
       ).json() as Array<{ direction: string; deliveryStatus: string }>;
       expect(msgsBefore.find((m) => m.direction === "outbound")?.deliveryStatus).toBe("queued");
 
-      // Process outbound queue item -> SMTP receives full thread & Auto-Submitted headers
+      // Process outbound queue item -> SMTP receives full thread; human-approved reply omits Auto-Submitted (RFC 3834)
       expect(await ctx.queueWorker.processNext()).toBe(true);
       expect(sendMail).toHaveBeenCalledWith(
         expect.objectContaining({
           to: "maria@cliente.com",
           subject: "Re: Contrato 2026",
           inReplyTo: "<msg-201@cliente.com>",
-          headers: {
-            "Auto-Submitted": "auto-replied",
-            "X-Auto-Response-Suppress": "All",
-          },
+          headers: {},
         }),
       );
 
@@ -224,6 +221,74 @@ describe("Full-Pipeline E2E", () => {
         })
       ).json() as Array<{ direction: string; deliveryStatus: string }>;
       expect(msgsAfter.find((m) => m.direction === "outbound")?.deliveryStatus).toBe("sent");
+
+      // Manual email reply via Inbox preserves `Re: Contrato 2026` subject (never generic "NewRome")
+      const emailManualRes = await ctx.app.inject({
+        method: "POST",
+        url: `/api/conversations/${draft.conversationId}/reply`,
+        headers,
+        payload: { body: "Seguimos à disposição sobre o contrato." },
+      });
+      expect(emailManualRes.statusCode).toBe(201);
+      expect(await ctx.queueWorker.processNext()).toBe(true);
+      expect(sendMail).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          to: "maria@cliente.com",
+          subject: "Re: Contrato 2026",
+          inReplyTo: "<msg-201@cliente.com>",
+          headers: {},
+        }),
+      );
+
+      // Automated template dispatch goes through OutboundQueueWorker (queued -> sent + Auto-Submitted header)
+      const tmplRes = await ctx.app.inject({
+        method: "POST",
+        url: "/api/templates",
+        headers,
+        payload: {
+          triggerKey: "PRAZO",
+          subject: "Aviso {CLIENTE}",
+          body: "Olá {CLIENTE}, prazo atualizado para {DATA}.",
+        },
+      });
+      expect(tmplRes.statusCode).toBe(201);
+      const createdTmpl = tmplRes.json() as { id: string };
+      const clientsList = (
+        await ctx.app.inject({ method: "GET", url: "/api/clients", headers })
+      ).json() as Array<{ id: string; email: string | null }>;
+      const mariaClient = clientsList.find((c) => c.email === "maria@cliente.com")!;
+
+      const dispatchRes = await ctx.app.inject({
+        method: "POST",
+        url: `/api/templates/${createdTmpl.id}/dispatch`,
+        headers,
+        payload: {
+          clientIds: [mariaClient.id],
+          channels: ["email"],
+          variables: { DATA: "15/01/2027" },
+        },
+      });
+      expect(dispatchRes.statusCode).toBe(200);
+      const dispatchLogs = dispatchRes.json() as Array<{ status: string; queueItemId?: string }>;
+      expect(dispatchLogs[0]?.status).toBe("queued");
+      expect(dispatchLogs[0]?.queueItemId).toBeTruthy();
+
+      expect(await ctx.queueWorker.processNext()).toBe(true);
+      expect(sendMail).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          to: "maria@cliente.com",
+          subject: "Aviso Maria Silva",
+          text: "Olá Maria Silva, prazo atualizado para 15/01/2027.",
+          headers: {
+            "Auto-Submitted": "auto-replied",
+            "X-Auto-Response-Suppress": "All",
+          },
+        }),
+      );
+      const dispatchesAfter = (
+        await ctx.app.inject({ method: "GET", url: "/api/dispatches", headers })
+      ).json() as Array<{ status: string }>;
+      expect(dispatchesAfter[0]?.status).toBe("sent");
 
       // --- SCENARIO 2: WhatsApp debounce -> Hybrid auto-reply -> fromMe handoff -> Manual reply -> Resume ---
       await ctx.app.inject({

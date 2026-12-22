@@ -14,7 +14,7 @@ import {
 } from "electron";
 import { loadOrCreateDesktopMasterKey } from "./secret-bridge.js";
 import { ServerProcessManager } from "./server-process.js";
-import { resolveTrayStrategy } from "./tray-support.js";
+import { getTrayLabels, resolveTrayStrategy } from "./tray-support.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
@@ -105,17 +105,34 @@ function createWindow(targetUrl: string, minimizeToTray: boolean): BrowserWindow
 }
 
 function setupTray(baseUrl: string, token: string): void {
-  const iconPath = app.isPackaged
+  const trayIconFile = app.isPackaged
+    ? path.join(process.resourcesPath, "assets", "tray-icon.png")
+    : path.resolve(__dirname, "..", "assets", "tray-icon.png");
+  const fallbackIconFile = app.isPackaged
     ? path.join(process.resourcesPath, "assets", "icon.png")
     : path.resolve(__dirname, "..", "assets", "icon.png");
-  const icon = nativeImage.createFromPath(iconPath);
+  const icon = nativeImage.createFromPath(
+    fs.existsSync(trayIconFile) ? trayIconFile : fallbackIconFile,
+  );
   if (icon.isEmpty()) return;
+
+  const labels = getTrayLabels(app.getLocale());
+  const togglePanic = (paused: boolean) => {
+    void fetch(`${baseUrl}/api/panic`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ paused }),
+    }).catch(() => {});
+  };
 
   tray = new Tray(icon);
   tray.setToolTip("NewRome v2");
   const menu = Menu.buildFromTemplate([
     {
-      label: "Open NewRome",
+      label: labels.open,
       click: () => {
         if (mainWindow) {
           mainWindow.show();
@@ -124,21 +141,16 @@ function setupTray(baseUrl: string, token: string): void {
       },
     },
     {
-      label: "Panic Pause (Stop Sending)",
-      click: () => {
-        void fetch(`${baseUrl}/api/panic`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ paused: true }),
-        }).catch(() => {});
-      },
+      label: labels.panicPause,
+      click: () => togglePanic(true),
+    },
+    {
+      label: labels.panicResume,
+      click: () => togglePanic(false),
     },
     { type: "separator" },
     {
-      label: "Quit",
+      label: labels.quit,
       click: () => {
         isQuitting = true;
         app.quit();
@@ -201,7 +213,9 @@ async function bootstrap(): Promise<void> {
   }));
 
   const targetUrl = process.env["NEWROME_DEV_URL"] ?? serverInfo.baseUrl;
-  setupTray(serverInfo.baseUrl, serverInfo.token);
+  if (trayStrategy.shouldCreateTray) {
+    setupTray(serverInfo.baseUrl, serverInfo.token);
+  }
   mainWindow = createWindow(targetUrl, trayStrategy.minimizeToTrayDefault);
 }
 

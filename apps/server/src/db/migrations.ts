@@ -208,6 +208,16 @@ export const MIGRATIONS: readonly Migration[] = [
       SELECT id, title, question, answer FROM guidelines;
     `,
   },
+  {
+    version: 4,
+    name: "004_release_candidate",
+    sql: `
+      ALTER TABLE conversations ADD COLUMN last_subject TEXT;
+      ALTER TABLE outbound_queue ADD COLUMN is_automated INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE template_dispatches ADD COLUMN queue_item_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_template_dispatches_queue_item ON template_dispatches(queue_item_id);
+    `,
+  },
 ];
 
 export function runMigrations(db: DatabaseDriver): number[] {

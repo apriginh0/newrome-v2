@@ -215,7 +215,14 @@ export class AIEngine {
       let guardrailViolations: string[] = [];
 
       if (decision.replyText && (decision.action === "reply" || decision.action === "draft")) {
-        const validation = validateReply(decision.replyText, guidelines, settings.ai.maxReplyChars);
+        // Validate links/phones/emails against ALL active office guidelines (not only the FTS top-K)
+        // to avoid false positives when referencing authorized contacts from earlier conversation turns.
+        const allEnabledGuidelines = this.guidelineService.list({ enabledOnly: true });
+        const validation = validateReply(
+          decision.replyText,
+          allEnabledGuidelines,
+          settings.ai.maxReplyChars,
+        );
         if (!validation.valid) {
           guardrailBlocked = true;
           guardrailViolations = validation.violations;

@@ -109,4 +109,47 @@ describe("AIEngine", () => {
     expect(res.errorMessage).toBe("timeout");
     db.close();
   });
+
+  it("valida links autorizados contra todas as orientações ativas mesmo com FTS5 > 30 regras", async () => {
+    const { db, settings, guidelines } = setup();
+    guidelines.create({
+      title: "Portal oficial",
+      question: "Onde agendo consulta online?",
+      answer: "Agende pelo portal https://agenda.escritorio.com quando precisar.",
+    });
+    for (let i = 1; i <= 35; i++) {
+      guidelines.create({
+        title: `Honorários parcela ${i}`,
+        question: `Como funciona pagamento parcelado opção ${i}?`,
+        answer: `Pagamento via boleto bancário opção ${i}.`,
+      });
+    }
+
+    const engine = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision: vi.fn().mockResolvedValue({
+        output: {
+          action: "reply",
+          confidence: 0.92,
+          matchedGuidelineIds: [],
+          replyText:
+            "Aceitamos boleto bancário e você também pode agendar em https://agenda.escritorio.com.",
+          reason: "Reaproveitou link oficial do escritório citado na conversa.",
+        },
+        inputTokens: 120,
+        outputTokens: 30,
+      }),
+    });
+
+    const res = await engine.evaluate({
+      channel: "whatsapp",
+      conversationId: null,
+      incomingMessage: "Como funciona pagamento parcelado boleto opção 12?",
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.guardrailBlocked).toBe(false);
+    expect(res.decision.action).toBe("reply");
+    db.close();
+  });
 });

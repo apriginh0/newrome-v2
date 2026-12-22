@@ -387,7 +387,12 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     if (!conversationService.getById(id)) {
       return reply.code(404).send({ error: "Conversation not found" });
     }
-    return conversationService.getMessages(id);
+    const query = req.query as { limit?: string; before?: string };
+    const parsedLimit = Number(query.limit ?? 100);
+    const limit = Number.isFinite(parsedLimit) ? parsedLimit : 100;
+    return conversationService.getMessages(id, limit, {
+      before: query.before?.trim() || undefined,
+    });
   });
 
   app.post("/api/conversations/:id/resume", async (req, reply) => {

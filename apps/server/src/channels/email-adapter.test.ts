@@ -157,11 +157,14 @@ describe("EmailAdapter", () => {
         return null;
       });
 
+    const release = vi.fn();
+    let lockReleasedBeforeHandler = false;
+
     const imapMock: ImapClientLike = {
       mailbox: { uidValidity: 999 },
       connect: vi.fn().mockResolvedValue(undefined),
       logout: vi.fn().mockResolvedValue(undefined),
-      getMailboxLock: vi.fn().mockResolvedValue({ release: vi.fn() }),
+      getMailboxLock: vi.fn().mockResolvedValue({ release }),
       search,
       fetchOne,
       on: vi.fn(),
@@ -171,12 +174,14 @@ describe("EmailAdapter", () => {
     clients.create({ name: "Maria", email: "maria@cliente.com" });
     const received: unknown[] = [];
     adapter.onMessage((m) => {
+      lockReleasedBeforeHandler = release.mock.calls.length > 0;
       received.push(m);
     });
 
     await adapter.start();
     expect(search).toHaveBeenCalledWith(expect.any(Object), { uid: true });
     expect(received).toHaveLength(1);
+    expect(lockReleasedBeforeHandler).toBe(true);
 
     // Full source should ONLY have been downloaded for UID 102 (not 100 or 101)
     const sourceFetches = fetchOne.mock.calls.filter((c) => Boolean(c[1]?.source));

@@ -101,12 +101,12 @@ export async function createFullServer(
             await whatsappAdapter.sendMessage({ recipient, body }, sendOpts);
           },
           sendEmail: async (payload) => {
-            await emailAdapter.sendMessage({ ...payload, isAutomated: true });
+            await emailAdapter.sendMessage(payload);
           },
         },
         {
           sleepFn: options.queueSleepFn,
-          onStatusChange: (queueId, status) => {
+          onStatusChange: (queueId, status, error) => {
             const updatedMsg = appCtx.conversationService.updateMessageDeliveryStatus(
               queueId,
               status,
@@ -118,6 +118,9 @@ export async function createFullServer(
                 timestamp: new Date().toISOString(),
               });
             }
+            const dispatchStatus =
+              status === "cancelled" ? "failed" : status === "sending" ? "queued" : status;
+            templateDispatchService.updateStatusByQueueItemId(queueId, dispatchStatus, error);
           },
         },
       );
@@ -132,10 +135,23 @@ export async function createFullServer(
       });
 
       templateDispatchService.registerSender("email", async (p) => {
-        await emailAdapter.sendMessage({ ...p, isAutomated: true });
+        const queueItemId = queueWorker.enqueue({
+          channel: "email",
+          recipient: p.recipient,
+          subject: p.subject,
+          body: p.body,
+          isAutomated: true,
+        });
+        return { status: "queued", queueItemId };
       });
       templateDispatchService.registerSender("whatsapp", async (p) => {
-        queueWorker.enqueue({ channel: "whatsapp", recipient: p.recipient, body: p.body });
+        const queueItemId = queueWorker.enqueue({
+          channel: "whatsapp",
+          recipient: p.recipient,
+          body: p.body,
+          isAutomated: true,
+        });
+        return { status: "queued", queueItemId };
       });
 
       emailAdapter.onStatus((state) => {

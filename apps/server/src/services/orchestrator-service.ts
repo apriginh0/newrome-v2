@@ -38,6 +38,7 @@ export interface OrchestratorDispatchFn {
     conversationId: string;
     inReplyTo?: string | null;
     referencesHeader?: string | null;
+    isAutomated?: boolean;
   }): Promise<string | void>;
 }
 
@@ -177,6 +178,7 @@ export class OrchestratorService {
     senderLabel: string;
     inReplyTo?: string | null;
     referencesHeader?: string | null;
+    isAutomated?: boolean;
   }): Promise<Message> {
     const queueItemId = await this.sender({
       channel: input.channel,
@@ -186,6 +188,7 @@ export class OrchestratorService {
       conversationId: input.conversationId,
       inReplyTo: input.inReplyTo ?? null,
       referencesHeader: input.referencesHeader ?? null,
+      isAutomated: input.isAutomated ?? true,
     });
 
     const saved = this.conversationService.addMessage({
@@ -221,12 +224,14 @@ export class OrchestratorService {
     const saved = await this.dispatchAndRecordOutbound({
       channel: conv.channel,
       recipient: conv.contactAddress,
-      subject: conv.channel === "email" ? "NewRome" : null,
+      subject:
+        conv.channel === "email" ? (formatReplySubject(conv.lastSubject) ?? "NewRome") : null,
       body: body.trim(),
       conversationId: conv.id,
       senderLabel: "human-manual",
       inReplyTo: conv.channel === "email" ? latestInboundExt : null,
       referencesHeader: conv.channel === "email" ? latestInboundExt : null,
+      isAutomated: false,
     });
 
     this.conversationService.pauseForHuman(conv.id, settings.whatsapp.handoffPauseMinutes);
@@ -250,6 +255,7 @@ export class OrchestratorService {
       clientId: msg.clientId ?? null,
       contactName: msg.contactName,
       contactAddress: msg.contactAddress,
+      lastSubject: msg.subject ?? null,
       timestamp: now.toISOString(),
     });
 
@@ -585,6 +591,7 @@ export class OrchestratorService {
       senderLabel: "human-approved",
       inReplyTo: draft.inReplyTo ?? null,
       referencesHeader: draft.referencesHeader ?? null,
+      isAutomated: false,
     });
 
     const resolvedAt = new Date().toISOString();

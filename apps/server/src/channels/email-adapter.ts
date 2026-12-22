@@ -19,6 +19,7 @@ import { parseRemoteTriggerEmail } from "./remote-trigger.js";
 import type { ChannelAdapter, OutboundMessage, SendMessageResult } from "./types.js";
 
 const MAX_EMAIL_SOURCE_BYTES = 5 * 1024 * 1024; // 5 MB safety cap
+const MAX_EMAILS_PER_POLL = 20;
 
 export interface ImapClientLike {
   mailbox?: { uidValidity?: bigint | number } | false;
@@ -320,6 +321,7 @@ export class EmailAdapter implements ChannelAdapter {
     if (!this.imap || this.polling) return 0;
     this.polling = true;
     let processedCount = 0;
+    const candidateSources: Buffer[] = [];
 
     try {
       const lock = await this.imap.getMailboxLock("INBOX");
@@ -352,7 +354,10 @@ export class EmailAdapter implements ChannelAdapter {
         const uidsRaw = await this.imap.search(searchQuery, { uid: true });
         if (!uidsRaw || uidsRaw.length === 0) return 0;
 
-        const uids = [...uidsRaw].filter((u) => u > lastUid).sort((a, b) => a - b);
+        const uids = [...uidsRaw]
+          .filter((u) => u > lastUid)
+          .sort((a, b) => a - b)
+          .slice(0, MAX_EMAILS_PER_POLL);
         let maxUidSeen = lastUid;
 
         for (const uid of uids) {
@@ -414,15 +419,20 @@ export class EmailAdapter implements ChannelAdapter {
           } | null;
           if (!fetched?.source) continue;
 
-          const handled = await this.processRawEmail(fetched.source);
-          if (handled) processedCount += 1;
+          candidateSources.push(fetched.source);
         }
 
         if (maxUidSeen > lastUid || currentValidity !== (saved?.uid_validity ?? null)) {
           this.saveSyncState(account, currentValidity, maxUidSeen);
         }
       } finally {
+        // Always release IMAP mailbox lock BEFORE running slow LLM / orchestrator pipelines
         lock.release();
+      }
+
+      for (const rawSource of candidateSources) {
+        const handled = await this.processRawEmail(rawSource);
+        if (handled) processedCount += 1;
       }
     } finally {
       this.polling = false;

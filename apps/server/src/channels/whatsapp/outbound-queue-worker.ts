@@ -12,6 +12,7 @@ export interface OutboundQueueRow {
   in_reply_to: string | null;
   references_header: string | null;
   conversation_id: string | null;
+  is_automated: number;
   status: DeliveryStatus;
   attempts: number;
   next_attempt_at: string;
@@ -32,6 +33,7 @@ export interface QueueSendHooks {
     body: string;
     inReplyTo: string | null;
     referencesHeader: string | null;
+    isAutomated: boolean;
   }) => Promise<void>;
 }
 
@@ -48,7 +50,7 @@ export class OutboundQueueWorker {
       pollIntervalMs?: number;
       sleepFn?: (ms: number) => Promise<void>;
       nowFn?: () => number;
-      onStatusChange?: (queueId: string, status: DeliveryStatus) => void;
+      onStatusChange?: (queueId: string, status: DeliveryStatus, error?: string | null) => void;
     },
   ) {}
 
@@ -76,13 +78,15 @@ export class OutboundQueueWorker {
     inReplyTo?: string | null;
     referencesHeader?: string | null;
     conversationId?: string | null;
+    isAutomated?: boolean;
   }): string {
     const id = nanoid();
     const now = new Date(this.now()).toISOString();
+    const isAutomated = input.isAutomated === false ? 0 : 1;
     this.db.run(
       `INSERT INTO outbound_queue
-       (id, channel, recipient, subject, body, in_reply_to, references_header, conversation_id, status, attempts, next_attempt_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
+       (id, channel, recipient, subject, body, in_reply_to, references_header, conversation_id, is_automated, status, attempts, next_attempt_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
       id,
       input.channel,
       input.recipient,
@@ -91,6 +95,7 @@ export class OutboundQueueWorker {
       input.inReplyTo ?? null,
       input.referencesHeader ?? null,
       input.conversationId ?? null,
+      isAutomated,
       now,
       now,
     );
@@ -176,7 +181,7 @@ export class OutboundQueueWorker {
             "UPDATE outbound_queue SET status = 'cancelled', last_error = 'Panic pause activated' WHERE id = ?",
             item.id,
           );
-          this.options?.onStatusChange?.(item.id, "cancelled");
+          this.options?.onStatusChange?.(item.id, "cancelled", "Panic pause activated");
           return false;
         }
         await this.hooks.sendWhatsApp(item.recipient, item.body, {
@@ -191,6 +196,7 @@ export class OutboundQueueWorker {
           body: item.body,
           inReplyTo: item.in_reply_to,
           referencesHeader: item.references_header,
+          isAutomated: item.is_automated !== 0,
         });
       }
 
@@ -199,7 +205,7 @@ export class OutboundQueueWorker {
         new Date(this.now()).toISOString(),
         item.id,
       );
-      this.options?.onStatusChange?.(item.id, "sent");
+      this.options?.onStatusChange?.(item.id, "sent", null);
       return true;
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
@@ -210,7 +216,7 @@ export class OutboundQueueWorker {
           errMsg,
           item.id,
         );
-        this.options?.onStatusChange?.(item.id, "failed");
+        this.options?.onStatusChange?.(item.id, "failed", errMsg);
       } else {
         const backoffMs = 5000 * 2 ** (nextAttempts - 1);
         this.db.run(
@@ -219,7 +225,7 @@ export class OutboundQueueWorker {
           errMsg,
           item.id,
         );
-        this.options?.onStatusChange?.(item.id, "queued");
+        this.options?.onStatusChange?.(item.id, "queued", errMsg);
       }
       return false;
     } finally {

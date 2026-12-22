@@ -105,6 +105,7 @@ export const TemplateDispatchLogSchema = z.object({
   source: z.enum(["ui", "remote_email"]),
   status: z.enum(["sent", "failed", "queued"]),
   error: z.string().nullable(),
+  queueItemId: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type TemplateDispatchLog = z.infer<typeof TemplateDispatchLogSchema>;
@@ -116,6 +117,7 @@ export const ConversationSchema = z.object({
   clientId: z.string().nullable(),
   contactName: z.string(),
   contactAddress: z.string(),
+  lastSubject: z.string().nullable().optional(),
   humanPausedUntil: z.string().nullable(),
   lastMessageAt: z.string(),
   createdAt: z.string(),
