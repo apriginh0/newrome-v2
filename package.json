@@ -1,0 +1,46 @@
+{
+  "name": "newrome-v2",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @newrome/shared",
+    "build:server": "npm run build -w @newrome/server",
+    "build:web": "npm run build -w @newrome/web",
+    "build:desktop": "npm run build -w @newrome/desktop",
+    "build": "npm run build:shared && npm run build:server && npm run build:web && npm run build:desktop",
+    "typecheck": "npm run build:shared && npm run typecheck -w @newrome/server && npm run typecheck -w @newrome/web && npm run typecheck -w @newrome/desktop",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "dev": "concurrently -n server,web -c blue,green \"npm run dev -w @newrome/server\" \"npm run dev -w @newrome/web\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

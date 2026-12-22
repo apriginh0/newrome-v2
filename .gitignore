@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+build/
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+wa_auth/
+logs/
+coverage/
+.DS_Store
+Thumbs.db
