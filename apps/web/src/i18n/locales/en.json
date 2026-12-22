@@ -15,7 +15,8 @@
   },
   "ws": {
     "connected": "Live updates active",
-    "reconnecting": "Reconnecting..."
+    "reconnecting": "Reconnecting...",
+    "lockSession": "Lock session"
   },
   "common": {
     "save": "Save",
@@ -113,7 +114,10 @@
     "logoutWhatsAppTitle": "Disconnect WhatsApp session",
     "logoutWhatsAppMessage": "Your current session will be cleared and you will need to scan a new QR code to reconnect.",
     "dispatchTemplateTitle": "Confirm batch dispatch",
-    "dispatchTemplateMessage": "You are about to send template {{triggerKey}} to {{count}} client(s) via {{channels}}. Continue?"
+    "dispatchTemplateMessage": "You are about to send template {{triggerKey}} to {{count}} client(s) via {{channels}}. Continue?",
+    "unsavedLeaveTitle": "Discard unsaved changes?",
+    "unsavedLeaveMessage": "You have unsaved settings changes. Do you want to leave and discard them?",
+    "unsavedLeaveConfirm": "Discard & leave"
   },
   "notifications": {
     "newDraftTitle": "New Copilot draft",
@@ -133,6 +137,10 @@
     "totalCalls": "AI decisions",
     "estimatedCost": "Estimated cost (USD)",
     "guardrailBlocks": "Guardrail blocks",
+    "autoResolved": "AI resolved",
+    "timeSaved": "Est. time saved",
+    "minutesShort": "min",
+    "hoursShort": "h",
     "testChatTitle": "AI Test Chat (Simulation)",
     "testChatPlaceholder": "Type a message as a client...",
     "testChatAsk": "Simulate",
@@ -160,10 +168,12 @@
     "viewContext": "View context",
     "hideContext": "Hide context",
     "openConversation": "Open in Inbox",
-    "contextEmpty": "No prior messages in this conversation."
+    "contextEmpty": "No prior messages in this conversation.",
+    "charsLimitExceeded": "Exceeds configured limit ({{count}}/{{max}})"
   },
   "audit": {
     "title": "Simulation & Audit",
+    "date": "Date/Time",
     "mode": "Mode",
     "action": "Action",
     "model": "Model",
@@ -171,7 +181,13 @@
     "cost": "Cost",
     "guardrail": "Guardrail blocked",
     "piiMasked": "PII masked",
-    "emptyDescription": "AI decisions, token usage and cost estimates will appear here."
+    "emptyDescription": "AI decisions, token usage and cost estimates will appear here.",
+    "allActions": "All actions",
+    "onlyGuardrails": "Guardrail blocks only",
+    "exportCsv": "Export CSV",
+    "exportedCsv": "Audit report exported.",
+    "viewSimulatedReply": "View simulated reply",
+    "hideSimulatedReply": "Hide reply"
   },
   "conversations": {
     "title": "Conversations / Inbox",
@@ -214,7 +230,10 @@
     "failed": "Failed",
     "savedToast": "Guideline saved.",
     "deletedToast": "Guideline deleted.",
-    "emptyDescription": "Add authorized questions and answers to keep AI responses accurate."
+    "emptyDescription": "Add authorized questions and answers to keep AI responses accurate.",
+    "importCsv": "Import CSV",
+    "exportCsv": "Export CSV",
+    "csvImportedToast": "{{imported}} guideline(s) imported, {{skipped}} skipped."
   },
   "templates": {
     "title": "Templates & Quick Dispatch",
@@ -237,7 +256,8 @@
     "variablePlaceholder": "Value for {{name}}",
     "selectAll": "Select all",
     "clearSelection": "Clear",
-    "filterClientsPlaceholder": "Filter clients..."
+    "filterClientsPlaceholder": "Filter clients...",
+    "coldWarning": "Anti-ban notice: {{count}} WhatsApp recipient(s) have never interacted in the Inbox before. Cold outreach increases the risk of WhatsApp restrictions."
   },
   "clients": {
     "title": "Clients",
@@ -249,6 +269,13 @@
     "editClient": "Edit Client",
     "savedToast": "Client saved.",
     "deletedToast": "Client deleted.",
+    "purgedToast": "Client and {{conversations}} conversation(s) purged (privacy erasure).",
+    "dossierExported": "Client privacy dossier exported.",
+    "exportDossier": "Export Privacy Dossier",
+    "purgeHistoryOption": "Also erase all conversations and messages for this client (LGPD/GDPR)",
+    "importCsv": "Import CSV",
+    "exportCsv": "Export CSV",
+    "csvImportedToast": "{{imported}} client(s) imported, {{skipped}} skipped.",
     "emptyDescription": "Register your clients to enable contact filters, templates and automatic matching."
   },
   "settings": {
@@ -306,6 +333,7 @@
     "maxDelayMs": "Maximum anti-ban delay (ms)",
     "maxPerMinute": "Max msgs/minute",
     "maxPerHour": "Max msgs/hour",
+    "maxPerDay": "Max msgs/day (anti-ban)",
     "sendComposing": "Send \"typing...\" presence indicator",
     "transcribeAudio": "Transcribe audio (OpenAI / Groq Whisper)",
     "mobileApproval": "Approve Copilot drafts from phone",
@@ -336,6 +364,15 @@
     "advancedOptions": "Advanced options",
     "unsavedBanner": "You have unsaved changes.",
     "discardChanges": "Discard",
-    "changesDiscarded": "Changes discarded."
+    "changesDiscarded": "Changes discarded.",
+    "quickPresets": "Quick presets (1-click)",
+    "presetApplied": "{{name}} preset applied.",
+    "includeHistoryBackup": "Include full conversation & message history in backup",
+    "emailPresets": {
+      "gmailHint": "Gmail requires 2-Step Verification and a 16-letter App Password from myaccount.google.com/apppasswords.",
+      "outlookHint": "Outlook/Microsoft 365 uses STARTTLS on port 587. Make sure IMAP and Authenticated SMTP are enabled.",
+      "zohoHint": "Zoho Mail requires IMAP enabled in mail preferences and an App-Specific Password if 2FA is enabled.",
+      "icloudHint": "iCloud Mail requires an App-Specific Password generated at appleid.apple.com."
+    }
   }
 }

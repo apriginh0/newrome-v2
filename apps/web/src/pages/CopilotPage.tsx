@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
   MessageSquareText,
   Pencil,
+  Search,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Message, PendingDraft, PendingDraftStatus } from "@newrome/shared";
+import type { Guideline, Message, PendingDraft, PendingDraftStatus } from "@newrome/shared";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
@@ -39,7 +41,10 @@ export function CopilotPage({
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const [filter, setFilter] = useState<PendingDraftStatus>("pending");
+  const [search, setSearch] = useState("");
   const [drafts, setDrafts] = useState<PendingDraft[]>([]);
+  const [guidelinesById, setGuidelinesById] = useState<Record<string, Guideline>>({});
+  const [maxReplyChars, setMaxReplyChars] = useState(1200);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editedText, setEditedText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +59,41 @@ export function CopilotPage({
   useEffect(() => {
     void load();
   }, [load, refreshTick]);
+
+  useEffect(() => {
+    void api
+      .listGuidelines()
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        const map: Record<string, Guideline> = {};
+        for (const g of list) {
+          if (g && typeof g.id === "string" && typeof g.title === "string") {
+            map[g.id] = g;
+          }
+        }
+        setGuidelinesById(map);
+      })
+      .catch(() => {});
+    void api
+      .getSettings()
+      .then((s) => {
+        if (s?.ai?.maxReplyChars) setMaxReplyChars(s.ai.maxReplyChars);
+      })
+      .catch(() => {});
+  }, [api]);
+
+  const visibleDrafts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return drafts;
+    return drafts.filter(
+      (d) =>
+        (d.contactName ?? "").toLowerCase().includes(q) ||
+        (d.contactAddress ?? "").toLowerCase().includes(q) ||
+        (d.incomingText ?? "").toLowerCase().includes(q) ||
+        d.suggestedReply.toLowerCase().includes(q) ||
+        d.approvalCode.toLowerCase().includes(q),
+    );
+  }, [drafts, search]);
 
   const handleToggleContext = async (draft: PendingDraft) => {
     if (expandedContextId === draft.id) {
@@ -103,7 +143,17 @@ export function CopilotPage({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">{t("copilot.title")}</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              aria-label={t("common.search")}
+              className="w-48 rounded-xl border border-slate-300 bg-white py-1.5 pr-3 pl-8 text-sm dark:border-slate-700 dark:bg-slate-900"
+              placeholder={t("common.search")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
           {(["pending", "approved", "rejected"] as PendingDraftStatus[]).map((status) => (
             <button
               key={status}
@@ -127,7 +177,7 @@ export function CopilotPage({
         </p>
       )}
 
-      {drafts.length === 0 ? (
+      {visibleDrafts.length === 0 ? (
         <EmptyState
           icon={MessageSquareText}
           title={t("common.empty")}
@@ -135,7 +185,7 @@ export function CopilotPage({
         />
       ) : (
         <div className="space-y-3">
-          {drafts.map((draft) => {
+          {visibleDrafts.map((draft) => {
             const isEditing = editingId === draft.id;
             const isContextOpen = expandedContextId === draft.id;
             const priorMsgs = contextCache[draft.conversationId] ?? [];
@@ -257,7 +307,23 @@ export function CopilotPage({
                           }
                         }}
                       />
-                      <p className="text-[11px] text-slate-500">{t("copilot.shortcutHint")}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-slate-500">{t("copilot.shortcutHint")}</span>
+                        <span
+                          className={`font-mono tabular-nums ${
+                            editedText.length > maxReplyChars
+                              ? "font-semibold text-red-600 dark:text-red-400"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {editedText.length > maxReplyChars
+                            ? t("copilot.charsLimitExceeded", {
+                                count: editedText.length,
+                                max: maxReplyChars,
+                              })
+                            : `${editedText.length} / ${maxReplyChars}`}
+                        </span>
+                      </div>
                     </div>
                   ) : (
                     <p className="whitespace-pre-wrap">
@@ -265,6 +331,23 @@ export function CopilotPage({
                     </p>
                   )}
                 </div>
+
+                {draft.matchedGuidelineIds.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <BookOpen className="h-3 w-3" />
+                      {t("copilot.guidelines")}:
+                    </span>
+                    {draft.matchedGuidelineIds.map((gid) => (
+                      <span
+                        key={gid}
+                        className="rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
+                      >
+                        {guidelinesById[gid]?.title ?? gid}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 <p className="text-xs text-slate-500">
                   <strong>{t("copilot.reason")}:</strong> {draft.reason}

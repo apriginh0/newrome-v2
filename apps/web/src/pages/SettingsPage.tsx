@@ -22,6 +22,13 @@ import type {
 import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient, DiagnosticLogEntry } from "../lib/api";
+import {
+  AI_PRESETS,
+  EMAIL_PRESETS,
+  getSuggestedModelsForProvider,
+  type AIPreset,
+  type EmailPreset,
+} from "../lib/presets";
 
 type SettingsTab = "ai" | "email" | "whatsapp" | "security" | "diagnostics";
 
@@ -61,9 +68,11 @@ function serializeState(
 export function SettingsPage({
   api,
   onSettingsChanged,
+  onDirtyChange,
 }: {
   api: ApiClient;
   onSettingsChanged: (settings: AppSettings) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -74,6 +83,8 @@ export function SettingsPage({
   const [emailPassword, setEmailPassword] = useState("");
   const [remotePin, setRemotePin] = useState("");
   const [backupPassword, setBackupPassword] = useState("");
+  const [includeHistoryBackup, setIncludeHistoryBackup] = useState(false);
+  const [selectedEmailPresetId, setSelectedEmailPresetId] = useState<string | null>(null);
   const [emailBlocklistText, setEmailBlocklistText] = useState("");
   const [waBlocklistText, setWaBlocklistText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -130,6 +141,23 @@ export function SettingsPage({
     emailPassword,
     remotePin,
   ]);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
   if (!settings) {
     return (
@@ -221,6 +249,7 @@ export function SettingsPage({
           sendComposing: settings.whatsapp.sendComposing,
           maxMessagesPerMinute: settings.whatsapp.maxMessagesPerMinute,
           maxMessagesPerHour: settings.whatsapp.maxMessagesPerHour,
+          maxMessagesPerDay: settings.whatsapp.maxMessagesPerDay ?? 500,
           transcribeAudioEnabled: settings.whatsapp.transcribeAudioEnabled,
           mobileApprovalEnabled: settings.whatsapp.mobileApprovalEnabled,
           ownerPhone: settings.whatsapp.ownerPhone,
@@ -248,13 +277,43 @@ export function SettingsPage({
     }
   };
 
+  const applyAiPreset = (preset: AIPreset) => {
+    setSettings({
+      ...settings,
+      ai: {
+        ...settings.ai,
+        provider: preset.provider,
+        model: preset.model,
+        baseUrl: preset.baseUrl,
+      },
+    });
+    toast.info(t("settings.presetApplied", { name: preset.label }));
+  };
+
+  const applyEmailPreset = (preset: EmailPreset) => {
+    setSelectedEmailPresetId(preset.id);
+    setSettings({
+      ...settings,
+      email: {
+        ...settings.email,
+        imapHost: preset.imapHost,
+        imapPort: preset.imapPort,
+        imapSecure: preset.imapSecure,
+        smtpHost: preset.smtpHost,
+        smtpPort: preset.smtpPort,
+        smtpSecure: preset.smtpSecure,
+      },
+    });
+    toast.info(t("settings.presetApplied", { name: preset.label }));
+  };
+
   const handleExportBackup = async () => {
     if (backupPassword.length < 8) {
       toast.warning(t("settings.backupPasswordShort"));
       return;
     }
     try {
-      const envelope = await api.exportBackup(backupPassword, false);
+      const envelope = await api.exportBackup(backupPassword, false, includeHistoryBackup);
       const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -354,6 +413,22 @@ export function SettingsPage({
               <span>{t("security.lgpdNotice")}</span>
             </div>
 
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-slate-500">{t("settings.quickPresets")}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {AI_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyAiPreset(preset)}
+                    className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-brand-600 dark:hover:bg-brand-950/60"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block space-y-1 text-sm">
                 <span>{t("settings.provider")}</span>
@@ -377,12 +452,20 @@ export function SettingsPage({
               <label className="block space-y-1 text-sm">
                 <span>{t("settings.model")}</span>
                 <input
+                  list="ai-model-suggestions"
                   className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
                   value={settings.ai.model}
                   onChange={(e) =>
                     setSettings({ ...settings, ai: { ...settings.ai, model: e.target.value } })
                   }
                 />
+                <datalist id="ai-model-suggestions">
+                  {getSuggestedModelsForProvider(settings.ai.provider, settings.ai.baseUrl).map(
+                    (m) => (
+                      <option key={m} value={m} />
+                    ),
+                  )}
+                </datalist>
               </label>
               <label className="block space-y-1 text-sm">
                 <span>{t("settings.baseUrl")}</span>
@@ -642,6 +725,33 @@ export function SettingsPage({
       {activeTab === "email" && (
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
           <h2 className="text-lg font-semibold">{t("settings.emailSection")}</h2>
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-slate-500">{t("settings.quickPresets")}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {EMAIL_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyEmailPreset(preset)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                    selectedEmailPresetId === preset.id
+                      ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
+                      : "border-slate-300 bg-slate-50 text-slate-700 hover:border-brand-400 hover:bg-brand-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            {selectedEmailPresetId && (
+              <p className="rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {t(
+                  EMAIL_PRESETS.find((p) => p.id === selectedEmailPresetId)?.hintKey ??
+                    "settings.emailPresets.gmailHint",
+                )}
+              </p>
+            )}
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block space-y-1 text-sm">
               <span>{t("settings.emailAddress")}</span>
@@ -1069,6 +1179,25 @@ export function SettingsPage({
                     }
                   />
                 </label>
+                <label className="block space-y-1 text-sm">
+                  <span>{t("settings.maxPerDay")}</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="5000"
+                    className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+                    value={settings.whatsapp.maxMessagesPerDay ?? 500}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        whatsapp: {
+                          ...settings.whatsapp,
+                          maxMessagesPerDay: Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                </label>
               </div>
 
               <label className="inline-flex items-center gap-2 text-sm">
@@ -1157,6 +1286,15 @@ export function SettingsPage({
               />
             </label>
           </div>
+
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={includeHistoryBackup}
+              onChange={(e) => setIncludeHistoryBackup(e.target.checked)}
+            />
+            {t("settings.includeHistoryBackup")}
+          </label>
 
           <div className="flex flex-wrap items-center gap-2">
             <input

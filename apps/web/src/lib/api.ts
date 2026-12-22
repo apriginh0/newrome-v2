@@ -9,12 +9,14 @@ import type {
   CreateGuideline,
   CreateGuidelineEvalCase,
   CreateTemplate,
+  CsvImportResult,
   EncryptedBackupEnvelope,
   Guideline,
   GuidelineEvalCase,
   GuidelineEvalResult,
   Message,
   PendingDraft,
+  PlanCapabilities,
   RetentionRunResult,
   Template,
   TemplateDispatchLog,
@@ -45,6 +47,7 @@ export interface ServerStatus {
   channels: Record<"email" | "whatsapp", ChannelState>;
   pendingDraftsCount: number;
   security: AppSettings["security"];
+  capabilities?: PlanCapabilities;
 }
 
 export class ApiClient {
@@ -77,6 +80,20 @@ export class ApiClient {
     return (await res.json()) as T;
   }
 
+  private async requestText(path: string, init?: RequestInit): Promise<string> {
+    const res = await fetch(this.url(path), {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${this.auth.token}`,
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.text();
+  }
+
   getStatus(): Promise<ServerStatus> {
     return this.request("/api/status");
   }
@@ -96,14 +113,39 @@ export class ApiClient {
   updateClient(id: string, data: UpdateClient): Promise<Client> {
     return this.request(`/api/clients/${id}`, { method: "PATCH", body: JSON.stringify(data) });
   }
-  deleteClient(id: string): Promise<{ deleted: boolean }> {
-    return this.request(`/api/clients/${id}`, { method: "DELETE" });
+  deleteClient(
+    id: string,
+    purgeHistory = false,
+  ): Promise<{ deleted: boolean; purgedConversations?: number; purgedMessages?: number }> {
+    const qs = purgeHistory ? "?purgeHistory=true" : "";
+    return this.request(`/api/clients/${id}${qs}`, { method: "DELETE" });
+  }
+  exportClientDossier(id: string): Promise<Record<string, unknown>> {
+    return this.request(`/api/clients/${id}/export`);
+  }
+  exportClientsCsv(): Promise<string> {
+    return this.requestText("/api/clients/export-csv");
+  }
+  importClientsCsv(csv: string): Promise<CsvImportResult> {
+    return this.request("/api/clients/import-csv", {
+      method: "POST",
+      body: JSON.stringify({ csv }),
+    });
   }
 
   // Guidelines & Evals
   listGuidelines(search?: string): Promise<Guideline[]> {
     const qs = search ? `?search=${encodeURIComponent(search)}` : "";
     return this.request(`/api/guidelines${qs}`);
+  }
+  exportGuidelinesCsv(): Promise<string> {
+    return this.requestText("/api/guidelines/export-csv");
+  }
+  importGuidelinesCsv(csv: string): Promise<CsvImportResult> {
+    return this.request("/api/guidelines/import-csv", {
+      method: "POST",
+      body: JSON.stringify({ csv }),
+    });
   }
   createGuideline(data: CreateGuideline): Promise<Guideline> {
     return this.request("/api/guidelines", { method: "POST", body: JSON.stringify(data) });
@@ -171,6 +213,12 @@ export class ApiClient {
   listDispatches(): Promise<TemplateDispatchLog[]> {
     return this.request("/api/dispatches");
   }
+  checkColdWhatsAppContacts(clientIds: string[]): Promise<{ coldClientIds: string[] }> {
+    return this.request("/api/templates/cold-check", {
+      method: "POST",
+      body: JSON.stringify({ clientIds }),
+    });
+  }
 
   // AI & Audit & Copilot
   testChat(message: string): Promise<{
@@ -203,6 +251,9 @@ export class ApiClient {
   }
   listAudit(): Promise<AIAuditLog[]> {
     return this.request("/api/audit");
+  }
+  exportAuditCsv(): Promise<string> {
+    return this.requestText("/api/audit/export-csv");
   }
   getAuditSummary(): Promise<AIAuditSummary> {
     return this.request("/api/audit/summary");
@@ -260,16 +311,27 @@ export class ApiClient {
   updateSettings(patch: UpdateSettings): Promise<AppSettings> {
     return this.request("/api/settings", { method: "PATCH", body: JSON.stringify(patch) });
   }
-  exportBackup(password: string, includeSecrets = false): Promise<EncryptedBackupEnvelope> {
+  exportBackup(
+    password: string,
+    includeSecrets = false,
+    includeHistory = false,
+  ): Promise<EncryptedBackupEnvelope> {
     return this.request("/api/backup/export", {
       method: "POST",
-      body: JSON.stringify({ password, includeSecrets }),
+      body: JSON.stringify({ password, includeSecrets, includeHistory }),
     });
   }
   importBackup(
     password: string,
     envelope: EncryptedBackupEnvelope,
-  ): Promise<{ clients: number; guidelines: number; templates: number; evalCases: number }> {
+  ): Promise<{
+    clients: number;
+    guidelines: number;
+    templates: number;
+    evalCases: number;
+    conversations?: number;
+    messages?: number;
+  }> {
     return this.request("/api/backup/import", {
       method: "POST",
       body: JSON.stringify({ password, envelope }),

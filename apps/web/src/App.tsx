@@ -3,6 +3,7 @@ import { Menu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings, WsEvent } from "@newrome/shared";
 import { PanicBanner, SecurityWarningBanner } from "./components/Banners";
+import { ConfirmModal } from "./components/ConfirmModal";
 import { Sidebar, type PageId } from "./components/Sidebar";
 import { ToastProvider } from "./components/ToastProvider";
 import { TokenGate } from "./components/TokenGate";
@@ -37,6 +38,9 @@ function AppShell() {
   const [wsConnected, setWsConnected] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [focusedConversationId, setFocusedConversationId] = useState<string | null>(null);
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const [pendingPage, setPendingPage] = useState<PageId | null>(null);
+  const isDesktop = Boolean(window.newromeDesktop?.getServerConfig);
 
   const [draftsTick, setDraftsTick] = useState(0);
   const [conversationsTick, setConversationsTick] = useState(0);
@@ -204,15 +208,32 @@ function AppShell() {
     );
   }
 
+  const handleSelectPage = (next: PageId) => {
+    if (activePage === "settings" && next !== "settings" && settingsDirty) {
+      setPendingPage(next);
+      return;
+    }
+    setActivePage(next);
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem(STORAGE_KEY);
+    setSettingsDirty(false);
+    setPendingPage(null);
+    setAuth(null);
+    setStatus(null);
+  };
+
   return (
     <div className="flex min-h-screen">
       <Sidebar
         activePage={activePage}
-        onSelect={setActivePage}
+        onSelect={handleSelectPage}
         pendingDraftsCount={status.pendingDraftsCount}
         wsConnected={wsConnected}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        onLogout={isDesktop ? undefined : handleLogout}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 md:hidden dark:border-slate-800 dark:bg-slate-900">
@@ -253,7 +274,7 @@ function AppShell() {
                 status={status}
                 qrDataUrl={qrDataUrl}
                 auditTick={auditTick}
-                onNavigate={setActivePage}
+                onNavigate={handleSelectPage}
                 onRefreshStatus={() => void refreshStatus()}
               />
             )}
@@ -282,6 +303,7 @@ function AppShell() {
             {activePage === "settings" && (
               <SettingsPage
                 api={api}
+                onDirtyChange={setSettingsDirty}
                 onSettingsChanged={(next) => {
                   applyTheme(next.general.theme);
                   void refreshStatus();
@@ -291,6 +313,20 @@ function AppShell() {
           </div>
         </main>
       </div>
+
+      <ConfirmModal
+        open={pendingPage !== null}
+        title={t("confirm.unsavedLeaveTitle")}
+        message={t("confirm.unsavedLeaveMessage")}
+        confirmLabel={t("confirm.unsavedLeaveConfirm")}
+        onConfirm={() => {
+          const target = pendingPage;
+          setPendingPage(null);
+          setSettingsDirty(false);
+          if (target) setActivePage(target);
+        }}
+        onCancel={() => setPendingPage(null)}
+      />
     </div>
   );
 }
