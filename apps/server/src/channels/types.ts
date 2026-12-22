@@ -8,6 +8,7 @@ export interface OutboundMessage {
   inReplyTo?: string | null;
   referencesHeader?: string | null;
   conversationId?: string | null;
+  isAutomated?: boolean;
 }
 
 export interface SendMessageResult {

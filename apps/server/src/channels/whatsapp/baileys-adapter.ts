@@ -1,15 +1,17 @@
+import path from "node:path";
 import { Boom } from "@hapi/boom";
 import {
   DisconnectReason,
   downloadMediaMessage,
   extractMessageContent,
   makeWASocket,
-  useMultiFileAuthState,
+  useSqliteAuthState,
   type WAMessage,
 } from "baileys";
 import pino from "pino";
 import qrcode from "qrcode";
 import type { ChannelState } from "@newrome/shared";
+import { ensureSecureDir, ensureSecureFile } from "../../paths.js";
 import { isContactAllowed } from "../email-filters.js";
 import type { ChannelAdapter, OutboundMessage, SendMessageResult } from "../types.js";
 import type { ClientService } from "../../services/client-service.js";
@@ -20,6 +22,8 @@ import type { AudioTranscriber } from "./audio-transcriber.js";
 import { resolveContactIdentifier, shouldIgnoreJid, toWhatsappJid } from "./jid-utils.js";
 import { MessageDebouncer } from "./message-debouncer.js";
 import { parseMobileApprovalCommand } from "./mobile-approval.js";
+
+const STALE_MESSAGE_THRESHOLD_MS = 30 * 60_000; // 30 minutes
 
 export interface BaileysSocketLike {
   ev: {
@@ -35,22 +39,33 @@ export interface BaileysSocketLike {
   user?: { id?: string | null };
 }
 
-export type BaileysSocketFactory = (options: {
-  authDir: string;
-}) => Promise<{ socket: BaileysSocketLike; saveCreds: () => Promise<void> }>;
+export type BaileysSocketFactory = (options: { authDbPath: string }) => Promise<{
+  socket: BaileysSocketLike;
+  saveCreds: () => Promise<void>;
+  closeAuth?: () => void;
+}>;
 
 export interface MobileApprovalHandler {
   (command: { action: "approve" | "reject"; code: string }): Promise<string | null>;
 }
 
-const defaultSocketFactory: BaileysSocketFactory = async ({ authDir }) => {
-  const { state, saveCreds } = await useMultiFileAuthState(authDir);
+const defaultSocketFactory: BaileysSocketFactory = async ({ authDbPath }) => {
+  if (authDbPath !== ":memory:") {
+    ensureSecureDir(path.dirname(authDbPath));
+  }
+  const { state, saveCreds, close } = await useSqliteAuthState({
+    dbPath: authDbPath,
+    driver: "node:sqlite",
+  });
+  if (authDbPath !== ":memory:") {
+    ensureSecureFile(authDbPath);
+  }
   const socket = makeWASocket({
     auth: state,
     logger: pino({ level: "silent" }),
     printQRInTerminal: false,
   }) as unknown as BaileysSocketLike;
-  return { socket, saveCreds };
+  return { socket, saveCreds, closeAuth: close };
 };
 
 export function extractTextFromWaMessage(msg: WAMessage): {
@@ -88,10 +103,19 @@ export function extractTextFromWaMessage(msg: WAMessage): {
   return { text: "", mediaType: "unknown", isAudio: false };
 }
 
+function extractMessageTimestampMs(msg: WAMessage): number | null {
+  const raw = msg.messageTimestamp;
+  if (raw === null || raw === undefined) return null;
+  const num = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num > 1e12 ? num : num * 1000;
+}
+
 export class BaileysAdapter implements ChannelAdapter {
   readonly channel = "whatsapp" as const;
   private state: ChannelState;
   private socket: BaileysSocketLike | null = null;
+  private closeAuthFn: (() => void) | null = null;
   private running = false;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnectAttempts = 0;
@@ -105,9 +129,10 @@ export class BaileysAdapter implements ChannelAdapter {
   private readonly socketFactory: BaileysSocketFactory;
   private readonly qrGenerator: (text: string) => Promise<string>;
   private readonly mediaDownloader: (msg: WAMessage) => Promise<Buffer | null>;
+  private readonly nowFn: () => number;
 
   constructor(
-    private readonly authDir: string,
+    private readonly authDbPath: string,
     private readonly settingsService: SettingsService,
     private readonly clientService: ClientService,
     private readonly conversationService: ConversationService,
@@ -116,10 +141,12 @@ export class BaileysAdapter implements ChannelAdapter {
       socketFactory?: BaileysSocketFactory;
       qrGenerator?: (text: string) => Promise<string>;
       mediaDownloader?: (msg: WAMessage) => Promise<Buffer | null>;
+      nowFn?: () => number;
     },
   ) {
     this.socketFactory = options?.socketFactory ?? defaultSocketFactory;
     this.qrGenerator = options?.qrGenerator ?? ((qr) => qrcode.toDataURL(qr));
+    this.nowFn = options?.nowFn ?? (() => Date.now());
     this.mediaDownloader =
       options?.mediaDownloader ??
       (async (msg) => {
@@ -207,6 +234,17 @@ export class BaileysAdapter implements ChannelAdapter {
     }
   }
 
+  private closeCurrentAuth(): void {
+    if (this.closeAuthFn) {
+      try {
+        this.closeAuthFn();
+      } catch {
+        // ignore close error
+      }
+      this.closeAuthFn = null;
+    }
+  }
+
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
@@ -229,6 +267,7 @@ export class BaileysAdapter implements ChannelAdapter {
       }
       this.socket = null;
     }
+    this.closeCurrentAuth();
     this.emitQr(null);
     this.setStatus("stopped", null, null);
   }
@@ -244,15 +283,20 @@ export class BaileysAdapter implements ChannelAdapter {
       }
       this.socket = null;
     }
+    this.closeCurrentAuth();
     this.emitQr(null);
     this.setStatus("stopped", null, null);
   }
 
   private async connectSocket(): Promise<void> {
+    this.closeCurrentAuth();
     this.setStatus(this.reconnectAttempts > 0 ? "reconnecting" : "starting");
     try {
-      const { socket, saveCreds } = await this.socketFactory({ authDir: this.authDir });
+      const { socket, saveCreds, closeAuth } = await this.socketFactory({
+        authDbPath: this.authDbPath,
+      });
       this.socket = socket;
+      this.closeAuthFn = closeAuth ?? null;
 
       socket.ev.on("creds.update", () => {
         void saveCreds();
@@ -307,6 +351,7 @@ export class BaileysAdapter implements ChannelAdapter {
 
       if (statusCode === DisconnectReason.loggedOut) {
         this.running = false;
+        this.closeCurrentAuth();
         this.emitQr(null);
         this.setStatus("qr_required", "Session logged out. Scan QR again.", null);
         return;
@@ -358,7 +403,7 @@ export class BaileysAdapter implements ChannelAdapter {
     // Handle owner self-chat approval commands & manual human handoff (fromMe)
     if (key.fromMe) {
       if (this.sentMessageIds.has(msgId)) {
-        return; // Message sent by the bot itself
+        return;
       }
 
       const ownerDigits = settings.ownerPhone.replace(/\D+/g, "");
@@ -385,7 +430,6 @@ export class BaileysAdapter implements ChannelAdapter {
         }
       }
 
-      // Human replied manually from phone -> pause automation for this conversation!
       const conv = this.conversationService.findByExternal("whatsapp", resolved.normalizedId);
       if (conv) {
         this.conversationService.pauseForHuman(conv.id, settings.handoffPauseMinutes);
@@ -424,6 +468,12 @@ export class BaileysAdapter implements ChannelAdapter {
     let text = extracted.text;
     let forceEscalateToHuman = false;
 
+    const msgTsMs = extractMessageTimestampMs(msg);
+    if (msgTsMs !== null && this.nowFn() - msgTsMs > STALE_MESSAGE_THRESHOLD_MS) {
+      // Stale message arriving after long offline gap -> never auto-reply blindly
+      forceEscalateToHuman = true;
+    }
+
     if (extracted.isAudio) {
       const audioBuf = await this.mediaDownloader(msg);
       const transcription = await this.audioTranscriber.transcribeIfEnabled(audioBuf);
@@ -434,7 +484,6 @@ export class BaileysAdapter implements ChannelAdapter {
         forceEscalateToHuman = true;
       }
     } else if (extracted.mediaType && extracted.mediaType !== "unknown") {
-      // Non-audio media keeps caption or escalates safely if no text
       if (!text.trim()) forceEscalateToHuman = true;
     }
 
@@ -448,7 +497,7 @@ export class BaileysAdapter implements ChannelAdapter {
       clientId: client?.id ?? null,
       mediaType: extracted.mediaType,
       forceEscalateToHuman,
-      timestamp: new Date(),
+      timestamp: new Date(msgTsMs ?? this.nowFn()),
     });
   }
 

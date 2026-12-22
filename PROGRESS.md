@@ -2,14 +2,17 @@
 
 ## Status Geral
 
-| Fase   | Descrição                                                        | Status    | Testes         |
-| ------ | ---------------------------------------------------------------- | --------- | -------------- |
-| Fase 1 | Base, Persistência, Segurança e API Autenticada                  | Concluída | 18/18 passando |
-| Fase 2 | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria | Concluída | 31/31 passando |
-| Fase 3 | Canal E-mail e Gatilhos Seguros                                  | Concluída | 39/39 passando |
-| Fase 4 | Canal WhatsApp via Baileys v7                                    | Concluída | 47/47 passando |
-| Fase 5 | Interface Web Moderna (`@newrome/web`)                           | Concluída | 51/51 passando |
-| Fase 6 | Shell Desktop Electron (`@newrome/desktop`) e Documentação       | Concluída | 55/55 passando |
+| Fase     | Descrição                                                        | Status    | Testes         |
+| -------- | ---------------------------------------------------------------- | --------- | -------------- |
+| Fase 1   | Base, Persistência, Segurança e API Autenticada                  | Concluída | 18/18 passando |
+| Fase 2   | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria | Concluída | 31/31 passando |
+| Fase 3   | Canal E-mail e Gatilhos Seguros                                  | Concluída | 39/39 passando |
+| Fase 4   | Canal WhatsApp via Baileys v7                                    | Concluída | 47/47 passando |
+| Fase 5   | Interface Web Moderna (`@newrome/web`)                           | Concluída | 51/51 passando |
+| Fase 6   | Shell Desktop Electron (`@newrome/desktop`) e Documentação       | Concluída | 55/55 passando |
+| Sprint 1 | Blindagem de Produção (P0 + Segurança P1)                        | Concluída | 59/59 passando |
+| Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                 | Em curso  | —              |
+| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Pendente  | —              |
 
 ---
 
@@ -61,3 +64,20 @@
 - **Pendências para testar com ambiente real (fora do sandbox):**
   1. Testar conexão real com provedores de IA (BYOK/Ollama), IMAP/SMTP e pareamento QR do Baileys (usando número dedicado).
   2. Rodar `electron-builder` em Windows/Linux para gerar os binários finais em `release/`.
+
+---
+
+## Sprint 1 — Blindagem de Produção (P0 + Segurança P1)
+
+- **Empacotamento autossuficiente para Electron (`apps/server/scripts/bundle.mjs` + `apps/desktop/electron-builder.yml`):**
+  - Bundle ESM único `apps/server/bundle/server.mjs` gerado via `esbuild` com cópia automática dos ativos WASM (`baileys-core/dist/wasm/*.wasm`) e smoke test isolado em `/tmp` sem `node_modules` (`apps/server/src/bundle-smoke.test.ts`).
+- **Correção completa do canal E-mail (`apps/server/src/channels/email-adapter.ts`):**
+  - Mutex em `pollInbox()`, cursor persistido em `email_sync_state` (`uid_validity` + `last_uid`, migração `002_production_hardening`), `search(..., { uid: true })`, pré-validação leve de envelope/headers/tamanho (limite 5 MB) antes de baixar `{ source: true }`, e cabeçalhos `Auto-Submitted: auto-replied` + `X-Auto-Response-Suppress: All` no SMTP.
+- **Copiloto, entrega real e resposta manual (`orchestrator-service.ts`, `conversation-service.ts`, `outbound-queue-worker.ts`):**
+  - Preservação de `subject`, `inReplyTo` e `referencesHeader` nos rascunhos (`pending_drafts`) até o envio.
+  - Status real de entrega nas mensagens (`delivery_status`: `queued`/`sending`/`sent`/`failed`/`cancelled`), recuperação de crash (`recoverStuckItems()`), evento WS `message:updated` e endpoint `POST /api/conversations/:id/reply`.
+- **Baileys v7 & canais:**
+  - Migração para `useSqliteAuthState` (`node:sqlite` + permissão `0600`), escalação de mensagens antigas (>30 min) após reconexão, auto-start persistido (`email.enabled`/`whatsapp.enabled`) no boot e suporte a `openai-compatible`/Groq na transcrição de áudio.
+- **Segurança & DX:**
+  - Remoção de `?token=` na URL do WebSocket (autenticação exclusiva via `Sec-WebSocket-Protocol`), `AuthRateLimiter` (HTTP 429), `redact` no Pino, `bodyLimit` explícito, permissões `0700`/`0600` no diretório de dados/DB/chaves, máscara de CPF sem pontuação com validação de dígitos verificadores (`pii-masker.ts`), `app.requestSingleInstanceLock()` + CSP no Electron e proxy Vite (`/api`, `/ws`, `/health`) em dev.
+- **Validação Sprint 1:** `npm run check` exit code 0 (**26/26 arquivos, 59/59 testes**).

@@ -69,22 +69,27 @@ describe("OrchestratorService", () => {
     db.close();
   });
 
-  it("modo copilot cria rascunho e envia somente após aprovação", async () => {
+  it("modo copilot preserva subject/inReplyTo de e-mail e envia somente após aprovação", async () => {
     const { db, settings, orchestrator, sender } = setup(baseDecision);
     settings.updateSettings({ operation: { mode: "copilot" } });
 
     const out = await orchestrator.handleInboundMessage({
-      channel: "whatsapp",
-      externalConversationId: "5511999999999@s.whatsapp.net",
-      externalMessageId: "w1",
+      channel: "email",
+      externalConversationId: "pedro@cliente.com",
+      externalMessageId: "<w1@cliente.com>",
       contactName: "Pedro",
-      contactAddress: "5511999999999@s.whatsapp.net",
+      contactAddress: "pedro@cliente.com",
+      subject: "Dúvida sobre horário",
+      inReplyTo: "<w1@cliente.com>",
+      referencesHeader: "<w0@cliente.com> <w1@cliente.com>",
       text: "Qual o horário?",
     });
 
     expect(out.status).toBe("draft_created");
     expect(sender).not.toHaveBeenCalled();
     expect(out.draft?.approvalCode).toHaveLength(4);
+    expect(out.draft?.subject).toBe("Re: Dúvida sobre horário");
+    expect(out.draft?.inReplyTo).toBe("<w1@cliente.com>");
 
     const approved = await orchestrator.approveDraft(
       out.draft!.id,
@@ -92,7 +97,14 @@ describe("OrchestratorService", () => {
     );
     expect(approved?.status).toBe("approved");
     expect(sender).toHaveBeenCalledOnce();
-    expect(sender.mock.calls[0]?.[0].body).toBe("Atendemos de segunda a sexta!");
+    expect(sender.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        body: "Atendemos de segunda a sexta!",
+        subject: "Re: Dúvida sobre horário",
+        inReplyTo: "<w1@cliente.com>",
+        referencesHeader: "<w0@cliente.com> <w1@cliente.com>",
+      }),
+    );
     db.close();
   });
 

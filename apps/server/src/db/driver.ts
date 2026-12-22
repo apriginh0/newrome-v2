@@ -1,6 +1,6 @@
-import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { ensureSecureDir, ensureSecureFile } from "../paths.js";
 
 export interface RunResult {
   changes: number;
@@ -21,13 +21,14 @@ export class NodeSqliteDriver implements DatabaseDriver {
 
   constructor(filename: string) {
     if (filename !== ":memory:") {
-      fs.mkdirSync(path.dirname(filename), { recursive: true });
+      ensureSecureDir(path.dirname(filename));
     }
     this.db = new DatabaseSync(filename);
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.db.exec("PRAGMA busy_timeout = 5000;");
     if (filename !== ":memory:") {
       this.db.exec("PRAGMA journal_mode = WAL;");
+      ensureSecureFile(filename);
     }
   }
 

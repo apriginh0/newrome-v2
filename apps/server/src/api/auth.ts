@@ -99,10 +99,14 @@ export function extractBearerToken(authHeader: string | undefined): string | nul
   return match?.[1]?.trim() || null;
 }
 
+/**
+ * Extracts WS authentication token strictly from headers (Authorization Bearer or
+ * Sec-WebSocket-Protocol `newrome-token.<token>`). Query-string `?token=` is intentionally
+ * unsupported to prevent secrets from leaking in HTTP access logs.
+ */
 export function extractWsToken(
   authHeader: string | undefined,
   protocolHeader: string | string[] | undefined,
-  rawUrl: string | undefined,
 ): string | null {
   const bearer = extractBearerToken(authHeader);
   if (bearer) {
@@ -117,16 +121,42 @@ export function extractWsToken(
       return trimmed.slice("newrome-token.".length);
     }
   }
-  if (rawUrl) {
-    try {
-      const url = new URL(rawUrl, "http://127.0.0.1");
-      const tokenParam = url.searchParams.get("token");
-      if (tokenParam) {
-        return tokenParam;
-      }
-    } catch {
-      return null;
-    }
-  }
   return null;
+}
+
+export class AuthRateLimiter {
+  private readonly failures = new Map<string, number[]>();
+
+  constructor(
+    private readonly maxFailures = 20,
+    private readonly windowMs = 60_000,
+    private readonly nowFn: () => number = () => Date.now(),
+  ) {}
+
+  isBlocked(clientKey: string): boolean {
+    const pruned = this.prune(clientKey);
+    return pruned.length >= this.maxFailures;
+  }
+
+  recordFailure(clientKey: string): boolean {
+    const pruned = this.prune(clientKey);
+    pruned.push(this.nowFn());
+    this.failures.set(clientKey, pruned);
+    return pruned.length >= this.maxFailures;
+  }
+
+  reset(clientKey: string): void {
+    this.failures.delete(clientKey);
+  }
+
+  private prune(clientKey: string): number[] {
+    const cutoff = this.nowFn() - this.windowMs;
+    const list = (this.failures.get(clientKey) ?? []).filter((ts) => ts > cutoff);
+    if (list.length === 0) {
+      this.failures.delete(clientKey);
+    } else {
+      this.failures.set(clientKey, list);
+    }
+    return list;
+  }
 }

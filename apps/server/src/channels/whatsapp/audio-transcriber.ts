@@ -9,12 +9,17 @@ export interface TranscriptionResult {
   reason?: string;
 }
 
-export type TranscribeFn = (params: { audio: Buffer; apiKey: string }) => Promise<string>;
+export type TranscribeFn = (params: {
+  audio: Buffer;
+  apiKey: string;
+  baseUrl?: string;
+  modelName: string;
+}) => Promise<string>;
 
-const defaultTranscribeFn: TranscribeFn = async ({ audio, apiKey }) => {
-  const provider = createOpenAI({ apiKey });
+const defaultTranscribeFn: TranscribeFn = async ({ audio, apiKey, baseUrl, modelName }) => {
+  const provider = createOpenAI({ apiKey, baseURL: baseUrl || undefined });
   const result = await transcribe({
-    model: provider.transcription("whisper-1"),
+    model: provider.transcription(modelName),
     audio,
   });
   return result.text.trim();
@@ -51,7 +56,11 @@ export class AudioTranscriber {
     }
 
     const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
-    if (settings.ai.provider !== "openai" || !apiKey) {
+    const supported =
+      settings.ai.provider === "openai" ||
+      (settings.ai.provider === "openai-compatible" && Boolean(settings.ai.baseUrl));
+
+    if (!supported || !apiKey) {
       return {
         transcribed: false,
         text: null,
@@ -60,8 +69,16 @@ export class AudioTranscriber {
       };
     }
 
+    const isGroq = settings.ai.baseUrl.toLowerCase().includes("groq.com");
+    const modelName = isGroq ? "whisper-large-v3-turbo" : "whisper-1";
+
     try {
-      const text = await this.transcribeFn({ audio: audioBuffer, apiKey });
+      const text = await this.transcribeFn({
+        audio: audioBuffer,
+        apiKey,
+        baseUrl: settings.ai.baseUrl || undefined,
+        modelName,
+      });
       if (!text) {
         return {
           transcribed: false,

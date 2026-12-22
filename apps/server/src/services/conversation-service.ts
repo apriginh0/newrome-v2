@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { ChannelType, Conversation, Message } from "@newrome/shared";
+import type { ChannelType, Conversation, DeliveryStatus, Message } from "@newrome/shared";
 import type { DatabaseDriver } from "../db/driver.js";
 
 interface ConversationRow {
@@ -25,6 +25,8 @@ interface MessageRow {
   media_type: string | null;
   external_message_id: string | null;
   is_simulation: number;
+  delivery_status: DeliveryStatus;
+  queue_item_id: string | null;
   created_at: string;
 }
 
@@ -54,6 +56,8 @@ function mapMessage(row: MessageRow): Message {
     mediaType: row.media_type,
     externalMessageId: row.external_message_id,
     isSimulation: row.is_simulation === 1,
+    deliveryStatus: row.delivery_status ?? "sent",
+    queueItemId: row.queue_item_id ?? null,
     createdAt: row.created_at,
   };
 }
@@ -156,14 +160,17 @@ export class ConversationService {
     mediaType?: string | null;
     externalMessageId?: string | null;
     isSimulation?: boolean;
+    deliveryStatus?: DeliveryStatus;
+    queueItemId?: string | null;
     createdAt?: string;
   }): Message {
     const id = nanoid();
     const createdAt = input.createdAt ?? new Date().toISOString();
+    const deliveryStatus: DeliveryStatus = input.deliveryStatus ?? "sent";
     this.db.run(
       `INSERT INTO messages
-       (id, conversation_id, channel, direction, sender, body, media_type, external_message_id, is_simulation, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, conversation_id, channel, direction, sender, body, media_type, external_message_id, is_simulation, delivery_status, queue_item_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       input.conversationId,
       input.channel,
@@ -173,6 +180,8 @@ export class ConversationService {
       input.mediaType ?? null,
       input.externalMessageId ?? null,
       input.isSimulation ? 1 : 0,
+      deliveryStatus,
+      input.queueItemId ?? null,
       createdAt,
     );
     this.db.run(
@@ -186,6 +195,29 @@ export class ConversationService {
       throw new Error("Failed to read inserted message");
     }
     return mapMessage(row);
+  }
+
+  updateMessageDeliveryStatus(queueItemId: string, status: DeliveryStatus): Message | null {
+    this.db.run(
+      "UPDATE messages SET delivery_status = ? WHERE queue_item_id = ?",
+      status,
+      queueItemId,
+    );
+    const row = this.db.get<MessageRow>(
+      "SELECT * FROM messages WHERE queue_item_id = ?",
+      queueItemId,
+    );
+    return row ? mapMessage(row) : null;
+  }
+
+  getLatestInboundExternalId(conversationId: string): string | null {
+    const row = this.db.get<{ external_message_id: string | null }>(
+      `SELECT external_message_id FROM messages
+       WHERE conversation_id = ? AND direction = 'inbound' AND external_message_id IS NOT NULL
+       ORDER BY created_at DESC LIMIT 1`,
+      conversationId,
+    );
+    return row?.external_message_id ?? null;
   }
 
   getMessages(conversationId: string, limit = 100): Message[] {
@@ -205,7 +237,7 @@ export class ConversationService {
     const rows = this.db.all<MessageRow>(
       `SELECT * FROM (
          SELECT * FROM messages
-         WHERE conversation_id = ? AND is_simulation = 0
+         WHERE conversation_id = ? AND is_simulation = 0 AND delivery_status != 'failed' AND delivery_status != 'cancelled'
          ORDER BY created_at DESC
          LIMIT ?
        ) ORDER BY created_at ASC`,

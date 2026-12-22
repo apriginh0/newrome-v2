@@ -2,6 +2,7 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import nodemailer from "nodemailer";
 import type { ChannelState } from "@newrome/shared";
+import type { DatabaseDriver } from "../db/driver.js";
 import type { ClientService } from "../services/client-service.js";
 import type { ConversationService } from "../services/conversation-service.js";
 import type { NormalizedInboundMessage } from "../services/orchestrator-service.js";
@@ -17,12 +18,19 @@ import {
 import { parseRemoteTriggerEmail } from "./remote-trigger.js";
 import type { ChannelAdapter, OutboundMessage, SendMessageResult } from "./types.js";
 
+const MAX_EMAIL_SOURCE_BYTES = 5 * 1024 * 1024; // 5 MB safety cap
+
 export interface ImapClientLike {
+  mailbox?: { uidValidity?: bigint | number } | false;
   connect(): Promise<void>;
   logout(): Promise<void>;
   getMailboxLock(path: string): Promise<{ release(): void }>;
-  search(query: { seen: boolean }): Promise<number[] | false>;
-  fetchOne(uid: number, query: { source: boolean }, options?: { uid?: boolean }): Promise<unknown>;
+  search(query: Record<string, unknown>, options?: { uid?: boolean }): Promise<number[] | false>;
+  fetchOne(
+    uid: number,
+    query: Record<string, unknown>,
+    options?: { uid?: boolean },
+  ): Promise<unknown>;
   on(event: string, listener: (...args: unknown[]) => void): void;
   idle?(): Promise<void>;
 }
@@ -36,6 +44,7 @@ export interface SmtpTransportLike {
     text: string;
     inReplyTo?: string;
     references?: string;
+    headers?: Record<string, string>;
   }): Promise<{ messageId?: string }>;
   close?(): void;
 }
@@ -54,6 +63,34 @@ export type SmtpFactory = (config: {
   auth: { user: string; pass: string };
 }) => SmtpTransportLike;
 
+interface SyncStateRow {
+  account_email: string;
+  mailbox: string;
+  uid_validity: number | null;
+  last_uid: number;
+  updated_at: string;
+}
+
+function parseRawHeaderBuffer(buf: Buffer | undefined): Record<string, string> {
+  if (!buf) return {};
+  const map: Record<string, string> = {};
+  const lines = buf.toString("utf8").split(/\r?\n/);
+  let lastKey: string | null = null;
+  for (const line of lines) {
+    if (/^\s+/.test(line) && lastKey) {
+      map[lastKey] = `${map[lastKey] ?? ""} ${line.trim()}`.trim();
+      continue;
+    }
+    const colon = line.indexOf(":");
+    if (colon <= 0) continue;
+    const key = line.slice(0, colon).trim().toLowerCase();
+    const val = line.slice(colon + 1).trim();
+    map[key] = val;
+    lastKey = key;
+  }
+  return map;
+}
+
 export class EmailAdapter implements ChannelAdapter {
   readonly channel = "email" as const;
   private state: ChannelState;
@@ -61,6 +98,7 @@ export class EmailAdapter implements ChannelAdapter {
   private statusHandlers: Array<(state: ChannelState) => void> = [];
   private imap: ImapClientLike | null = null;
   private running = false;
+  private polling = false;
   private pollTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnectAttempts = 0;
@@ -69,6 +107,7 @@ export class EmailAdapter implements ChannelAdapter {
   private readonly smtpFactory: SmtpFactory;
 
   constructor(
+    private readonly db: DatabaseDriver,
     private readonly settingsService: SettingsService,
     private readonly clientService: ClientService,
     private readonly conversationService: ConversationService,
@@ -255,25 +294,140 @@ export class EmailAdapter implements ChannelAdapter {
     }, delayMs);
   }
 
-  async pollInbox(): Promise<number> {
-    if (!this.imap) return 0;
-    let processedCount = 0;
-    const lock = await this.imap.getMailboxLock("INBOX");
-    try {
-      const uids = await this.imap.search({ seen: false });
-      if (!uids || uids.length === 0) return 0;
+  private getSyncState(accountEmail: string): SyncStateRow | undefined {
+    return this.db.get<SyncStateRow>(
+      "SELECT * FROM email_sync_state WHERE account_email = ?",
+      accountEmail.toLowerCase(),
+    );
+  }
 
-      for (const uid of uids) {
-        const fetched = (await this.imap.fetchOne(uid, { source: true }, { uid: true })) as {
-          source?: Buffer;
-        } | null;
-        if (!fetched?.source) continue;
-        const handled = await this.processRawEmail(fetched.source);
-        if (handled) processedCount += 1;
+  private saveSyncState(accountEmail: string, uidValidity: number | null, lastUid: number): void {
+    this.db.run(
+      `INSERT INTO email_sync_state (account_email, mailbox, uid_validity, last_uid, updated_at)
+       VALUES (?, 'INBOX', ?, ?, ?)
+       ON CONFLICT(account_email) DO UPDATE SET
+         uid_validity = excluded.uid_validity,
+         last_uid = excluded.last_uid,
+         updated_at = excluded.updated_at`,
+      accountEmail.toLowerCase(),
+      uidValidity,
+      lastUid,
+      new Date().toISOString(),
+    );
+  }
+
+  async pollInbox(): Promise<number> {
+    if (!this.imap || this.polling) return 0;
+    this.polling = true;
+    let processedCount = 0;
+
+    try {
+      const lock = await this.imap.getMailboxLock("INBOX");
+      try {
+        const settings = this.settingsService.getSettings().email;
+        const account = settings.address.trim().toLowerCase() || "default";
+        const currentValidity =
+          this.imap.mailbox && this.imap.mailbox.uidValidity !== undefined
+            ? Number(this.imap.mailbox.uidValidity)
+            : null;
+
+        const saved = this.getSyncState(account);
+        let lastUid = saved?.last_uid ?? 0;
+        if (
+          currentValidity !== null &&
+          saved?.uid_validity !== null &&
+          saved?.uid_validity !== undefined &&
+          saved.uid_validity !== currentValidity
+        ) {
+          // Mailbox UIDVALIDITY changed -> reset cursor safely
+          lastUid = 0;
+        }
+
+        const searchQuery: Record<string, unknown> =
+          lastUid > 0
+            ? { seen: false, uid: `${lastUid + 1}:*` }
+            : { seen: false, since: new Date(Date.now() - 86_400_000) };
+
+        // CRITICAL: Always pass `{ uid: true }` so ImapFlow returns UIDs (never sequence numbers)
+        const uidsRaw = await this.imap.search(searchQuery, { uid: true });
+        if (!uidsRaw || uidsRaw.length === 0) return 0;
+
+        const uids = [...uidsRaw].filter((u) => u > lastUid).sort((a, b) => a - b);
+        let maxUidSeen = lastUid;
+
+        for (const uid of uids) {
+          maxUidSeen = Math.max(maxUidSeen, uid);
+
+          // Step 1: Lightweight envelope + headers + size fetch before downloading full RFC822 source
+          const meta = (await this.imap.fetchOne(
+            uid,
+            {
+              uid: true,
+              envelope: true,
+              size: true,
+              headers: [
+                "message-id",
+                "auto-submitted",
+                "precedence",
+                "list-unsubscribe",
+                "x-autoreply",
+                "x-auto-response-suppress",
+              ],
+            },
+            { uid: true },
+          )) as {
+            size?: number;
+            headers?: Buffer;
+            envelope?: {
+              messageId?: string;
+              from?: Array<{ address?: string; name?: string }>;
+            };
+          } | null;
+
+          if (!meta) continue;
+
+          const parsedHeaders = parseRawHeaderBuffer(meta.headers);
+          const msgId = (meta.envelope?.messageId ?? parsedHeaders["message-id"] ?? "").trim();
+
+          if (msgId && this.conversationService.hasProcessed("email", msgId)) {
+            continue;
+          }
+
+          if (meta.size && meta.size > MAX_EMAIL_SOURCE_BYTES) {
+            if (msgId) this.conversationService.markProcessed("email", msgId);
+            continue;
+          }
+
+          const envFrom = meta.envelope?.from?.[0]?.address?.toLowerCase() ?? null;
+          const isOwner = Boolean(envFrom && account && envFrom === account);
+          if (!isOwner && envFrom) {
+            const preCheck = shouldIgnoreAutomatedEmail(parsedHeaders, envFrom);
+            if (preCheck.ignore) {
+              if (msgId) this.conversationService.markProcessed("email", msgId);
+              continue;
+            }
+          }
+
+          // Step 2: Fetch full RFC822 source only for candidate messages
+          const fetched = (await this.imap.fetchOne(uid, { source: true }, { uid: true })) as {
+            source?: Buffer;
+          } | null;
+          if (!fetched?.source) continue;
+
+          const handled = await this.processRawEmail(fetched.source);
+          if (handled) processedCount += 1;
+        }
+
+        if (maxUidSeen > lastUid || currentValidity !== (saved?.uid_validity ?? null)) {
+          this.saveSyncState(account, currentValidity, maxUidSeen);
+        }
+      } finally {
+        lock.release();
       }
     } finally {
-      lock.release();
+      this.polling = false;
     }
+
     return processedCount;
   }
 
@@ -372,6 +526,7 @@ export class EmailAdapter implements ChannelAdapter {
           body: text,
           inReplyTo: messageId,
           referencesHeader: messageId,
+          isAutomated: true,
         });
       } catch {
         // Do not crash loop on confirmation send failure
@@ -434,6 +589,14 @@ export class EmailAdapter implements ChannelAdapter {
       auth: { user: cfg.address, pass: password },
     });
 
+    const headers: Record<string, string> =
+      payload.isAutomated !== false
+        ? {
+            "Auto-Submitted": "auto-replied",
+            "X-Auto-Response-Suppress": "All",
+          }
+        : {};
+
     try {
       const result = await transport.sendMail({
         from: cfg.address,
@@ -442,6 +605,7 @@ export class EmailAdapter implements ChannelAdapter {
         text: payload.body,
         inReplyTo: payload.inReplyTo ?? undefined,
         references: payload.referencesHeader ?? undefined,
+        headers,
       });
       return { externalId: result.messageId };
     } finally {

@@ -1,6 +1,17 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from "electron";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  nativeImage,
+  safeStorage,
+  session,
+  shell,
+  Tray,
+} from "electron";
 import { loadOrCreateDesktopMasterKey } from "./secret-bridge.js";
 import { ServerProcessManager } from "./server-process.js";
 import { resolveTrayStrategy } from "./tray-support.js";
@@ -11,11 +22,38 @@ let tray: Tray | null = null;
 let serverManager: ServerProcessManager | null = null;
 let isQuitting = false;
 
+const DESKTOP_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+}
+
 function resolveAssetPath(...segments: string[]): string {
   if (app.isPackaged) {
     return path.join(process.resourcesPath, ...segments);
   }
   return path.resolve(__dirname, "..", "..", ...segments);
+}
+
+function resolveServerEntryPath(): string {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, "server", "server.mjs");
+  }
+  const bundled = resolveAssetPath("server", "bundle", "server.mjs");
+  if (fs.existsSync(bundled)) {
+    return bundled;
+  }
+  return resolveAssetPath("server", "dist", "index.js");
 }
 
 function createWindow(targetUrl: string, minimizeToTray: boolean): BrowserWindow {
@@ -121,13 +159,20 @@ function setupTray(baseUrl: string, token: string): void {
 }
 
 async function bootstrap(): Promise<void> {
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        "Content-Security-Policy": [DESKTOP_CSP],
+      },
+    });
+  });
+
   const keyFilePath = path.join(app.getPath("userData"), "desktop-master.key");
   const keyInfo = loadOrCreateDesktopMasterKey(keyFilePath, safeStorage, process.platform);
   const trayStrategy = resolveTrayStrategy(process.platform, process.env);
 
-  const serverEntryPath = app.isPackaged
-    ? path.join(process.resourcesPath, "server", "index.js")
-    : resolveAssetPath("server", "dist", "index.js");
+  const serverEntryPath = resolveServerEntryPath();
   const staticDir = app.isPackaged
     ? path.join(process.resourcesPath, "web")
     : resolveAssetPath("web", "dist");
@@ -160,22 +205,32 @@ async function bootstrap(): Promise<void> {
   mainWindow = createWindow(targetUrl, trayStrategy.minimizeToTrayDefault);
 }
 
-app.whenReady().then(() => {
-  void bootstrap();
-  app.on("activate", () => {
+if (hasSingleInstanceLock) {
+  app.on("second-instance", () => {
     if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
+      mainWindow.focus();
     }
   });
-});
 
-app.on("before-quit", () => {
-  isQuitting = true;
-  serverManager?.stop();
-});
+  app.whenReady().then(() => {
+    void bootstrap();
+    app.on("activate", () => {
+      if (mainWindow) {
+        mainWindow.show();
+      }
+    });
+  });
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+  app.on("before-quit", () => {
+    isQuitting = true;
+    serverManager?.stop();
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  });
+}

@@ -6,10 +6,10 @@ import { NodeSqliteDriver } from "./driver.js";
 import { runMigrations } from "./migrations.js";
 
 describe("DatabaseDriver & Migrations", () => {
-  it("aplica migrações de forma idempotente e cria todas as 12 tabelas", () => {
+  it("aplica migrações de forma idempotente e cria todas as tabelas", () => {
     const db = new NodeSqliteDriver(":memory:");
     const first = runMigrations(db);
-    expect(first).toEqual([1]);
+    expect(first).toEqual([1, 2]);
 
     const second = runMigrations(db);
     expect(second).toEqual([]);
@@ -34,6 +34,7 @@ describe("DatabaseDriver & Migrations", () => {
       "guideline_eval_cases",
       "message_dedup",
       "configs",
+      "email_sync_state",
     ]) {
       expect(tables.has(expected), `Tabela ausente: ${expected}`).toBe(true);
     }

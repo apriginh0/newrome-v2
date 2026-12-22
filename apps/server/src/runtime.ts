@@ -1,11 +1,12 @@
-import { AIEngine } from "./ai/ai-engine.js";
+import { AIEngine, type GenerateDecisionFn } from "./ai/ai-engine.js";
+import type { ModelFactory } from "./ai/provider-factory.js";
 import { registerPhase2Routes } from "./api/phase2-routes.js";
 import { registerPhase3Routes } from "./api/phase3-routes.js";
 import { registerPhase4Routes } from "./api/phase4-routes.js";
 import { createApp, type AppContext, type CreateAppOptions } from "./api/server.js";
-import { EmailAdapter } from "./channels/email-adapter.js";
+import { EmailAdapter, type ImapFactory, type SmtpFactory } from "./channels/email-adapter.js";
 import { AudioTranscriber } from "./channels/whatsapp/audio-transcriber.js";
-import { BaileysAdapter } from "./channels/whatsapp/baileys-adapter.js";
+import { BaileysAdapter, type BaileysSocketFactory } from "./channels/whatsapp/baileys-adapter.js";
 import { toWhatsappJid } from "./channels/whatsapp/jid-utils.js";
 import { formatMobileDraftNotification } from "./channels/whatsapp/mobile-approval.js";
 import { OutboundQueueWorker } from "./channels/whatsapp/outbound-queue-worker.js";
@@ -14,14 +15,48 @@ import { EvalService } from "./services/eval-service.js";
 import { OrchestratorService } from "./services/orchestrator-service.js";
 import { TemplateDispatchService } from "./services/template-dispatch-service.js";
 
-export async function createFullServer(options: CreateAppOptions = {}): Promise<AppContext> {
+export interface FullServerOptions extends CreateAppOptions {
+  modelFactory?: ModelFactory;
+  generateDecision?: GenerateDecisionFn;
+  imapFactory?: ImapFactory;
+  smtpFactory?: SmtpFactory;
+  socketFactory?: BaileysSocketFactory;
+  startQueueWorker?: boolean;
+  queueSleepFn?: (ms: number) => Promise<void>;
+}
+
+export interface FullServerContext extends AppContext {
+  aiEngine: AIEngine;
+  evalService: EvalService;
+  orchestrator: OrchestratorService;
+  templateDispatchService: TemplateDispatchService;
+  emailAdapter: EmailAdapter;
+  whatsappAdapter: BaileysAdapter;
+  queueWorker: OutboundQueueWorker;
+}
+
+export async function createFullServer(
+  options: FullServerOptions = {},
+): Promise<FullServerContext> {
   const paths = resolveAppPaths(options.dataDir);
   let stopHooks: Array<() => Promise<void> | void> = [];
+  let runtimeHandles: {
+    aiEngine: AIEngine;
+    evalService: EvalService;
+    orchestrator: OrchestratorService;
+    templateDispatchService: TemplateDispatchService;
+    emailAdapter: EmailAdapter;
+    whatsappAdapter: BaileysAdapter;
+    queueWorker: OutboundQueueWorker;
+  } | null = null;
 
   const ctx = await createApp({
     ...options,
     registerExtraRoutes: (appCtx) => {
-      const aiEngine = new AIEngine(appCtx.db, appCtx.settingsService, appCtx.guidelineService);
+      const aiEngine = new AIEngine(appCtx.db, appCtx.settingsService, appCtx.guidelineService, {
+        modelFactory: options.modelFactory,
+        generateDecision: options.generateDecision,
+      });
       const evalService = new EvalService(appCtx.db, aiEngine);
       const orchestrator = new OrchestratorService(
         appCtx.db,
@@ -39,38 +74,65 @@ export async function createFullServer(options: CreateAppOptions = {}): Promise<
       );
 
       const emailAdapter = new EmailAdapter(
+        appCtx.db,
         appCtx.settingsService,
         appCtx.clientService,
         appCtx.conversationService,
         appCtx.templateService,
         templateDispatchService,
+        { imapFactory: options.imapFactory, smtpFactory: options.smtpFactory },
       );
 
       const audioTranscriber = new AudioTranscriber(appCtx.settingsService);
       const whatsappAdapter = new BaileysAdapter(
-        paths.waAuthDir,
+        options.dbPath === ":memory:" ? ":memory:" : paths.waAuthDbPath,
         appCtx.settingsService,
         appCtx.clientService,
         appCtx.conversationService,
         audioTranscriber,
+        { socketFactory: options.socketFactory },
       );
 
-      const queueWorker = new OutboundQueueWorker(appCtx.db, appCtx.settingsService, {
-        sendWhatsApp: async (recipient, body, sendOpts) => {
-          await whatsappAdapter.sendMessage({ recipient, body }, sendOpts);
+      const queueWorker = new OutboundQueueWorker(
+        appCtx.db,
+        appCtx.settingsService,
+        {
+          sendWhatsApp: async (recipient, body, sendOpts) => {
+            await whatsappAdapter.sendMessage({ recipient, body }, sendOpts);
+          },
+          sendEmail: async (payload) => {
+            await emailAdapter.sendMessage({ ...payload, isAutomated: true });
+          },
         },
-        sendEmail: async (payload) => {
-          await emailAdapter.sendMessage(payload);
+        {
+          sleepFn: options.queueSleepFn,
+          onStatusChange: (queueId, status) => {
+            const updatedMsg = appCtx.conversationService.updateMessageDeliveryStatus(
+              queueId,
+              status,
+            );
+            if (updatedMsg) {
+              appCtx.wsHub.broadcast({
+                type: "message:updated",
+                payload: updatedMsg,
+                timestamp: new Date().toISOString(),
+              });
+            }
+          },
         },
-      });
-      queueWorker.start();
+      );
+
+      queueWorker.recoverStuckItems();
+      if (options.startQueueWorker !== false) {
+        queueWorker.start();
+      }
 
       orchestrator.setSender(async (payload) => {
-        queueWorker.enqueue(payload);
+        return queueWorker.enqueue(payload);
       });
 
       templateDispatchService.registerSender("email", async (p) => {
-        await emailAdapter.sendMessage(p);
+        await emailAdapter.sendMessage({ ...p, isAutomated: true });
       });
       templateDispatchService.registerSender("whatsapp", async (p) => {
         queueWorker.enqueue({ channel: "whatsapp", recipient: p.recipient, body: p.body });
@@ -138,9 +200,19 @@ export async function createFullServer(options: CreateAppOptions = {}): Promise<
 
       registerPhase2Routes(appCtx, { aiEngine, orchestrator, evalService });
       registerPhase3Routes(appCtx, { emailAdapter, templateDispatchService });
-      registerPhase4Routes(appCtx, { whatsappAdapter });
+      registerPhase4Routes(appCtx, { whatsappAdapter, orchestrator });
 
       options.registerExtraRoutes?.(appCtx);
+
+      runtimeHandles = {
+        aiEngine,
+        evalService,
+        orchestrator,
+        templateDispatchService,
+        emailAdapter,
+        whatsappAdapter,
+        queueWorker,
+      };
 
       stopHooks = [
         () => queueWorker.stop(),
@@ -150,6 +222,21 @@ export async function createFullServer(options: CreateAppOptions = {}): Promise<
     },
   });
 
+  if (!runtimeHandles) {
+    throw new Error("Failed to initialize runtime services");
+  }
+
+  if (options.autoStartChannels) {
+    const currentSettings = ctx.settingsService.getSettings();
+    const handles: { emailAdapter: EmailAdapter; whatsappAdapter: BaileysAdapter } = runtimeHandles;
+    if (currentSettings.email.enabled) {
+      void handles.emailAdapter.start().catch(() => {});
+    }
+    if (currentSettings.whatsapp.enabled) {
+      void handles.whatsappAdapter.start().catch(() => {});
+    }
+  }
+
   const originalClose = ctx.close;
   ctx.close = async () => {
     for (const hook of stopHooks) {
@@ -158,5 +245,5 @@ export async function createFullServer(options: CreateAppOptions = {}): Promise<
     await originalClose();
   };
 
-  return ctx;
+  return Object.assign(ctx, runtimeHandles);
 }

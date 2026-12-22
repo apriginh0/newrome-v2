@@ -2,17 +2,18 @@ import crypto from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { NodeSqliteDriver } from "../db/driver.js";
 import { InjectedMasterKeyProvider, SecretStore } from "../security/secret-store.js";
+import { AuthRateLimiter } from "./auth.js";
 import { createApp, type AppContext } from "./server.js";
 
 const TEST_TOKEN = "test-secret-token-0123456789abcdef";
 
-async function createTestApp() {
+async function createTestApp(authRateLimiter?: AuthRateLimiter) {
   const dbDriver = new NodeSqliteDriver(":memory:");
   const secretStore = new SecretStore(
     dbDriver,
     new InjectedMasterKeyProvider(crypto.randomBytes(32).toString("base64"), "test"),
   );
-  return createApp({ dbDriver, secretStore, authToken: TEST_TOKEN });
+  return createApp({ dbDriver, secretStore, authToken: TEST_TOKEN, authRateLimiter });
 }
 
 describe("API Security & Phase 1 CRUD", () => {
@@ -118,8 +119,14 @@ describe("API Security & Phase 1 CRUD", () => {
     expect(JSON.stringify(body)).not.toContain("sk-hidden-key");
   });
 
-  it("autentica conexão WebSocket /ws e rejeita token inválido", async () => {
+  it("autentica conexão WebSocket /ws via header/subprotocolo e rejeita ?token= na URL", async () => {
     ctx = await createTestApp();
+
+    const queryTokenWs = await ctx.app.injectWS(`/ws?token=${TEST_TOKEN}`);
+    const queryCloseCode = await new Promise<number>((resolve) => {
+      queryTokenWs.once("close", (code: number) => resolve(code));
+    });
+    expect(queryCloseCode).toBe(1008);
 
     const badWs = await ctx.app.injectWS("/ws");
     const closeCode = await new Promise<number>((resolve) => {
@@ -128,7 +135,7 @@ describe("API Security & Phase 1 CRUD", () => {
     expect(closeCode).toBe(1008);
 
     const goodWs = await ctx.app.injectWS("/ws", {
-      headers: { authorization: `Bearer ${TEST_TOKEN}` },
+      headers: { "sec-websocket-protocol": `newrome-token.${TEST_TOKEN}` },
     });
     const received = new Promise<string>((resolve) => {
       goodWs.once("message", (data: Buffer | string) => resolve(data.toString()));
@@ -140,5 +147,26 @@ describe("API Security & Phase 1 CRUD", () => {
     });
     expect(JSON.parse(await received).type).toBe("panic:changed");
     goodWs.close();
+  });
+
+  it("bloqueia IP com 429 após excesso de tentativas de autenticação inválidas", async () => {
+    const limiter = new AuthRateLimiter(3, 60_000);
+    ctx = await createTestApp(limiter);
+
+    for (let i = 0; i < 3; i++) {
+      const res = await ctx.app.inject({
+        method: "GET",
+        url: "/api/status",
+        headers: { authorization: "Bearer wrong" },
+      });
+      expect(res.statusCode).toBe(401);
+    }
+
+    const blocked = await ctx.app.inject({
+      method: "GET",
+      url: "/api/status",
+      headers: { authorization: `Bearer ${TEST_TOKEN}` },
+    });
+    expect(blocked.statusCode).toBe(429);
   });
 });

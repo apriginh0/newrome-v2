@@ -123,6 +123,9 @@ export const ConversationSchema = z.object({
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
 
+export const DeliveryStatusSchema = z.enum(["queued", "sending", "sent", "failed", "cancelled"]);
+export type DeliveryStatus = z.infer<typeof DeliveryStatusSchema>;
+
 export const MessageSchema = z.object({
   id: z.string(),
   conversationId: z.string(),
@@ -133,9 +136,16 @@ export const MessageSchema = z.object({
   mediaType: z.string().nullable(),
   externalMessageId: z.string().nullable(),
   isSimulation: z.boolean(),
+  deliveryStatus: DeliveryStatusSchema.default("sent"),
+  queueItemId: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof MessageSchema>;
+
+export const ManualReplyRequestSchema = z.object({
+  body: z.string().trim().min(1).max(4000),
+});
+export type ManualReplyRequest = z.infer<typeof ManualReplyRequestSchema>;
 
 export const PendingDraftStatusSchema = z.enum(["pending", "approved", "rejected", "expired"]);
 export type PendingDraftStatus = z.infer<typeof PendingDraftStatusSchema>;
@@ -148,6 +158,9 @@ export const PendingDraftSchema = z.object({
   incomingText: z.string().nullable().optional(),
   contactName: z.string().nullable().optional(),
   contactAddress: z.string().nullable().optional(),
+  subject: z.string().nullable().optional(),
+  inReplyTo: z.string().nullable().optional(),
+  referencesHeader: z.string().nullable().optional(),
   suggestedReply: z.string(),
   editedReply: z.string().nullable(),
   confidence: z.number().min(0).max(1),

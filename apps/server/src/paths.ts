@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import envPaths from "env-paths";
 
@@ -9,6 +10,26 @@ export interface AppPaths {
   dbPath: string;
   masterKeyPath: string;
   waAuthDir: string;
+  waAuthDbPath: string;
+  logFilePath: string;
+}
+
+export function ensureSecureDir(dirPath: string): void {
+  fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+  try {
+    fs.chmodSync(dirPath, 0o700);
+  } catch {
+    // chmod may be a no-op on Windows filesystems
+  }
+}
+
+export function ensureSecureFile(filePath: string): void {
+  if (!fs.existsSync(filePath)) return;
+  try {
+    fs.chmodSync(filePath, 0o600);
+  } catch {
+    // chmod may be a no-op on Windows filesystems
+  }
 }
 
 export function resolveAppPaths(overrideDataDir?: string): AppPaths {
@@ -23,6 +44,8 @@ export function resolveAppPaths(overrideDataDir?: string): AppPaths {
       dbPath: path.join(resolved, "newrome.db"),
       masterKeyPath: path.join(resolved, "master.key"),
       waAuthDir: path.join(resolved, "wa_auth"),
+      waAuthDbPath: path.join(resolved, "wa_auth.db"),
+      logFilePath: path.join(resolved, "logs", "newrome.log"),
     };
   }
 
@@ -35,5 +58,7 @@ export function resolveAppPaths(overrideDataDir?: string): AppPaths {
     dbPath: path.join(paths.data, "newrome.db"),
     masterKeyPath: path.join(paths.data, "master.key"),
     waAuthDir: path.join(paths.data, "wa_auth"),
+    waAuthDbPath: path.join(paths.data, "wa_auth.db"),
+    logFilePath: path.join(paths.log, "newrome.log"),
   };
 }

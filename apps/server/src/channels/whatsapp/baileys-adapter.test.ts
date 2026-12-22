@@ -137,6 +137,16 @@ describe("BaileysAdapter", () => {
 
     expect(received).toHaveLength(1);
     expect(received[0]?.forceEscalateToHuman).toBe(true);
+
+    // Stale message (>30 min old on reconnect) escalates to human instead of auto-replying
+    const twoHoursAgoSec = Math.floor((Date.now() - 2 * 3_600_000) / 1000);
+    await adapter.handleIncomingMessage({
+      key: { remoteJid: "5511977776666@s.whatsapp.net", fromMe: false, id: "stale-1" },
+      message: { conversation: "Oi de 2 horas atrás" },
+      messageTimestamp: twoHoursAgoSec,
+    } as WAMessage);
+    expect(received).toHaveLength(2);
+    expect(received[1]?.forceEscalateToHuman).toBe(true);
     db.close();
   });
 

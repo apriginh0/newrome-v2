@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { ChannelType } from "@newrome/shared";
+import type { ChannelType, DeliveryStatus } from "@newrome/shared";
 import type { DatabaseDriver } from "../../db/driver.js";
 import type { SettingsService } from "../../services/settings-service.js";
 
@@ -12,7 +12,7 @@ export interface OutboundQueueRow {
   in_reply_to: string | null;
   references_header: string | null;
   conversation_id: string | null;
-  status: "queued" | "sending" | "sent" | "failed" | "cancelled";
+  status: DeliveryStatus;
   attempts: number;
   next_attempt_at: string;
   last_error: string | null;
@@ -48,8 +48,25 @@ export class OutboundQueueWorker {
       pollIntervalMs?: number;
       sleepFn?: (ms: number) => Promise<void>;
       nowFn?: () => number;
+      onStatusChange?: (queueId: string, status: DeliveryStatus) => void;
     },
   ) {}
+
+  recoverStuckItems(): number {
+    const stuck = this.db
+      .all<{ id: string }>("SELECT id FROM outbound_queue WHERE status = 'sending'")
+      .map((r) => r.id);
+    if (stuck.length === 0) return 0;
+
+    const changes = this.db.run(
+      "UPDATE outbound_queue SET status = 'queued', next_attempt_at = ? WHERE status = 'sending'",
+      new Date(this.now()).toISOString(),
+    ).changes;
+    for (const id of stuck) {
+      this.options?.onStatusChange?.(id, "queued");
+    }
+    return changes;
+  }
 
   enqueue(input: {
     channel: ChannelType;
@@ -82,6 +99,7 @@ export class OutboundQueueWorker {
 
   start(): void {
     if (this.timer) return;
+    this.recoverStuckItems();
     const interval = this.options?.pollIntervalMs ?? 1500;
     this.timer = setInterval(() => {
       void this.processNext();
@@ -98,7 +116,6 @@ export class OutboundQueueWorker {
   canSendWhatsAppNow(): boolean {
     const cfg = this.settingsService.getSettings().whatsapp;
     const now = this.now();
-    // Prune older than 1 hour
     while (this.sentTimestampsWa.length > 0) {
       const oldest = this.sentTimestampsWa[0];
       if (oldest !== undefined && now - oldest > 3_600_000) {
@@ -139,6 +156,7 @@ export class OutboundQueueWorker {
       "UPDATE outbound_queue SET status = 'sending', attempts = attempts + 1 WHERE id = ?",
       item.id,
     );
+    this.options?.onStatusChange?.(item.id, "sending");
 
     try {
       if (item.channel === "whatsapp") {
@@ -153,12 +171,12 @@ export class OutboundQueueWorker {
         if (delayMs > 0) {
           await this.sleep(delayMs);
         }
-        // Re-check panic after humanized delay
         if (this.settingsService.getSettings().operation.panicPaused) {
           this.db.run(
             "UPDATE outbound_queue SET status = 'cancelled', last_error = 'Panic pause activated' WHERE id = ?",
             item.id,
           );
+          this.options?.onStatusChange?.(item.id, "cancelled");
           return false;
         }
         await this.hooks.sendWhatsApp(item.recipient, item.body, {
@@ -181,6 +199,7 @@ export class OutboundQueueWorker {
         new Date(this.now()).toISOString(),
         item.id,
       );
+      this.options?.onStatusChange?.(item.id, "sent");
       return true;
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
@@ -191,6 +210,7 @@ export class OutboundQueueWorker {
           errMsg,
           item.id,
         );
+        this.options?.onStatusChange?.(item.id, "failed");
       } else {
         const backoffMs = 5000 * 2 ** (nextAttempts - 1);
         this.db.run(
@@ -199,6 +219,7 @@ export class OutboundQueueWorker {
           errMsg,
           item.id,
         );
+        this.options?.onStatusChange?.(item.id, "queued");
       }
       return false;
     } finally {

@@ -44,6 +44,11 @@ export const WsEventSchema = z.discriminatedUnion("type", [
     timestamp: z.string(),
   }),
   z.object({
+    type: z.literal("message:updated"),
+    payload: MessageSchema,
+    timestamp: z.string(),
+  }),
+  z.object({
     type: z.literal("draft:created"),
     payload: PendingDraftSchema,
     timestamp: z.string(),

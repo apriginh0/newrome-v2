@@ -19,7 +19,7 @@ import {
 } from "@newrome/shared";
 import { NodeSqliteDriver, type DatabaseDriver } from "../db/driver.js";
 import { runMigrations } from "../db/migrations.js";
-import { resolveAppPaths } from "../paths.js";
+import { ensureSecureDir, resolveAppPaths } from "../paths.js";
 import { WsHub } from "../realtime/ws-hub.js";
 import { createDefaultMasterKeyProvider, SecretStore } from "../security/secret-store.js";
 import { BackupService } from "../services/backup-service.js";
@@ -29,6 +29,7 @@ import { GuidelineService } from "../services/guideline-service.js";
 import { SettingsService } from "../services/settings-service.js";
 import { TemplateService } from "../services/template-service.js";
 import {
+  AuthRateLimiter,
   createSecurityPolicy,
   extractBearerToken,
   extractWsToken,
@@ -37,6 +38,17 @@ import {
   timingSafeTokenEqual,
   type SecurityPolicy,
 } from "./auth.js";
+
+const STATIC_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
 
 export interface AppContext {
   app: FastifyInstance;
@@ -64,11 +76,17 @@ export interface CreateAppOptions {
   staticDir?: string;
   logger?: boolean;
   secretStore?: SecretStore;
+  authRateLimiter?: AuthRateLimiter;
+  autoStartChannels?: boolean;
   registerExtraRoutes?: (ctx: AppContext) => void;
 }
 
 export async function createApp(options: CreateAppOptions = {}): Promise<AppContext> {
   const paths = resolveAppPaths(options.dataDir);
+  if (!options.dbDriver && (options.dbPath ?? paths.dbPath) !== ":memory:") {
+    ensureSecureDir(paths.dataDir);
+  }
+
   const db = options.dbDriver ?? new NodeSqliteDriver(options.dbPath ?? paths.dbPath);
   runMigrations(db);
 
@@ -84,6 +102,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   const conversationService = new ConversationService(db);
   const backupService = new BackupService(db, secretStore);
   const wsHub = new WsHub();
+  const rateLimiter = options.authRateLimiter ?? new AuthRateLimiter();
   const securityPolicy = createSecurityPolicy({
     authToken: options.authToken,
     allowedHosts: options.allowedHosts,
@@ -109,7 +128,22 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     },
   };
 
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({
+    logger: options.logger
+      ? {
+          redact: [
+            "req.headers.authorization",
+            "req.headers['sec-websocket-protocol']",
+            "*.apiToken",
+            "*.apiKey",
+            "*.password",
+            "*.token",
+            "*.remoteTriggerPin",
+          ],
+        }
+      : false,
+    bodyLimit: 2 * 1024 * 1024, // 2 MB default limit
+  });
 
   await app.register(cors, {
     origin: (origin, cb) => {
@@ -139,10 +173,27 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       return;
     }
 
+    const clientIp = req.ip || "127.0.0.1";
+    if (rateLimiter.isBlocked(clientIp)) {
+      return reply.code(429).send({ error: "Too many failed authentication attempts" });
+    }
+
     const token = extractBearerToken(req.headers.authorization);
     if (!token || !timingSafeTokenEqual(token, securityPolicy.authToken)) {
+      rateLimiter.recordFailure(clientIp);
       return reply.code(401).send({ error: "Unauthorized" });
     }
+    rateLimiter.reset(clientIp);
+  });
+
+  app.addHook("onSend", async (req, reply, payload) => {
+    const urlPath = req.url.split("?")[0] ?? req.url;
+    if (!urlPath.startsWith("/api/") && !urlPath.startsWith("/ws")) {
+      reply.header("Content-Security-Policy", STATIC_CSP);
+      reply.header("X-Content-Type-Options", "nosniff");
+      reply.header("X-Frame-Options", "DENY");
+    }
+    return payload;
   });
 
   app.get("/health", async () => {
@@ -150,15 +201,18 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   });
 
   app.get("/ws", { websocket: true }, (socket, req) => {
-    const token = extractWsToken(
-      req.headers.authorization,
-      req.headers["sec-websocket-protocol"],
-      req.url,
-    );
+    const clientIp = req.ip || "127.0.0.1";
+    if (rateLimiter.isBlocked(clientIp)) {
+      socket.close(1008, "Too many attempts");
+      return;
+    }
+    const token = extractWsToken(req.headers.authorization, req.headers["sec-websocket-protocol"]);
     if (!token || !timingSafeTokenEqual(token, securityPolicy.authToken)) {
+      rateLimiter.recordFailure(clientIp);
       socket.close(1008, "Unauthorized");
       return;
     }
+    rateLimiter.reset(clientIp);
     wsHub.add(socket);
     const backend = secretStore.getBackendInfo();
     if (!backend.secure && backend.warning) {
@@ -342,7 +396,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     return backupService.exportEncrypted(parsed.data.password, parsed.data.includeSecrets ?? false);
   });
 
-  app.post("/api/backup/import", async (req, reply) => {
+  app.post("/api/backup/import", { bodyLimit: 10 * 1024 * 1024 }, async (req, reply) => {
     const parsed = BackupImportRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });

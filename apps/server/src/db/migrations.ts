@@ -172,6 +172,27 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    name: "002_production_hardening",
+    sql: `
+      ALTER TABLE pending_drafts ADD COLUMN subject TEXT;
+      ALTER TABLE pending_drafts ADD COLUMN in_reply_to TEXT;
+      ALTER TABLE pending_drafts ADD COLUMN references_header TEXT;
+
+      ALTER TABLE messages ADD COLUMN delivery_status TEXT NOT NULL DEFAULT 'sent';
+      ALTER TABLE messages ADD COLUMN queue_item_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_messages_queue_item ON messages(queue_item_id);
+
+      CREATE TABLE IF NOT EXISTS email_sync_state (
+        account_email TEXT PRIMARY KEY,
+        mailbox TEXT NOT NULL,
+        uid_validity INTEGER,
+        last_uid INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export function runMigrations(db: DatabaseDriver): number[] {

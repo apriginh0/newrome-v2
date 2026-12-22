@@ -25,11 +25,13 @@ export function registerPhase3Routes(
   const { app } = ctx;
 
   app.post("/api/channels/email/start", async () => {
+    ctx.settingsService.updateSettings({ email: { enabled: true } });
     await deps.emailAdapter.start();
     return deps.emailAdapter.getState();
   });
 
   app.post("/api/channels/email/stop", async () => {
+    ctx.settingsService.updateSettings({ email: { enabled: false } });
     await deps.emailAdapter.stop();
     return deps.emailAdapter.getState();
   });

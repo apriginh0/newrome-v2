@@ -56,6 +56,18 @@ describe("OutboundQueueWorker", () => {
     });
     expect(await worker.processNext()).toBe(false);
     expect(sendWhatsApp).toHaveBeenCalledTimes(1);
+
+    // Crash recovery resets stuck 'sending' items back to 'queued'
+    db.run(
+      `INSERT INTO outbound_queue (id, channel, recipient, body, status, next_attempt_at, created_at)
+       VALUES ('stuck-1', 'email', 'a@b.com', 'hello', 'sending', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+    );
+    expect(worker.recoverStuckItems()).toBe(1);
+    const recovered = db.get<{ status: string }>(
+      "SELECT status FROM outbound_queue WHERE id = 'stuck-1'",
+    );
+    expect(recovered?.status).toBe("queued");
+
     db.close();
   });
 });

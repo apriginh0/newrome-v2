@@ -7,7 +7,7 @@ export { createFullServer } from "./runtime.js";
 export async function startServer() {
   const port = Number(process.env["PORT"] ?? 3456);
   const host = process.env["HOST"] ?? "127.0.0.1";
-  const ctx = await createFullServer({ logger: true });
+  const ctx = await createFullServer({ logger: true, autoStartChannels: true });
 
   await ctx.app.listen({ port, host });
   ctx.app.log.info(

@@ -8,7 +8,7 @@ files:
 extraResources:
   - from: assets
     to: assets
-  - from: ../server/dist
+  - from: ../server/bundle
     to: server
   - from: ../web/dist
     to: web

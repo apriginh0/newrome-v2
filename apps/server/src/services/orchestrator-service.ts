@@ -38,7 +38,7 @@ export interface OrchestratorDispatchFn {
     conversationId: string;
     inReplyTo?: string | null;
     referencesHeader?: string | null;
-  }): Promise<void>;
+  }): Promise<string | void>;
 }
 
 export interface OrchestratorOutcome {
@@ -67,6 +67,9 @@ interface DraftRow {
   incoming_text?: string | null;
   contact_name?: string | null;
   contact_address?: string | null;
+  subject: string | null;
+  in_reply_to: string | null;
+  references_header: string | null;
   suggested_reply: string;
   edited_reply: string | null;
   confidence: number;
@@ -88,6 +91,9 @@ function mapDraft(row: DraftRow): PendingDraft {
     incomingText: row.incoming_text ?? null,
     contactName: row.contact_name ?? null,
     contactAddress: row.contact_address ?? null,
+    subject: row.subject ?? null,
+    inReplyTo: row.in_reply_to ?? null,
+    referencesHeader: row.references_header ?? null,
     suggestedReply: row.suggested_reply,
     editedReply: row.edited_reply,
     confidence: row.confidence,
@@ -103,6 +109,12 @@ function mapDraft(row: DraftRow): PendingDraft {
 
 function generateApprovalCode(): string {
   return crypto.randomBytes(2).toString("hex").toUpperCase();
+}
+
+function formatReplySubject(subject?: string | null): string | null {
+  if (!subject || !subject.trim()) return null;
+  const clean = subject.trim();
+  return /^re:/i.test(clean) ? clean : `Re: ${clean}`;
 }
 
 export class OrchestratorService {
@@ -131,9 +143,22 @@ export class OrchestratorService {
     this.settingsService.setPanicPaused(paused);
     let cancelledQueued = 0;
     if (paused) {
+      const queuedIds = this.db
+        .all<{ id: string }>("SELECT id FROM outbound_queue WHERE status = 'queued'")
+        .map((r) => r.id);
       cancelledQueued = this.db.run(
         "UPDATE outbound_queue SET status = 'cancelled', last_error = 'Panic pause activated' WHERE status = 'queued'",
       ).changes;
+      for (const qId of queuedIds) {
+        const updatedMsg = this.conversationService.updateMessageDeliveryStatus(qId, "cancelled");
+        if (updatedMsg) {
+          this.emitEvent({
+            type: "message:updated",
+            payload: updatedMsg,
+            timestamp: new Date().toISOString(),
+          });
+        }
+      }
     }
     this.emitEvent({
       type: "panic:changed",
@@ -143,6 +168,71 @@ export class OrchestratorService {
     return { paused, cancelledQueued };
   }
 
+  private async dispatchAndRecordOutbound(input: {
+    channel: ChannelType;
+    recipient: string;
+    subject?: string | null;
+    body: string;
+    conversationId: string;
+    senderLabel: string;
+    inReplyTo?: string | null;
+    referencesHeader?: string | null;
+  }): Promise<Message> {
+    const queueItemId = await this.sender({
+      channel: input.channel,
+      recipient: input.recipient,
+      subject: input.subject ?? null,
+      body: input.body,
+      conversationId: input.conversationId,
+      inReplyTo: input.inReplyTo ?? null,
+      referencesHeader: input.referencesHeader ?? null,
+    });
+
+    const saved = this.conversationService.addMessage({
+      conversationId: input.conversationId,
+      channel: input.channel,
+      direction: "outbound",
+      sender: input.senderLabel,
+      body: input.body,
+      deliveryStatus: typeof queueItemId === "string" ? "queued" : "sent",
+      queueItemId: typeof queueItemId === "string" ? queueItemId : null,
+    });
+
+    this.emitEvent({
+      type: "message:received",
+      payload: saved,
+      timestamp: new Date().toISOString(),
+    });
+
+    return saved;
+  }
+
+  async sendManualReply(conversationId: string, body: string): Promise<Message> {
+    const settings = this.settingsService.getSettings();
+    if (settings.operation.panicPaused) {
+      throw new Error("Cannot send while panic pause is active");
+    }
+    const conv = this.conversationService.getById(conversationId);
+    if (!conv) {
+      throw new Error("Conversation not found");
+    }
+
+    const latestInboundExt = this.conversationService.getLatestInboundExternalId(conv.id);
+    const saved = await this.dispatchAndRecordOutbound({
+      channel: conv.channel,
+      recipient: conv.contactAddress,
+      subject: conv.channel === "email" ? "NewRome" : null,
+      body: body.trim(),
+      conversationId: conv.id,
+      senderLabel: "human-manual",
+      inReplyTo: conv.channel === "email" ? latestInboundExt : null,
+      referencesHeader: conv.channel === "email" ? latestInboundExt : null,
+    });
+
+    this.conversationService.pauseForHuman(conv.id, settings.whatsapp.handoffPauseMinutes);
+    return saved;
+  }
+
   async handleInboundMessage(msg: NormalizedInboundMessage): Promise<OrchestratorOutcome> {
     if (this.conversationService.hasProcessed(msg.channel, msg.externalMessageId)) {
       return { status: "duplicate" };
@@ -150,6 +240,10 @@ export class OrchestratorService {
     this.conversationService.markProcessed(msg.channel, msg.externalMessageId);
 
     const now = msg.timestamp ?? new Date();
+    const replySubject = formatReplySubject(msg.subject);
+    const inReplyTo = msg.inReplyTo ?? msg.externalMessageId;
+    const referencesHeader = msg.referencesHeader ?? null;
+
     const conv = this.conversationService.upsertConversation({
       channel: msg.channel,
       externalId: msg.externalConversationId,
@@ -168,6 +262,7 @@ export class OrchestratorService {
       mediaType: msg.mediaType ?? null,
       externalMessageId: msg.externalMessageId,
       isSimulation: false,
+      deliveryStatus: "sent",
       createdAt: now.toISOString(),
     });
 
@@ -191,10 +286,13 @@ export class OrchestratorService {
         conversationId: conv.id,
         channel: msg.channel,
         incomingMessageId: savedMsg.id,
-        suggestedReply: "Recebi sua mídia/áudio. Em instantes um atendente humano irá responder.",
+        subject: replySubject,
+        inReplyTo,
+        referencesHeader,
+        suggestedReply: "Recebi sua mensagem. Em instantes um atendente humano irá responder.",
         confidence: 0,
         action: "escalate",
-        reason: "Media/audio requires human review",
+        reason: "Media/audio or delayed reconnection message requires human review",
         matchedGuidelineIds: [],
       });
       return { status: "draft_created", conversationId: conv.id, messageId: savedMsg.id, draft };
@@ -212,21 +310,15 @@ export class OrchestratorService {
       if (behavior === "auto_reply_message" && settings.operation.mode !== "simulation") {
         const text = settings.operation.businessHours.outsideMessage.trim();
         if (text) {
-          await this.sender({
+          await this.dispatchAndRecordOutbound({
             channel: msg.channel,
             recipient: msg.contactAddress,
-            subject: msg.subject ? `Re: ${msg.subject.replace(/^re:\s*/i, "")}` : null,
+            subject: replySubject,
             body: text,
             conversationId: conv.id,
-            inReplyTo: msg.inReplyTo ?? msg.externalMessageId,
-            referencesHeader: msg.referencesHeader ?? null,
-          });
-          this.conversationService.addMessage({
-            conversationId: conv.id,
-            channel: msg.channel,
-            direction: "outbound",
-            sender: "bot",
-            body: text,
+            senderLabel: "bot",
+            inReplyTo,
+            referencesHeader,
           });
           return {
             status: "outside_hours_replied",
@@ -269,6 +361,7 @@ export class OrchestratorService {
           sender: "bot-simulation",
           body: decision.replyText,
           isSimulation: true,
+          deliveryStatus: "sent",
         });
       }
       return { status: "simulated", conversationId: conv.id, messageId: savedMsg.id };
@@ -291,6 +384,9 @@ export class OrchestratorService {
         conversationId: conv.id,
         channel: msg.channel,
         incomingMessageId: savedMsg.id,
+        subject: replySubject,
+        inReplyTo,
+        referencesHeader,
         suggestedReply: decision.replyText,
         confidence: decision.confidence,
         action: decision.action,
@@ -306,21 +402,15 @@ export class OrchestratorService {
         decision.confidence >= settings.operation.autoReplyMinConfidence &&
         !evalRes.guardrailBlocked
       ) {
-        await this.sender({
+        await this.dispatchAndRecordOutbound({
           channel: msg.channel,
           recipient: msg.contactAddress,
-          subject: msg.subject ? `Re: ${msg.subject.replace(/^re:\s*/i, "")}` : null,
+          subject: replySubject,
           body: decision.replyText,
           conversationId: conv.id,
-          inReplyTo: msg.inReplyTo ?? msg.externalMessageId,
-          referencesHeader: msg.referencesHeader ?? null,
-        });
-        this.conversationService.addMessage({
-          conversationId: conv.id,
-          channel: msg.channel,
-          direction: "outbound",
-          sender: "bot",
-          body: decision.replyText,
+          senderLabel: "bot",
+          inReplyTo,
+          referencesHeader,
         });
         return {
           status: "replied",
@@ -338,21 +428,15 @@ export class OrchestratorService {
       decision.confidence >= settings.operation.autoReplyMinConfidence &&
       !evalRes.guardrailBlocked
     ) {
-      await this.sender({
+      await this.dispatchAndRecordOutbound({
         channel: msg.channel,
         recipient: msg.contactAddress,
-        subject: msg.subject ? `Re: ${msg.subject.replace(/^re:\s*/i, "")}` : null,
+        subject: replySubject,
         body: decision.replyText,
         conversationId: conv.id,
-        inReplyTo: msg.inReplyTo ?? msg.externalMessageId,
-        referencesHeader: msg.referencesHeader ?? null,
-      });
-      this.conversationService.addMessage({
-        conversationId: conv.id,
-        channel: msg.channel,
-        direction: "outbound",
-        sender: "bot",
-        body: decision.replyText,
+        senderLabel: "bot",
+        inReplyTo,
+        referencesHeader,
       });
       return {
         status: "replied",
@@ -367,6 +451,9 @@ export class OrchestratorService {
         conversationId: conv.id,
         channel: msg.channel,
         incomingMessageId: savedMsg.id,
+        subject: replySubject,
+        inReplyTo,
+        referencesHeader,
         suggestedReply: decision.replyText,
         confidence: decision.confidence,
         action: decision.action,
@@ -383,6 +470,9 @@ export class OrchestratorService {
     conversationId: string;
     channel: ChannelType;
     incomingMessageId: string;
+    subject: string | null;
+    inReplyTo: string | null;
+    referencesHeader: string | null;
     suggestedReply: string;
     confidence: number;
     action: PendingDraft["action"];
@@ -395,13 +485,17 @@ export class OrchestratorService {
 
     this.db.run(
       `INSERT INTO pending_drafts
-       (id, conversation_id, channel, incoming_message_id, suggested_reply, edited_reply, confidence,
-        action, reason, matched_guideline_ids_json, status, approval_code, created_at, resolved_at)
-       VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'pending', ?, ?, NULL)`,
+       (id, conversation_id, channel, incoming_message_id, subject, in_reply_to, references_header,
+        suggested_reply, edited_reply, confidence, action, reason, matched_guideline_ids_json,
+        status, approval_code, created_at, resolved_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'pending', ?, ?, NULL)`,
       id,
       input.conversationId,
       input.channel,
       input.incomingMessageId,
+      input.subject,
+      input.inReplyTo,
+      input.referencesHeader,
       input.suggestedReply,
       input.confidence,
       input.action,
@@ -482,19 +576,15 @@ export class OrchestratorService {
     }
 
     const finalText = editedReply?.trim() || draft.suggestedReply;
-    await this.sender({
+    await this.dispatchAndRecordOutbound({
       channel: draft.channel,
       recipient: conv.contactAddress,
+      subject: draft.subject ?? null,
       body: finalText,
       conversationId: conv.id,
-    });
-
-    this.conversationService.addMessage({
-      conversationId: conv.id,
-      channel: draft.channel,
-      direction: "outbound",
-      sender: "human-approved",
-      body: finalText,
+      senderLabel: "human-approved",
+      inReplyTo: draft.inReplyTo ?? null,
+      referencesHeader: draft.referencesHeader ?? null,
     });
 
     const resolvedAt = new Date().toISOString();
