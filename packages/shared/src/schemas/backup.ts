@@ -16,6 +16,7 @@ export type EncryptedBackupEnvelope = z.infer<typeof EncryptedBackupEnvelopeSche
 export const BackupExportRequestSchema = z.object({
   password: z.string().min(8).max(200),
   includeSecrets: z.boolean().optional(),
+  includeHistory: z.boolean().optional(),
 });
 export type BackupExportRequest = z.infer<typeof BackupExportRequestSchema>;
 

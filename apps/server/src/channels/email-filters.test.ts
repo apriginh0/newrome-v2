@@ -36,4 +36,29 @@ describe("email-filters", () => {
     expect(isContactAllowed("a@b.com", "all", ["a@b.com"], true)).toBe(false);
     expect(isContactAllowed("a@b.com", "blocklist", ["x@y.com"], false)).toBe(true);
   });
+
+  it("remove cadeias de e-mail citado mantendo apenas a nova resposta do cliente", () => {
+    const ptThread = [
+      "Sim, pode agendar para quinta-feira às 15h!",
+      "",
+      "Em seg., 22 de dez. de 2026 às 10:00, Escritório <contato@ex.com> escreveu:",
+      "> Podemos agendar para quinta?",
+      "> Atenciosamente, Equipe.",
+    ].join("\n");
+    expect(extractPlainBody({ text: ptThread })).toBe(
+      "Sim, pode agendar para quinta-feira às 15h!",
+    );
+
+    const enThread = [
+      "Thanks, received the PDF.",
+      "",
+      "On Mon, Dec 22, 2026 at 10:00 AM Office <office@ex.com> wrote:",
+      "> Please see attached.",
+    ].join("\n");
+    expect(extractPlainBody({ text: enThread })).toBe("Thanks, received the PDF.");
+
+    // Pure quoted message without new text should NOT be emptied
+    const quoteOnly = "> Apenas texto citado";
+    expect(extractPlainBody({ text: quoteOnly })).toBe("> Apenas texto citado");
+  });
 });

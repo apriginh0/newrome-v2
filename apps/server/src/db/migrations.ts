@@ -218,6 +218,14 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_template_dispatches_queue_item ON template_dispatches(queue_item_id);
     `,
   },
+  {
+    version: 5,
+    name: "005_ga_hardening",
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_outbound_queue_channel_sent
+        ON outbound_queue(channel, status, sent_at);
+    `,
+  },
 ];
 
 export function runMigrations(db: DatabaseDriver): number[] {

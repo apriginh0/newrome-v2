@@ -180,3 +180,25 @@ export const DraftActionRequestSchema = z.object({
   editedReply: z.string().trim().min(1).max(4000).optional(),
 });
 export type DraftActionRequest = z.infer<typeof DraftActionRequestSchema>;
+
+export const PlanTierSchema = z.enum(["self_hosted", "free", "pro"]);
+export type PlanTier = z.infer<typeof PlanTierSchema>;
+
+export const PlanCapabilitiesSchema = z.object({
+  tier: PlanTierSchema,
+  maxClients: z.number().int().nullable(),
+  maxGuidelines: z.number().int().nullable(),
+  maxTemplates: z.number().int().nullable(),
+  allowAutonomousModes: z.boolean(),
+  allowBatchDispatch: z.boolean(),
+  allowRemoteEmailTrigger: z.boolean(),
+  allowCsvImportExport: z.boolean(),
+});
+export type PlanCapabilities = z.infer<typeof PlanCapabilitiesSchema>;
+
+export const CsvImportResultSchema = z.object({
+  imported: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  errors: z.array(z.object({ line: z.number().int().positive(), message: z.string() })),
+});
+export type CsvImportResult = z.infer<typeof CsvImportResultSchema>;

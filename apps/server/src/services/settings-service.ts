@@ -76,6 +76,7 @@ export function createDefaultSettings(): PersistedSettings {
       sendComposing: true,
       maxMessagesPerMinute: 12,
       maxMessagesPerHour: 120,
+      maxMessagesPerDay: 500,
       transcribeAudioEnabled: false,
       mobileApprovalEnabled: false,
       ownerPhone: "",

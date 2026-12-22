@@ -26,7 +26,14 @@ import { createDefaultMasterKeyProvider, SecretStore } from "../security/secret-
 import { BackupService } from "../services/backup-service.js";
 import { ClientService } from "../services/client-service.js";
 import { ConversationService } from "../services/conversation-service.js";
+import {
+  exportClientsCsv,
+  exportGuidelinesCsv,
+  importClientsCsv,
+  importGuidelinesCsv,
+} from "../services/csv-service.js";
 import { GuidelineService } from "../services/guideline-service.js";
+import { resolvePlanCapabilities } from "../services/plan-capabilities.js";
 import { SettingsService } from "../services/settings-service.js";
 import { TemplateService } from "../services/template-service.js";
 import {
@@ -250,13 +257,37 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       channels: channelStates,
       pendingDraftsCount: pendingDraftsRow?.cnt ?? 0,
       security: settings.security,
+      capabilities: resolvePlanCapabilities(),
     };
   });
 
-  // Clients CRUD
+  // Clients CRUD + LGPD Dossier/Purge + CSV
   app.get("/api/clients", async (req) => {
     const query = req.query as { search?: string };
     return clientService.list(query.search);
+  });
+
+  app.get("/api/clients/export-csv", async (_req, reply) => {
+    const csv = exportClientsCsv(clientService.list());
+    return reply
+      .header("Content-Type", "text/csv; charset=utf-8")
+      .header("Content-Disposition", 'attachment; filename="newrome-clients.csv"')
+      .send(csv);
+  });
+
+  app.post("/api/clients/import-csv", async (req, reply) => {
+    const body = req.body as { csv?: unknown };
+    if (typeof body?.csv !== "string" || !body.csv.trim()) {
+      return reply.code(400).send({ error: "CSV content is required" });
+    }
+    return importClientsCsv(body.csv, clientService);
+  });
+
+  app.get("/api/clients/:id/export", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const dossier = clientService.exportDossier(id);
+    if (!dossier) return reply.code(404).send({ error: "Client not found" });
+    return dossier;
   });
 
   app.post("/api/clients", async (req, reply) => {
@@ -268,7 +299,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       const client = clientService.create(parsed.data);
       return reply.code(201).send(client);
     } catch (error) {
-      return reply.code(400).send({ error: (error as Error).message });
+      const msg = (error as Error).message;
+      return reply.code(msg.includes("already exists") ? 409 : 400).send({ error: msg });
     }
   });
 
@@ -283,21 +315,48 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       if (!updated) return reply.code(404).send({ error: "Client not found" });
       return updated;
     } catch (error) {
-      return reply.code(400).send({ error: (error as Error).message });
+      const msg = (error as Error).message;
+      return reply.code(msg.includes("already exists") ? 409 : 400).send({ error: msg });
     }
   });
 
   app.delete("/api/clients/:id", async (req, reply) => {
     const { id } = req.params as { id: string };
+    const query = req.query as { purgeHistory?: string };
+    if (query.purgeHistory === "true" || query.purgeHistory === "1") {
+      const purged = clientService.deleteAndPurgeHistory(id);
+      if (!purged.deleted) return reply.code(404).send({ error: "Client not found" });
+      logStore.info("lgpd", "Client and conversation history purged", {
+        purgedConversations: purged.purgedConversations,
+        purgedMessages: purged.purgedMessages,
+      });
+      return purged;
+    }
     const removed = clientService.delete(id);
     if (!removed) return reply.code(404).send({ error: "Client not found" });
     return { deleted: true };
   });
 
-  // Guidelines CRUD
+  // Guidelines CRUD + CSV
   app.get("/api/guidelines", async (req) => {
     const query = req.query as { search?: string };
     return guidelineService.list({ search: query.search });
+  });
+
+  app.get("/api/guidelines/export-csv", async (_req, reply) => {
+    const csv = exportGuidelinesCsv(guidelineService.list());
+    return reply
+      .header("Content-Type", "text/csv; charset=utf-8")
+      .header("Content-Disposition", 'attachment; filename="newrome-guidelines.csv"')
+      .send(csv);
+  });
+
+  app.post("/api/guidelines/import-csv", async (req, reply) => {
+    const body = req.body as { csv?: unknown };
+    if (typeof body?.csv !== "string" || !body.csv.trim()) {
+      return reply.code(400).send({ error: "CSV content is required" });
+    }
+    return importGuidelinesCsv(body.csv, guidelineService);
   });
 
   app.post("/api/guidelines", async (req, reply) => {
@@ -410,7 +469,11 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
     }
-    return backupService.exportEncrypted(parsed.data.password, parsed.data.includeSecrets ?? false);
+    return backupService.exportEncrypted(
+      parsed.data.password,
+      parsed.data.includeSecrets ?? false,
+      parsed.data.includeHistory ?? false,
+    );
   });
 
   app.post("/api/backup/import", { bodyLimit: 10 * 1024 * 1024 }, async (req, reply) => {

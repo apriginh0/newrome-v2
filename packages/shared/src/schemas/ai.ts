@@ -54,6 +54,9 @@ export const AIAuditSummarySchema = z.object({
   guardrailBlocks: z.number().int().nonnegative(),
   simulationsCount: z.number().int().nonnegative(),
   byAction: z.record(z.string(), z.number().int().nonnegative()),
+  autoRepliedCount: z.number().int().nonnegative().optional(),
+  copilotApprovedCount: z.number().int().nonnegative().optional(),
+  estimatedMinutesSaved: z.number().nonnegative().optional(),
 });
 export type AIAuditSummary = z.infer<typeof AIAuditSummarySchema>;
 

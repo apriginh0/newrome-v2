@@ -45,14 +45,28 @@ describe("OutboundQueueWorker", () => {
       delayMs: 500,
     });
 
-    // Rate limit (1/min) blocks second message
+    // Rate limit (1/min) blocks second message — AND persists across worker restart via SQLite!
     expect(await worker.processNext()).toBe(false);
     expect(sendWhatsApp).toHaveBeenCalledTimes(1);
+
+    const restartedWorker = new OutboundQueueWorker(
+      db,
+      settings,
+      { sendWhatsApp, sendEmail: vi.fn().mockResolvedValue(undefined) },
+      { sleepFn, nowFn: () => now },
+    );
+    expect(restartedWorker.canSendWhatsAppNow()).toBe(false);
+
+    // Daily limit blocks when maxMessagesPerDay is reached
+    settings.updateSettings({
+      whatsapp: { maxMessagesPerMinute: 10, maxMessagesPerHour: 100, maxMessagesPerDay: 1 },
+    });
+    expect(restartedWorker.canSendWhatsAppNow()).toBe(false);
 
     // Panic pauses queue even with higher rate limit
     settings.updateSettings({
       operation: { panicPaused: true },
-      whatsapp: { maxMessagesPerMinute: 10 },
+      whatsapp: { maxMessagesPerMinute: 10, maxMessagesPerDay: 500 },
     });
     expect(await worker.processNext()).toBe(false);
     expect(sendWhatsApp).toHaveBeenCalledTimes(1);

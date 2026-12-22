@@ -96,18 +96,75 @@ export function shouldIgnoreAutomatedEmail(
   return { ignore: false };
 }
 
+const QUOTE_CUT_PATTERNS: RegExp[] = [
+  /^Em\s+.+escreveu:\s*$/i,
+  /^On\s+.+wrote:\s*$/i,
+  /^-{2,}\s*(Original Message|Mensagem original|Forwarded message|Mensagem encaminhada)\s*-{2,}$/i,
+  /^_{5,}\s*$/,
+];
+
+/**
+ * Conservatively removes trailing quoted reply chains from email bodies so
+ * multi-turn threads do not bloat AI prompts, FTS5 queries, or Inbox bubbles.
+ * If stripping would leave an empty message, falls back to the original body.
+ */
+export function stripQuotedEmailReply(rawText: string): string {
+  const normalized = rawText.replace(/\r\n/g, "\n").trim();
+  if (!normalized) return "";
+
+  const lines = normalized.split("\n");
+  let cutIndex = lines.length;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i]?.trim() ?? "";
+
+    if (QUOTE_CUT_PATTERNS.some((pattern) => pattern.test(trimmed))) {
+      cutIndex = i;
+      break;
+    }
+
+    // Outlook header block: "De: ..." / "From: ..." followed by "Enviada em:" / "Sent:" / "Date:" / "Para:"
+    if (/^(De|From):\s+.+/i.test(trimmed)) {
+      const next = (lines[i + 1] ?? "").trim();
+      const next2 = (lines[i + 2] ?? "").trim();
+      if (
+        /^(Enviada em|Enviado em|Data|Sent|Date|Para|To):/i.test(next) ||
+        /^(Enviada em|Enviado em|Data|Sent|Date|Para|To):/i.test(next2)
+      ) {
+        cutIndex = i;
+        break;
+      }
+    }
+  }
+
+  // Also trim trailing consecutive ">" quoted lines if there is non-quoted text before them
+  let trimmedLines = lines.slice(0, cutIndex);
+  while (trimmedLines.length > 0) {
+    const last = trimmedLines[trimmedLines.length - 1]?.trim() ?? "";
+    if (last === "" || last.startsWith(">")) {
+      trimmedLines = trimmedLines.slice(0, -1);
+    } else {
+      break;
+    }
+  }
+
+  const cleaned = trimmedLines.join("\n").trim();
+  return cleaned.length > 0 ? cleaned : normalized;
+}
+
 export function extractPlainBody(parsed: { text?: string | null; html?: string | false | null }) {
   if (parsed.text && parsed.text.trim()) {
-    return parsed.text.trim();
+    return stripQuotedEmailReply(parsed.text);
   }
   if (typeof parsed.html === "string" && parsed.html.trim()) {
-    return convert(parsed.html, {
+    const converted = convert(parsed.html, {
       wordwrap: false,
       selectors: [
         { selector: "a", options: { hideLinkHrefIfSameAsText: true } },
         { selector: "img", format: "skip" },
       ],
     }).trim();
+    return stripQuotedEmailReply(converted);
   }
   return "";
 }

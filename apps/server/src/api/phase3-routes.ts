@@ -76,6 +76,14 @@ export function registerPhase3Routes(
     }
   });
 
+  app.post("/api/templates/cold-check", async (req, reply) => {
+    const parsed = z.object({ clientIds: z.array(z.string().min(1)).max(100) }).safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
+    }
+    return { coldClientIds: ctx.clientService.findColdWhatsAppClientIds(parsed.data.clientIds) };
+  });
+
   app.get("/api/dispatches", async (req) => {
     const query = req.query as { limit?: string };
     const limit = Math.min(500, Math.max(1, Number(query.limit ?? 100) || 100));

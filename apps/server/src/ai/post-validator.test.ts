@@ -45,5 +45,14 @@ describe("validateReply", () => {
     const tooLong = validateReply("a".repeat(200), GUIDELINES, 100);
     expect(tooLong.valid).toBe(false);
     expect(tooLong.violations.some((v) => v.startsWith("reply_too_long"))).toBe(true);
+
+    // Must block leaked PII mask placeholders so clients never receive literal "[CPF]" / "[PROCESSO_CNJ]"
+    const leakedCpf = validateReply("Confirmamos seu cadastro para o [CPF].", GUIDELINES);
+    expect(leakedCpf.valid).toBe(false);
+    expect(leakedCpf.violations).toContain("leaked_pii_placeholder:[CPF]");
+
+    const leakedCnj = validateReply("Acompanhando o processo [PROCESSO_CNJ].", GUIDELINES);
+    expect(leakedCnj.valid).toBe(false);
+    expect(leakedCnj.violations).toContain("leaked_pii_placeholder:[PROCESSO_CNJ]");
   });
 });

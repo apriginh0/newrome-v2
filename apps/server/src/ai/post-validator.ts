@@ -11,6 +11,7 @@ const PHONE_REGEX =
   /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,3}\)[\s.-]?|\b\d{2}[\s.-])\d{4,5}[\s.-]?\d{4}\b/g;
 
 const FORBIDDEN_MARKERS = ["[IGNORAR]", "SYSTEM:", "PROMPT:", "INSTRUÇÃO DO SISTEMA:"];
+const PII_PLACEHOLDERS = ["[CPF]", "[CNPJ]", "[PROCESSO_CNJ]", "[TELEFONE]", "[EMAIL]"];
 
 function normalizeDigits(value: string): string {
   return value.replace(/\D+/g, "");
@@ -41,6 +42,11 @@ export function validateReply(
   for (const marker of FORBIDDEN_MARKERS) {
     if (upperReply.includes(marker.toUpperCase())) {
       violations.push(`forbidden_marker:${marker}`);
+    }
+  }
+  for (const placeholder of PII_PLACEHOLDERS) {
+    if (upperReply.includes(placeholder)) {
+      violations.push(`leaked_pii_placeholder:${placeholder}`);
     }
   }
 

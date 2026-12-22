@@ -74,6 +74,7 @@ export const WhatsAppSettingsSchema = z.object({
   sendComposing: z.boolean(),
   maxMessagesPerMinute: z.number().int().min(1).max(60),
   maxMessagesPerHour: z.number().int().min(1).max(500),
+  maxMessagesPerDay: z.number().int().min(1).max(5000).default(500),
   transcribeAudioEnabled: z.boolean(),
   mobileApprovalEnabled: z.boolean(),
   ownerPhone: z.string(),

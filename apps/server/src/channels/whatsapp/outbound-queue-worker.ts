@@ -40,7 +40,6 @@ export interface QueueSendHooks {
 export class OutboundQueueWorker {
   private timer: NodeJS.Timeout | null = null;
   private processing = false;
-  private readonly sentTimestampsWa: number[] = [];
 
   constructor(
     private readonly db: DatabaseDriver,
@@ -121,18 +120,31 @@ export class OutboundQueueWorker {
   canSendWhatsAppNow(): boolean {
     const cfg = this.settingsService.getSettings().whatsapp;
     const now = this.now();
-    while (this.sentTimestampsWa.length > 0) {
-      const oldest = this.sentTimestampsWa[0];
-      if (oldest !== undefined && now - oldest > 3_600_000) {
-        this.sentTimestampsWa.shift();
-      } else {
-        break;
-      }
-    }
+    const minCutoff = new Date(now - 60_000).toISOString();
+    const hourCutoff = new Date(now - 3_600_000).toISOString();
+    const dayCutoff = new Date(now - 86_400_000).toISOString();
 
-    const lastHour = this.sentTimestampsWa.length;
-    const lastMinute = this.sentTimestampsWa.filter((ts) => now - ts <= 60_000).length;
-    return lastMinute < cfg.maxMessagesPerMinute && lastHour < cfg.maxMessagesPerHour;
+    const lastMinute =
+      this.db.get<{ cnt: number }>(
+        "SELECT count(*) as cnt FROM outbound_queue WHERE channel = 'whatsapp' AND status = 'sent' AND sent_at >= ?",
+        minCutoff,
+      )?.cnt ?? 0;
+    const lastHour =
+      this.db.get<{ cnt: number }>(
+        "SELECT count(*) as cnt FROM outbound_queue WHERE channel = 'whatsapp' AND status = 'sent' AND sent_at >= ?",
+        hourCutoff,
+      )?.cnt ?? 0;
+    const lastDay =
+      this.db.get<{ cnt: number }>(
+        "SELECT count(*) as cnt FROM outbound_queue WHERE channel = 'whatsapp' AND status = 'sent' AND sent_at >= ?",
+        dayCutoff,
+      )?.cnt ?? 0;
+
+    return (
+      lastMinute < cfg.maxMessagesPerMinute &&
+      lastHour < cfg.maxMessagesPerHour &&
+      lastDay < (cfg.maxMessagesPerDay ?? 500)
+    );
   }
 
   async processNext(): Promise<boolean> {
@@ -188,7 +200,6 @@ export class OutboundQueueWorker {
           sendComposing: waCfg.sendComposing,
           delayMs,
         });
-        this.sentTimestampsWa.push(this.now());
       } else {
         await this.hooks.sendEmail({
           recipient: item.recipient,

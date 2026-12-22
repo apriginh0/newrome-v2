@@ -9,6 +9,8 @@ interface BackupPayload {
   templates: Record<string, unknown>[];
   guideline_eval_cases: Record<string, unknown>[];
   configs: Record<string, unknown>[];
+  conversations?: Record<string, unknown>[];
+  messages?: Record<string, unknown>[];
   secrets?: Record<string, string>;
 }
 
@@ -20,7 +22,11 @@ export class BackupService {
     private readonly secretStore: SecretStore,
   ) {}
 
-  exportEncrypted(password: string, includeSecrets = false): EncryptedBackupEnvelope {
+  exportEncrypted(
+    password: string,
+    includeSecrets = false,
+    includeHistory = false,
+  ): EncryptedBackupEnvelope {
     const payload: BackupPayload = {
       clients: this.db.all("SELECT * FROM clients"),
       guidelines: this.db.all("SELECT * FROM guidelines"),
@@ -28,6 +34,11 @@ export class BackupService {
       guideline_eval_cases: this.db.all("SELECT * FROM guideline_eval_cases"),
       configs: this.db.all("SELECT * FROM configs WHERE key NOT LIKE 'secret:%'"),
     };
+
+    if (includeHistory) {
+      payload.conversations = this.db.all("SELECT * FROM conversations");
+      payload.messages = this.db.all("SELECT * FROM messages");
+    }
 
     if (includeSecrets) {
       const secrets: Record<string, string> = {};
@@ -71,6 +82,8 @@ export class BackupService {
     guidelines: number;
     templates: number;
     evalCases: number;
+    conversations: number;
+    messages: number;
   } {
     const salt = Buffer.from(envelope.saltB64, "base64");
     const iv = Buffer.from(envelope.ivB64, "base64");
@@ -207,6 +220,50 @@ export class BackupService {
         }
       }
 
+      for (const conv of payload.conversations ?? []) {
+        this.db.run(
+          `INSERT INTO conversations
+           (id, channel, external_id, client_id, contact_name, contact_address, last_subject, human_paused_until, last_message_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             contact_name = excluded.contact_name,
+             last_subject = COALESCE(excluded.last_subject, conversations.last_subject),
+             last_message_at = excluded.last_message_at,
+             updated_at = excluded.updated_at`,
+          String(conv["id"]),
+          String(conv["channel"]),
+          String(conv["external_id"]),
+          (conv["client_id"] as string | null) ?? null,
+          String(conv["contact_name"]),
+          String(conv["contact_address"]),
+          (conv["last_subject"] as string | null) ?? null,
+          (conv["human_paused_until"] as string | null) ?? null,
+          String(conv["last_message_at"]),
+          String(conv["created_at"]),
+          String(conv["updated_at"]),
+        );
+      }
+
+      for (const msg of payload.messages ?? []) {
+        this.db.run(
+          `INSERT OR IGNORE INTO messages
+           (id, conversation_id, channel, direction, sender, body, media_type, external_message_id, is_simulation, delivery_status, queue_item_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          String(msg["id"]),
+          String(msg["conversation_id"]),
+          String(msg["channel"]),
+          String(msg["direction"]),
+          String(msg["sender"]),
+          String(msg["body"]),
+          (msg["media_type"] as string | null) ?? null,
+          (msg["external_message_id"] as string | null) ?? null,
+          Number(msg["is_simulation"] ?? 0),
+          String(msg["delivery_status"] ?? "sent"),
+          (msg["queue_item_id"] as string | null) ?? null,
+          String(msg["created_at"]),
+        );
+      }
+
       if (payload.secrets) {
         for (const [name, value] of Object.entries(payload.secrets)) {
           this.secretStore.set(name, value);
@@ -219,6 +276,8 @@ export class BackupService {
       guidelines: payload.guidelines?.length ?? 0,
       templates: payload.templates?.length ?? 0,
       evalCases: payload.guideline_eval_cases?.length ?? 0,
+      conversations: payload.conversations?.length ?? 0,
+      messages: payload.messages?.length ?? 0,
     };
   }
 

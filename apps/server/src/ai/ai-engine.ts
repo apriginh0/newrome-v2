@@ -416,6 +416,17 @@ export class AIEngine {
       byAction[row.action] = row.cnt;
     }
 
+    const autoRepliedCount =
+      this.db.get<{ cnt: number }>(
+        `SELECT count(*) as cnt FROM ai_audit_logs
+         WHERE action = 'reply' AND mode IN ('autonomous', 'hybrid') AND guardrail_blocked = 0`,
+      )?.cnt ?? 0;
+    const copilotApprovedCount =
+      this.db.get<{ cnt: number }>(
+        "SELECT count(*) as cnt FROM pending_drafts WHERE status = 'approved'",
+      )?.cnt ?? 0;
+    const estimatedMinutesSaved = autoRepliedCount * 3 + copilotApprovedCount * 2;
+
     return {
       totalCalls: totals?.totalCalls ?? 0,
       totalInputTokens: totals?.totalInputTokens ?? 0,
@@ -424,6 +435,9 @@ export class AIEngine {
       guardrailBlocks: totals?.guardrailBlocks ?? 0,
       simulationsCount: totals?.simulationsCount ?? 0,
       byAction,
+      autoRepliedCount,
+      copilotApprovedCount,
+      estimatedMinutesSaved,
     };
   }
 }

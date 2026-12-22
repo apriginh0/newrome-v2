@@ -39,9 +39,38 @@ describe("BackupService & Retention", () => {
     expect(() => backup2.importEncrypted("SenhaErrada", envelope)).toThrow();
 
     const imported = backup2.importEncrypted("SenhaForte123!", envelope);
-    expect(imported).toEqual({ clients: 1, guidelines: 1, templates: 1, evalCases: 0 });
+    expect(imported).toEqual({
+      clients: 1,
+      guidelines: 1,
+      templates: 1,
+      evalCases: 0,
+      conversations: 0,
+      messages: 0,
+    });
     expect(new ClientService(db2, () => "BR").list()).toHaveLength(1);
     expect(store2.get("ai_api_key")).toBe("sk-backup-key");
+
+    // Backup with includeHistory=true also preserves conversations and messages
+    const convs1 = new ConversationService(db1);
+    const c1 = convs1.upsertConversation({
+      channel: "whatsapp",
+      externalId: "5511999998888",
+      contactName: "Cliente A",
+      contactAddress: "5511999998888@s.whatsapp.net",
+    });
+    convs1.addMessage({
+      conversationId: c1.id,
+      channel: "whatsapp",
+      direction: "inbound",
+      sender: "5511999998888",
+      body: "Histórico preservado",
+    });
+
+    const fullEnvelope = backup1.exportEncrypted("SenhaForte123!", false, true);
+    const fullImported = backup2.importEncrypted("SenhaForte123!", fullEnvelope);
+    expect(fullImported.conversations).toBe(1);
+    expect(fullImported.messages).toBe(1);
+    expect(new ConversationService(db2).getMessages(c1.id)[0]?.body).toBe("Histórico preservado");
 
     db1.close();
     db2.close();

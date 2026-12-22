@@ -7,6 +7,7 @@ import {
   PendingDraftStatusSchema,
 } from "@newrome/shared";
 import type { AIEngine } from "../ai/ai-engine.js";
+import { exportAuditLogsCsv } from "../services/csv-service.js";
 import type { EvalService } from "../services/eval-service.js";
 import type { OrchestratorService } from "../services/orchestrator-service.js";
 import type { AppContext } from "./server.js";
@@ -83,6 +84,16 @@ export function registerPhase2Routes(
     const query = req.query as { limit?: string };
     const limit = Math.min(500, Math.max(1, Number(query.limit ?? 100) || 100));
     return deps.aiEngine.listAuditLogs(limit);
+  });
+
+  app.get("/api/audit/export-csv", async (req, reply) => {
+    const query = req.query as { limit?: string };
+    const limit = Math.min(2000, Math.max(1, Number(query.limit ?? 500) || 500));
+    const csv = exportAuditLogsCsv(deps.aiEngine.listAuditLogs(limit));
+    return reply
+      .header("Content-Type", "text/csv; charset=utf-8")
+      .header("Content-Disposition", 'attachment; filename="newrome-audit.csv"')
+      .send(csv);
   });
 
   app.get("/api/audit/summary", async () => deps.aiEngine.getAuditSummary());
