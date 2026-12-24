@@ -8,12 +8,14 @@ export const SECRET_NAMES = {
   aiApiKey: "ai_api_key",
   emailPassword: "email_password",
   remoteTriggerPin: "email_remote_trigger_pin",
+  datajudApiKey: "datajud_api_key",
 } as const;
 
-type PersistedSettings = Omit<AppSettings, "ai" | "email" | "security"> & {
+type PersistedSettings = Omit<AppSettings, "ai" | "email" | "security" | "general"> & {
   ai: Omit<AppSettings["ai"], "hasApiKey">;
   email: Omit<AppSettings["email"], "hasPassword" | "hasRemoteTriggerPin">;
   security: { retentionDays: number };
+  general: Omit<AppSettings["general"], "hasDatajudApiKey">;
 };
 
 export function createDefaultSettings(): PersistedSettings {
@@ -22,6 +24,7 @@ export function createDefaultSettings(): PersistedSettings {
       provider: "openai",
       model: "gpt-4o-mini",
       baseUrl: "",
+      cliTool: "gemini",
       timeoutMs: 30000,
       maxReplyChars: 1200,
       piiMaskingEnabled: true,
@@ -161,7 +164,10 @@ export class SettingsService {
         storageSecure: backendInfo.secure,
         storageWarning: backendInfo.warning,
       },
-      general: persisted.general,
+      general: {
+        ...persisted.general,
+        hasDatajudApiKey: this.secretStore.has(SECRET_NAMES.datajudApiKey),
+      },
     };
   }
 
@@ -213,7 +219,11 @@ export class SettingsService {
     }
 
     if (patch.general) {
-      current.general = { ...current.general, ...patch.general };
+      const { datajudApiKey, ...restGeneral } = patch.general;
+      current.general = { ...current.general, ...restGeneral };
+      if (datajudApiKey !== undefined) {
+        this.secretStore.set(SECRET_NAMES.datajudApiKey, datajudApiKey.trim());
+      }
     }
 
     this.savePersisted(current);

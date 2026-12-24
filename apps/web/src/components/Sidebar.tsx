@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Briefcase,
   FileText,
   Inbox,
   LayoutDashboard,
@@ -18,6 +19,7 @@ export type PageId =
   | "copilot"
   | "audit"
   | "conversations"
+  | "cases"
   | "guidelines"
   | "templates"
   | "clients"
@@ -38,6 +40,7 @@ const ITEMS: Array<{ id: PageId; icon: typeof LayoutDashboard; labelKey: string 
   { id: "copilot", icon: MessageSquareText, labelKey: "nav.copilot" },
   { id: "audit", icon: ShieldAlert, labelKey: "nav.audit" },
   { id: "conversations", icon: Inbox, labelKey: "nav.conversations" },
+  { id: "cases", icon: Briefcase, labelKey: "nav.cases" },
   { id: "guidelines", icon: BookOpen, labelKey: "nav.guidelines" },
   { id: "templates", icon: FileText, labelKey: "nav.templates" },
   { id: "clients", icon: Users, labelKey: "nav.clients" },

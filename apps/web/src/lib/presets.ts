@@ -1,4 +1,4 @@
-import type { AIProviderType } from "@newrome/shared";
+import type { AIProviderType, CliToolId } from "@newrome/shared";
 
 export interface AIPreset {
   id: string;
@@ -6,6 +6,7 @@ export interface AIPreset {
   provider: AIProviderType;
   model: string;
   baseUrl: string;
+  cliTool?: CliToolId;
   suggestedModels: string[];
 }
 
@@ -69,6 +70,33 @@ export const AI_PRESETS: readonly AIPreset[] = [
     model: "llama3.2",
     baseUrl: "http://127.0.0.1:11434/v1",
     suggestedModels: ["llama3.2", "qwen2.5:7b", "mistral", "gemma3:4b"],
+  },
+  {
+    id: "cli-gemini",
+    label: "Gemini (Assinatura CLI)",
+    provider: "cli",
+    cliTool: "gemini",
+    model: "default",
+    baseUrl: "",
+    suggestedModels: ["default", "gemini-2.5-flash", "gemini-2.5-pro"],
+  },
+  {
+    id: "cli-claude",
+    label: "Claude (Assinatura CLI)",
+    provider: "cli",
+    cliTool: "claude",
+    model: "default",
+    baseUrl: "",
+    suggestedModels: ["default", "sonnet", "haiku", "opus"],
+  },
+  {
+    id: "cli-codex",
+    label: "ChatGPT / Codex (CLI)",
+    provider: "cli",
+    cliTool: "codex",
+    model: "default",
+    baseUrl: "",
+    suggestedModels: ["default", "gpt-5", "o4-mini"],
   },
 ];
 

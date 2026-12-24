@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AIProviderTypeSchema, OperationModeSchema } from "./ai.js";
+import { AIProviderTypeSchema, CliToolIdSchema, OperationModeSchema } from "./ai.js";
 
 export const ContactFilterModeSchema = z.enum(["registered_only", "all", "blocklist"]);
 export type ContactFilterMode = z.infer<typeof ContactFilterModeSchema>;
@@ -26,6 +26,7 @@ export const AISettingsSchema = z.object({
   provider: AIProviderTypeSchema,
   model: z.string().min(1),
   baseUrl: z.string(),
+  cliTool: CliToolIdSchema.optional(),
   timeoutMs: z.number().int().min(2000).max(120000),
   maxReplyChars: z.number().int().min(100).max(4000),
   piiMaskingEnabled: z.boolean(),
@@ -93,6 +94,7 @@ export const GeneralSettingsSchema = z.object({
   language: z.enum(["pt", "en"]),
   theme: z.enum(["light", "dark", "system"]),
   defaultCountryCode: z.string().length(2),
+  hasDatajudApiKey: z.boolean().optional(),
 });
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
 
@@ -127,6 +129,9 @@ export const UpdateSettingsSchema = z.object({
       retentionDays: z.number().int().min(1).max(3650).optional(),
     })
     .optional(),
-  general: GeneralSettingsSchema.partial().optional(),
+  general: GeneralSettingsSchema.omit({ hasDatajudApiKey: true })
+    .partial()
+    .extend({ datajudApiKey: z.string().optional() })
+    .optional(),
 });
 export type UpdateSettings = z.infer<typeof UpdateSettingsSchema>;

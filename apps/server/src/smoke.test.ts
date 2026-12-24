@@ -60,7 +60,7 @@ describe("NewRome v2 server smoke tests", () => {
       import("zod"),
     ]);
 
-    expect(APP_VERSION).toBe("2.0.0-alpha");
+    expect(APP_VERSION).toBe("2.1.0");
     expect(typeof aiMod.generateText).toBe("function");
     expect(typeof openaiMod.createOpenAI).toBe("function");
     expect(typeof googleMod.createGoogleGenerativeAI).toBe("function");

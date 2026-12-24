@@ -1,5 +1,7 @@
 import { AIEngine, type GenerateDecisionFn } from "./ai/ai-engine.js";
+import type { CliCommandRunner } from "./ai/cli-provider.js";
 import type { ModelFactory } from "./ai/provider-factory.js";
+import { registerCasesRoutes } from "./api/cases-routes.js";
 import { registerPhase2Routes } from "./api/phase2-routes.js";
 import { registerPhase3Routes } from "./api/phase3-routes.js";
 import { registerPhase4Routes } from "./api/phase4-routes.js";
@@ -11,6 +13,7 @@ import { toWhatsappJid } from "./channels/whatsapp/jid-utils.js";
 import { formatMobileDraftNotification } from "./channels/whatsapp/mobile-approval.js";
 import { OutboundQueueWorker } from "./channels/whatsapp/outbound-queue-worker.js";
 import { resolveAppPaths } from "./paths.js";
+import { CaseService } from "./services/case-service.js";
 import { EvalService } from "./services/eval-service.js";
 import { OrchestratorService } from "./services/orchestrator-service.js";
 import { TemplateDispatchService } from "./services/template-dispatch-service.js";
@@ -18,6 +21,7 @@ import { TemplateDispatchService } from "./services/template-dispatch-service.js
 export interface FullServerOptions extends CreateAppOptions {
   modelFactory?: ModelFactory;
   generateDecision?: GenerateDecisionFn;
+  cliRunner?: CliCommandRunner;
   imapFactory?: ImapFactory;
   smtpFactory?: SmtpFactory;
   socketFactory?: BaileysSocketFactory;
@@ -29,6 +33,7 @@ export interface FullServerContext extends AppContext {
   aiEngine: AIEngine;
   evalService: EvalService;
   orchestrator: OrchestratorService;
+  caseService: CaseService;
   templateDispatchService: TemplateDispatchService;
   emailAdapter: EmailAdapter;
   whatsappAdapter: BaileysAdapter;
@@ -44,6 +49,7 @@ export async function createFullServer(
     aiEngine: AIEngine;
     evalService: EvalService;
     orchestrator: OrchestratorService;
+    caseService: CaseService;
     templateDispatchService: TemplateDispatchService;
     emailAdapter: EmailAdapter;
     whatsappAdapter: BaileysAdapter;
@@ -56,6 +62,7 @@ export async function createFullServer(
       const aiEngine = new AIEngine(appCtx.db, appCtx.settingsService, appCtx.guidelineService, {
         modelFactory: options.modelFactory,
         generateDecision: options.generateDecision,
+        cliRunner: options.cliRunner,
       });
       const evalService = new EvalService(appCtx.db, aiEngine);
       const orchestrator = new OrchestratorService(
@@ -64,6 +71,14 @@ export async function createFullServer(
         appCtx.conversationService,
         aiEngine,
         (event) => appCtx.wsHub.broadcast(event),
+      );
+      const caseService = new CaseService(
+        appCtx.db,
+        appCtx.clientService,
+        appCtx.settingsService,
+        aiEngine,
+        appCtx.conversationService,
+        orchestrator,
       );
       const templateDispatchService = new TemplateDispatchService(
         appCtx.db,
@@ -223,6 +238,7 @@ export async function createFullServer(
       registerPhase2Routes(appCtx, { aiEngine, orchestrator, evalService });
       registerPhase3Routes(appCtx, { emailAdapter, templateDispatchService });
       registerPhase4Routes(appCtx, { whatsappAdapter, orchestrator });
+      registerCasesRoutes(appCtx, { caseService });
 
       options.registerExtraRoutes?.(appCtx);
 
@@ -230,6 +246,7 @@ export async function createFullServer(
         aiEngine,
         evalService,
         orchestrator,
+        caseService,
         templateDispatchService,
         emailAdapter,
         whatsappAdapter,

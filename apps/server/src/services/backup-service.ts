@@ -8,6 +8,8 @@ interface BackupPayload {
   guidelines: Record<string, unknown>[];
   templates: Record<string, unknown>[];
   guideline_eval_cases: Record<string, unknown>[];
+  legal_cases?: Record<string, unknown>[];
+  case_reminders?: Record<string, unknown>[];
   configs: Record<string, unknown>[];
   conversations?: Record<string, unknown>[];
   messages?: Record<string, unknown>[];
@@ -32,6 +34,8 @@ export class BackupService {
       guidelines: this.db.all("SELECT * FROM guidelines"),
       templates: this.db.all("SELECT * FROM templates"),
       guideline_eval_cases: this.db.all("SELECT * FROM guideline_eval_cases"),
+      legal_cases: this.db.all("SELECT * FROM legal_cases"),
+      case_reminders: this.db.all("SELECT * FROM case_reminders"),
       configs: this.db.all("SELECT * FROM configs WHERE key NOT LIKE 'secret:%'"),
     };
 
@@ -261,6 +265,60 @@ export class BackupService {
           String(msg["delivery_status"] ?? "sent"),
           (msg["queue_item_id"] as string | null) ?? null,
           String(msg["created_at"]),
+        );
+      }
+
+      for (const lc of payload.legal_cases ?? []) {
+        this.db.run(
+          `INSERT INTO legal_cases
+           (id, client_id, title, cnj_number, court, datajud_alias, area, status, opposing_party, notes, last_movement_text, last_movement_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             cnj_number = excluded.cnj_number,
+             court = excluded.court,
+             status = excluded.status,
+             last_movement_text = excluded.last_movement_text,
+             last_movement_at = excluded.last_movement_at,
+             updated_at = excluded.updated_at`,
+          String(lc["id"]),
+          (lc["client_id"] as string | null) ?? null,
+          String(lc["title"]),
+          (lc["cnj_number"] as string | null) ?? null,
+          (lc["court"] as string | null) ?? null,
+          (lc["datajud_alias"] as string | null) ?? null,
+          (lc["area"] as string | null) ?? null,
+          String(lc["status"] ?? "active"),
+          (lc["opposing_party"] as string | null) ?? null,
+          (lc["notes"] as string | null) ?? null,
+          (lc["last_movement_text"] as string | null) ?? null,
+          (lc["last_movement_at"] as string | null) ?? null,
+          String(lc["created_at"]),
+          String(lc["updated_at"]),
+        );
+      }
+
+      for (const rem of payload.case_reminders ?? []) {
+        this.db.run(
+          `INSERT INTO case_reminders
+           (id, case_id, title, due_at, kind, notes, completed, completed_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             due_at = excluded.due_at,
+             completed = excluded.completed,
+             completed_at = excluded.completed_at,
+             updated_at = excluded.updated_at`,
+          String(rem["id"]),
+          String(rem["case_id"]),
+          String(rem["title"]),
+          String(rem["due_at"]),
+          String(rem["kind"] ?? "deadline"),
+          (rem["notes"] as string | null) ?? null,
+          Number(rem["completed"] ?? 0),
+          (rem["completed_at"] as string | null) ?? null,
+          String(rem["created_at"]),
+          String(rem["updated_at"]),
         );
       }
 

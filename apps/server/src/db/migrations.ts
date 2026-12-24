@@ -226,6 +226,45 @@ export const MIGRATIONS: readonly Migration[] = [
         ON outbound_queue(channel, status, sent_at);
     `,
   },
+  {
+    version: 6,
+    name: "006_legal_cases",
+    sql: `
+      CREATE TABLE IF NOT EXISTS legal_cases (
+        id TEXT PRIMARY KEY,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        cnj_number TEXT,
+        court TEXT,
+        datajud_alias TEXT,
+        area TEXT,
+        status TEXT NOT NULL CHECK(status IN ('active', 'archived', 'closed')) DEFAULT 'active',
+        opposing_party TEXT,
+        notes TEXT,
+        last_movement_text TEXT,
+        last_movement_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_legal_cases_client ON legal_cases(client_id);
+      CREATE INDEX IF NOT EXISTS idx_legal_cases_status ON legal_cases(status, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS case_reminders (
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES legal_cases(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        due_at TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('deadline', 'hearing', 'meeting', 'task')) DEFAULT 'deadline',
+        notes TEXT,
+        completed INTEGER NOT NULL DEFAULT 0,
+        completed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_case_reminders_case ON case_reminders(case_id, due_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_case_reminders_due ON case_reminders(completed, due_at ASC);
+    `,
+  },
 ];
 
 export function runMigrations(db: DatabaseDriver): number[] {

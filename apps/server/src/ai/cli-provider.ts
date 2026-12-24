@@ -1,0 +1,365 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  AIDecisionSchema,
+  type AIDecision,
+  type CliToolId,
+  type CliToolStatus,
+} from "@newrome/shared";
+import type { ConversationTurn } from "./ai-engine.js";
+
+export interface CliToolSpec {
+  id: CliToolId;
+  label: string;
+  command: string;
+  loginCommand: string;
+  subscriptionHint: string;
+  buildArgs: (model: string) => string[];
+}
+
+export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
+  gemini: {
+    id: "gemini",
+    label: "Gemini CLI (Google)",
+    command: "gemini",
+    loginCommand: "gemini",
+    subscriptionHint: "Conta Google / Google AI Pro / Code Assist",
+    buildArgs: (model) => {
+      const clean = model.trim();
+      const args: string[] = [];
+      if (clean && clean !== "default") {
+        args.push("--model", clean);
+      }
+      args.push("-p", "Siga exatamente as instruções enviadas via entrada padrão (stdin).");
+      return args;
+    },
+  },
+  claude: {
+    id: "claude",
+    label: "Claude Code (Anthropic)",
+    command: "claude",
+    loginCommand: "claude login",
+    subscriptionHint: "Assinatura Claude Pro / Max",
+    buildArgs: (model) => {
+      const clean = model.trim();
+      const args = ["-p", "--output-format", "json"];
+      if (clean && clean !== "default") {
+        args.push("--model", clean);
+      }
+      return args;
+    },
+  },
+  codex: {
+    id: "codex",
+    label: "Codex CLI (OpenAI)",
+    command: "codex",
+    loginCommand: "codex login",
+    subscriptionHint: "Assinatura ChatGPT Plus / Pro",
+    buildArgs: (model) => {
+      const clean = model.trim();
+      const args = ["exec"];
+      if (clean && clean !== "default") {
+        args.push("--model", clean);
+      }
+      args.push("-");
+      return args;
+    },
+  },
+};
+
+export interface CliExecResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+}
+
+export type CliCommandRunner = (params: {
+  executable: string;
+  args: string[];
+  stdin: string;
+  timeoutMs: number;
+}) => Promise<CliExecResult>;
+
+export function resolveExecutableInPath(
+  command: string,
+  envPath = process.env["PATH"] ?? "",
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  if (!/^[a-z0-9_-]+$/i.test(command)) {
+    return null;
+  }
+  const delimiter = platform === "win32" ? ";" : ":";
+  const dirs = envPath
+    .split(delimiter)
+    .map((d) => d.trim())
+    .filter(Boolean);
+  const extensions = platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
+
+  for (const dir of dirs) {
+    for (const ext of extensions) {
+      const candidate = path.join(dir, `${command}${ext}`);
+      try {
+        fs.accessSync(candidate, platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK);
+        const stat = fs.statSync(candidate);
+        if (stat.isFile()) {
+          return candidate;
+        }
+      } catch {
+        // continue searching PATH
+      }
+    }
+  }
+  return null;
+}
+
+export function detectCliTools(
+  envPath = process.env["PATH"] ?? "",
+  platform: NodeJS.Platform = process.platform,
+): CliToolStatus[] {
+  return (Object.values(CLI_TOOL_SPECS) as CliToolSpec[]).map((spec) => ({
+    id: spec.id,
+    label: spec.label,
+    command: spec.command,
+    available: resolveExecutableInPath(spec.command, envPath, platform) !== null,
+    loginCommand: spec.loginCommand,
+    subscriptionHint: spec.subscriptionHint,
+  }));
+}
+
+export const defaultCliCommandRunner: CliCommandRunner = ({
+  executable,
+  args,
+  stdin,
+  timeoutMs,
+}) => {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, {
+      stdio: ["pipe", "pipe", "pipe"],
+      shell: false,
+      windowsHide: true,
+    });
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill("SIGTERM");
+      reject(new Error(`CLI execution timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+
+    child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
+
+    child.on("close", (exitCode) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        exitCode,
+      });
+    });
+
+    child.stdin.write(stdin, "utf8");
+    child.stdin.end();
+  });
+};
+
+export function unwrapCliStdout(tool: CliToolId, rawStdout: string): string {
+  const trimmed = rawStdout.trim();
+  if (!trimmed) return "";
+
+  // Claude Code `--output-format json` wraps the assistant text in `{ type: "result", result: "..." }`
+  if (tool === "claude") {
+    try {
+      const parsed = JSON.parse(trimmed) as { result?: unknown; is_error?: boolean };
+      if (parsed && typeof parsed === "object" && typeof parsed.result === "string") {
+        if (parsed.is_error) {
+          throw new Error(parsed.result);
+        }
+        return parsed.result.trim();
+      }
+    } catch (err) {
+      if (err instanceof Error && !err.message.includes("JSON")) {
+        throw err;
+      }
+    }
+  }
+
+  return trimmed;
+}
+
+export function extractJsonFromText(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error("CLI returned empty output");
+  }
+
+  // 1. Direct JSON
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    // try fenced or embedded JSON
+  }
+
+  // 2. Markdown ```json ... ``` block
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch?.[1]) {
+    try {
+      return JSON.parse(fenceMatch[1].trim());
+    } catch {
+      // fall through to balanced brace scan
+    }
+  }
+
+  // 3. Balanced top-level `{ ... }` scan
+  const startIdx = trimmed.indexOf("{");
+  if (startIdx >= 0) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = startIdx; i < trimmed.length; i += 1) {
+      const ch = trimmed[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          const slice = trimmed.slice(startIdx, i + 1);
+          return JSON.parse(slice);
+        }
+      }
+    }
+  }
+
+  throw new Error("Could not extract valid JSON from CLI output");
+}
+
+function buildCliDecisionPrompt(system: string, messages: ConversationTurn[]): string {
+  const transcript = messages
+    .map((m) => `${m.role === "user" ? "CLIENTE" : "ASSISTENTE"}: ${m.content}`)
+    .join("\n\n");
+
+  return [
+    system,
+    "",
+    "FORMATO OBRIGATÓRIO DE SAÍDA:",
+    "Responda APENAS com um objeto JSON válido (sem explicações antes ou depois), seguindo exatamente este contrato:",
+    '{"action":"reply"|"draft"|"ignore"|"escalate","confidence":0.0,"matchedGuidelineIds":[],"replyText":"texto ou null","reason":"motivo curto"}',
+    "",
+    "<<<CONVERSA>>>",
+    transcript,
+    "<<<FIM_CONVERSA>>>",
+  ].join("\n");
+}
+
+export async function runCliDecision(params: {
+  cliTool: CliToolId;
+  model: string;
+  system: string;
+  messages: ConversationTurn[];
+  timeoutMs: number;
+  runner?: CliCommandRunner;
+}): Promise<{ output: AIDecision; inputTokens: number; outputTokens: number }> {
+  const spec = CLI_TOOL_SPECS[params.cliTool];
+  if (!spec) {
+    throw new Error(`Unsupported CLI tool: ${String(params.cliTool)}`);
+  }
+
+  const executable =
+    params.runner !== undefined ? spec.command : resolveExecutableInPath(spec.command);
+  if (!executable) {
+    throw new Error(
+      `CLI "${spec.command}" not found in PATH. Install it and run "${spec.loginCommand}" first.`,
+    );
+  }
+
+  const runner = params.runner ?? defaultCliCommandRunner;
+  const prompt = buildCliDecisionPrompt(params.system, params.messages);
+  const res = await runner({
+    executable,
+    args: spec.buildArgs(params.model),
+    stdin: prompt,
+    timeoutMs: params.timeoutMs,
+  });
+
+  if (res.exitCode !== 0) {
+    const detail = (res.stderr || res.stdout).trim().slice(0, 300);
+    throw new Error(
+      `CLI "${spec.command}" exited with code ${res.exitCode ?? "null"}${detail ? `: ${detail}` : ""}`,
+    );
+  }
+
+  const unwrapped = unwrapCliStdout(params.cliTool, res.stdout);
+  const json = extractJsonFromText(unwrapped);
+  const parsed = AIDecisionSchema.safeParse(json);
+  if (!parsed.success) {
+    throw new Error(`CLI JSON failed schema validation: ${parsed.error.issues[0]?.message ?? ""}`);
+  }
+
+  return {
+    output: parsed.data,
+    inputTokens: 0,
+    outputTokens: 0,
+  };
+}
+
+export async function runCliPlainText(params: {
+  cliTool: CliToolId;
+  model: string;
+  system: string;
+  userPrompt: string;
+  timeoutMs: number;
+  runner?: CliCommandRunner;
+}): Promise<string> {
+  const spec = CLI_TOOL_SPECS[params.cliTool];
+  const executable =
+    params.runner !== undefined ? spec.command : resolveExecutableInPath(spec.command);
+  if (!executable) {
+    throw new Error(
+      `CLI "${spec.command}" not found in PATH. Install it and run "${spec.loginCommand}" first.`,
+    );
+  }
+
+  const runner = params.runner ?? defaultCliCommandRunner;
+  const fullPrompt = `${params.system}\n\n${params.userPrompt}`;
+  const res = await runner({
+    executable,
+    args: spec.buildArgs(params.model),
+    stdin: fullPrompt,
+    timeoutMs: params.timeoutMs,
+  });
+
+  if (res.exitCode !== 0) {
+    const detail = (res.stderr || res.stdout).trim().slice(0, 300);
+    throw new Error(
+      `CLI "${spec.command}" exited with code ${res.exitCode ?? "null"}${detail ? `: ${detail}` : ""}`,
+    );
+  }
+
+  return unwrapCliStdout(params.cliTool, res.stdout);
+}

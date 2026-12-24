@@ -25,7 +25,7 @@ export function estimateCostUsd(
   inputTokens: number,
   outputTokens: number,
 ): number {
-  if (provider === "ollama") {
+  if (provider === "ollama" || provider === "cli") {
     return 0;
   }
   const lowerModel = model.toLowerCase();

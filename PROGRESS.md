@@ -2,43 +2,44 @@
 
 ## Status Geral
 
-| Fase     | Descrição                                                        | Status    | Testes         |
-| -------- | ---------------------------------------------------------------- | --------- | -------------- |
-| Fase 1   | Base, Persistência, Segurança e API Autenticada                  | Concluída | 18/18 passando |
-| Fase 2   | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria | Concluída | 31/31 passando |
-| Fase 3   | Canal E-mail e Gatilhos Seguros                                  | Concluída | 39/39 passando |
-| Fase 4   | Canal WhatsApp via Baileys v7                                    | Concluída | 47/47 passando |
-| Fase 5   | Interface Web Moderna (`@newrome/web`)                           | Concluída | 51/51 passando |
-| Fase 6   | Shell Desktop Electron (`@newrome/desktop`) e Documentação       | Concluída | 55/55 passando |
-| Sprint 1 | Blindagem de Produção (P0 + Segurança P1)                        | Concluída | 59/59 passando |
-| Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                 | Concluída | 65/65 passando |
-| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)    | Concluída | 72/72 passando |
-| v2.0-RC  | Plano Conjunto Engenharia + Design (Frentes A, B e C)            | Concluída | 82/82 passando |
-| v2.0 GA  | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial  | Concluída | 93/93 passando |
+| Fase     | Descrição                                                            | Status    | Testes           |
+| -------- | -------------------------------------------------------------------- | --------- | ---------------- |
+| Fase 1   | Base, Persistência, Segurança e API Autenticada                      | Concluída | 18/18 passando   |
+| Fase 2   | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria     | Concluída | 31/31 passando   |
+| Fase 3   | Canal E-mail e Gatilhos Seguros                                      | Concluída | 39/39 passando   |
+| Fase 4   | Canal WhatsApp via Baileys v7                                        | Concluída | 47/47 passando   |
+| Fase 5   | Interface Web Moderna (`@newrome/web`)                               | Concluída | 51/51 passando   |
+| Fase 6   | Shell Desktop Electron (`@newrome/desktop`) e Documentação           | Concluída | 55/55 passando   |
+| Sprint 1 | Blindagem de Produção (P0 + Segurança P1)                            | Concluída | 59/59 passando   |
+| Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                     | Concluída | 65/65 passando   |
+| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)        | Concluída | 72/72 passando   |
+| v2.0-RC  | Plano Conjunto Engenharia + Design (Frentes A, B e C)                | Concluída | 82/82 passando   |
+| v2.0 GA  | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial      | Concluída | 93/93 passando   |
+| v2.1     | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor | Concluída | 100/100 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-- `npm run test:coverage`: **34 arquivos, 93/93 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **67.65% Stmts | 57.28% Branch | 60.45% Funcs | 69.24% Lines**
+- `npm run test:coverage`: **37 arquivos, 100/100 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **65.63% Stmts | 54.97% Branch | 57.79% Funcs | 67.28% Lines**
   - `apps/server/src/db`: **100%**
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
-  - `packages/shared/src/schemas`: **94.64% Stmts**
+  - `apps/server/src/services/settings-service.ts`: **97.77% Stmts**
   - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
-  - `apps/server/src/services/settings-service.ts`: **95.23% Stmts**
   - `apps/server/src/ai/post-validator.ts`: **95.23% Stmts / 93.33% Branch**
-  - `apps/server/src/services/backup-service.ts`: **92.42% Stmts**
+  - `packages/shared/src/schemas`: **92.95% Stmts**
   - `apps/desktop/src/tray-support.ts`: **92.30% Stmts / 100% Funcs**
   - `apps/server/src/services/conversation-service.ts`: **92.18% Stmts**
   - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
+  - `apps/server/src/services/backup-service.ts`: **90.00% Stmts**
   - `apps/server/src/services/guideline-service.ts`: **89.61% Stmts**
-  - `apps/server/src/services/client-service.ts`: **89.43% Stmts / 91.79% Lines**
+  - `apps/server/src/services/client-service.ts`: **89.51% Stmts / 91.85% Lines**
   - `apps/server/src/services/csv-service.ts`: **87.30% Stmts**
+  - `apps/server/src/ai/ai-engine.ts`: **83.67% Stmts / 84.21% Lines**
   - `apps/server/src/channels/email-filters.ts`: **83.14% Stmts**
-  - `apps/server/src/services/template-dispatch-service.ts`: **81.96% Stmts / 89.09% Lines**
-  - `apps/web/src/pages`: **59.53% Stmts / 60.51% Lines** (`TemplatesPage` 75.16%, `CopilotPage` 72.34%, `ConversationsPage` 71.69%)
+  - `apps/server/src/services/case-service.ts`: **72.67% Stmts / 76.07% Lines**
 
 ---
 
@@ -180,3 +181,22 @@
   - `TemplatesPage`: consulta automática `checkColdWhatsAppContacts()` exibindo aviso âmbar anti-ban no `ConfirmModal` antes de disparos em lote para contatos frios no WhatsApp.
   - Cobertura de testes UI adicionada em `apps/web/src/pages/ga.test.tsx` (6 novos cenários cobrindo presets 1-clique, auditoria, copiloto, LGPD, anti-ban frio e ROI).
 - **Validação Final v2.0 GA:** `npm run check` e `npm run test:coverage` com **exit code 0** (**34/34 arquivos, 93/93 testes**, **67.65% Stmts / 69.24% Lines**).
+
+---
+
+## v2.1 — Orientação Estratégica, IA por Assinatura (CLI Oficial) e Núcleo Jurídico Leve
+
+- **Estratégia de Produto (`PRODUCT_STRATEGY.md` + `README.md`):**
+  - Formalizada a orientação para advogados iniciantes e pequenos escritórios (simplicidade, economia e local-first), arquitetura Free Desktop vs Plano VPS 24h, horizonte de multiusuário/RBAC (fora do MVP) e estratégia de produtos satélites independentes (_Jurisprudência Nacional_ e _Minutas Pro_) com descontos/campanhas periódicas para clientes da base NewRome.
+- **IA por Assinatura via CLI Oficial (`apps/server/src/ai/cli-provider.ts` + `SettingsPage.tsx`):**
+  - Novo provedor `"cli"` permitindo reutilizar o login de assinaturas autenticadas localmente (`gemini`, `claude`, `codex`) sem API Key e sem cobrança por token (`estimatedCostUsd = 0`), mantendo mascaramento de PII ativo.
+  - Whitelist estrita de executáveis (sem `shell: true`), leitura via `stdin`, extração robusta de JSON/envelope Claude e endpoint `GET /api/ai/cli-status` para detecção automática das CLIs instaladas na máquina + presets de 1 clique em Configurações.
+  - Coberto por `apps/server/src/ai/cli-provider.test.ts` e `apps/web/src/pages/v21.test.tsx`.
+- **Casos (CNJ), Prazos Informados, DataJud e Tradutor de "Juridiquês" (`006_legal_cases`, `case-service.ts`, `cases-routes.ts`, `CasesPage.tsx`):**
+  - Migração `006_legal_cases` (`legal_cases` + `case_reminders`), integrada também ao Backup Criptografado e ao Dossiê LGPD do cliente.
+  - Normalização de número CNJ de 20 dígitos + detecção automática de tribunal e alias oficial da API pública do DataJud (`TJ*`, `TRF1–6`, `TRT1–24`, `STJ`, `STF`).
+  - Sincronização opcional de última movimentação via DataJud (CNJ) (`POST /api/cases/:id/sync-datajud`) com chave pública opcional salva no `SecretStore`.
+  - Tradutor de "Juridiquês" (`POST /api/cases/:id/translate-update`) convertendo movimentações técnicas em mensagem humana e enviando direto como rascunho na **Fila do Copiloto** (`WhatsApp` ou `E-mail`) pronto para aprovação em 1 clique.
+  - Agenda de prazos/lembretes informados manualmente com faixa de próximos vencimentos e destaque para atrasados.
+  - Coberto por `apps/server/src/services/case-service.test.ts` e `apps/web/src/pages/v21.test.tsx`.
+- **Validação Final v2.1:** `npm run check` e `npm run test:coverage` com **exit code 0** (**37/37 arquivos, 100/100 testes**, **65.63% Stmts / 67.28% Lines**).

@@ -12,6 +12,7 @@ import {
 import type { DatabaseDriver } from "../db/driver.js";
 import type { GuidelineService } from "../services/guideline-service.js";
 import { SECRET_NAMES, type SettingsService } from "../services/settings-service.js";
+import { runCliDecision, runCliPlainText, type CliCommandRunner } from "./cli-provider.js";
 import { estimateCostUsd } from "./cost-estimator.js";
 import { maskPii } from "./pii-masker.js";
 import { validateReply } from "./post-validator.js";
@@ -151,6 +152,7 @@ export function buildSystemPrompt(guidelines: readonly Guideline[]): string {
 export class AIEngine {
   private readonly modelFactory: ModelFactory;
   private readonly generateDecision: GenerateDecisionFn;
+  private readonly cliRunner?: CliCommandRunner;
 
   constructor(
     private readonly db: DatabaseDriver,
@@ -159,10 +161,12 @@ export class AIEngine {
     options?: {
       modelFactory?: ModelFactory;
       generateDecision?: GenerateDecisionFn;
+      cliRunner?: CliCommandRunner;
     },
   ) {
     this.modelFactory = options?.modelFactory ?? defaultModelFactory;
     this.generateDecision = options?.generateDecision ?? defaultGenerateDecision;
+    this.cliRunner = options?.cliRunner;
   }
 
   async evaluate(input: AIEvaluateInput): Promise<AIEvaluateResult> {
@@ -196,19 +200,27 @@ export class AIEngine {
     ];
 
     try {
-      const model = this.modelFactory({
-        provider: settings.ai.provider,
-        model: settings.ai.model,
-        apiKey,
-        baseUrl: settings.ai.baseUrl,
-      });
-
-      const response = await this.generateDecision({
-        model,
-        system,
-        messages,
-        timeoutMs: settings.ai.timeoutMs,
-      });
+      const response =
+        settings.ai.provider === "cli"
+          ? await runCliDecision({
+              cliTool: settings.ai.cliTool ?? "gemini",
+              model: settings.ai.model,
+              system,
+              messages,
+              timeoutMs: settings.ai.timeoutMs,
+              runner: this.cliRunner,
+            })
+          : await this.generateDecision({
+              model: this.modelFactory({
+                provider: settings.ai.provider,
+                model: settings.ai.model,
+                apiKey,
+                baseUrl: settings.ai.baseUrl,
+              }),
+              system,
+              messages,
+              timeoutMs: settings.ai.timeoutMs,
+            });
 
       let decision: AIDecision = response.output;
       let guardrailBlocked = false;
@@ -324,19 +336,36 @@ export class AIEngine {
     const provider = override?.provider ?? settings.ai.provider;
     const modelName = override?.model ?? settings.ai.model;
     const baseUrl = override?.baseUrl !== undefined ? override.baseUrl : settings.ai.baseUrl;
+    const cliTool = override?.cliTool ?? settings.ai.cliTool ?? "gemini";
     const apiKey =
       override?.apiKey !== undefined
         ? override.apiKey
         : this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
 
     try {
-      const model = this.modelFactory({ provider, model: modelName, apiKey, baseUrl });
-      await this.generateDecision({
-        model,
-        system: "Responda com action='ignore', confidence=1, reason='healthcheck', replyText=null.",
-        messages: [{ role: "user", content: "ping" }],
-        timeoutMs: Math.min(settings.ai.timeoutMs, 15000),
-      });
+      const healthSystem =
+        "Responda com action='ignore', confidence=1, reason='healthcheck', replyText=null.";
+      const healthMessages: ConversationTurn[] = [{ role: "user", content: "ping" }];
+      const timeoutMs = Math.min(settings.ai.timeoutMs, 20000);
+
+      if (provider === "cli") {
+        await runCliDecision({
+          cliTool,
+          model: modelName,
+          system: healthSystem,
+          messages: healthMessages,
+          timeoutMs,
+          runner: this.cliRunner,
+        });
+      } else {
+        const model = this.modelFactory({ provider, model: modelName, apiKey, baseUrl });
+        await this.generateDecision({
+          model,
+          system: healthSystem,
+          messages: healthMessages,
+          timeoutMs,
+        });
+      }
       return { ok: true, message: "Connection successful", model: modelName, provider };
     } catch (error) {
       return {
@@ -346,6 +375,38 @@ export class AIEngine {
         provider,
       };
     }
+  }
+
+  async generatePlainText(system: string, userPrompt: string): Promise<string> {
+    const settings = this.settingsService.getSettings();
+    const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
+    const shouldMask = settings.ai.piiMaskingEnabled && settings.ai.provider !== "ollama";
+    const safePrompt = shouldMask ? maskPii(userPrompt).maskedText : userPrompt;
+
+    if (settings.ai.provider === "cli") {
+      return runCliPlainText({
+        cliTool: settings.ai.cliTool ?? "gemini",
+        model: settings.ai.model,
+        system,
+        userPrompt: safePrompt,
+        timeoutMs: settings.ai.timeoutMs,
+        runner: this.cliRunner,
+      });
+    }
+
+    const model = this.modelFactory({
+      provider: settings.ai.provider,
+      model: settings.ai.model,
+      apiKey,
+      baseUrl: settings.ai.baseUrl,
+    });
+    const result = await generateText({
+      model,
+      system,
+      prompt: safePrompt,
+      abortSignal: AbortSignal.timeout(settings.ai.timeoutMs),
+    });
+    return result.text.trim();
   }
 
   private recordAudit(entry: Omit<AIAuditLog, "id" | "promptVersion" | "createdAt">): AIAuditLog {

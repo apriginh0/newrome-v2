@@ -2,26 +2,38 @@ import type {
   AIAuditLog,
   AIAuditSummary,
   AppSettings,
+  CaseReminder,
   ChannelState,
+  CliToolId,
+  CliToolStatus,
   Client,
   Conversation,
+  CreateCaseReminder,
   CreateClient,
   CreateGuideline,
   CreateGuidelineEvalCase,
+  CreateLegalCase,
   CreateTemplate,
   CsvImportResult,
+  DatajudSyncResult,
   EncryptedBackupEnvelope,
   Guideline,
   GuidelineEvalCase,
   GuidelineEvalResult,
+  LegalCase,
+  LegalCaseStatus,
   Message,
   PendingDraft,
   PlanCapabilities,
   RetentionRunResult,
   Template,
   TemplateDispatchLog,
+  TranslateMovementRequest,
+  TranslateMovementResponse,
+  UpdateCaseReminder,
   UpdateClient,
   UpdateGuideline,
+  UpdateLegalCase,
   UpdateSettings,
   UpdateTemplate,
   WsEvent,
@@ -233,8 +245,65 @@ export class ApiClient {
     model?: string;
     baseUrl?: string;
     apiKey?: string;
+    cliTool?: CliToolId;
   }): Promise<{ ok: boolean; message: string }> {
     return this.request("/api/ai/test", { method: "POST", body: JSON.stringify(payload ?? {}) });
+  }
+  getCliToolsStatus(): Promise<{ tools: CliToolStatus[] }> {
+    return this.request("/api/ai/cli-status");
+  }
+
+  // Legal Cases & Reminders
+  listCases(params?: {
+    search?: string;
+    status?: LegalCaseStatus;
+    clientId?: string;
+  }): Promise<LegalCase[]> {
+    const qs = new URLSearchParams();
+    if (params?.search?.trim()) qs.set("search", params.search.trim());
+    if (params?.status) qs.set("status", params.status);
+    if (params?.clientId) qs.set("clientId", params.clientId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/cases${suffix}`);
+  }
+  createCase(data: CreateLegalCase): Promise<LegalCase> {
+    return this.request("/api/cases", { method: "POST", body: JSON.stringify(data) });
+  }
+  updateCase(id: string, data: UpdateLegalCase): Promise<LegalCase> {
+    return this.request(`/api/cases/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+  deleteCase(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/cases/${id}`, { method: "DELETE" });
+  }
+  syncCaseDatajud(id: string): Promise<DatajudSyncResult> {
+    return this.request(`/api/cases/${id}/sync-datajud`, { method: "POST" });
+  }
+  translateCaseMovement(
+    id: string,
+    payload: TranslateMovementRequest,
+  ): Promise<TranslateMovementResponse> {
+    return this.request(`/api/cases/${id}/translate-update`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+  listCaseReminders(caseId: string): Promise<CaseReminder[]> {
+    return this.request(`/api/cases/${caseId}/reminders`);
+  }
+  createCaseReminder(caseId: string, data: CreateCaseReminder): Promise<CaseReminder> {
+    return this.request(`/api/cases/${caseId}/reminders`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+  listUpcomingReminders(days = 14): Promise<CaseReminder[]> {
+    return this.request(`/api/reminders/upcoming?days=${days}`);
+  }
+  updateCaseReminder(id: string, data: UpdateCaseReminder): Promise<CaseReminder> {
+    return this.request(`/api/reminders/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+  deleteCaseReminder(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/reminders/${id}`, { method: "DELETE" });
   }
   listDrafts(status?: PendingDraft["status"]): Promise<PendingDraft[]> {
     const qs = status ? `?status=${status}` : "";

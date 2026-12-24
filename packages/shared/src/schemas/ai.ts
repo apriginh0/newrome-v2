@@ -6,8 +6,22 @@ export const AIProviderTypeSchema = z.enum([
   "anthropic",
   "openai-compatible",
   "ollama",
+  "cli",
 ]);
 export type AIProviderType = z.infer<typeof AIProviderTypeSchema>;
+
+export const CliToolIdSchema = z.enum(["claude", "gemini", "codex"]);
+export type CliToolId = z.infer<typeof CliToolIdSchema>;
+
+export const CliToolStatusSchema = z.object({
+  id: CliToolIdSchema,
+  label: z.string(),
+  command: z.string(),
+  available: z.boolean(),
+  loginCommand: z.string(),
+  subscriptionHint: z.string(),
+});
+export type CliToolStatus = z.infer<typeof CliToolStatusSchema>;
 
 export const OperationModeSchema = z.enum(["simulation", "copilot", "autonomous", "hybrid"]);
 export type OperationMode = z.infer<typeof OperationModeSchema>;
@@ -114,5 +128,6 @@ export const AITestConnectionRequestSchema = z.object({
   model: z.string().trim().min(1).max(120).optional(),
   baseUrl: z.string().trim().max(500).optional(),
   apiKey: z.string().trim().max(500).optional(),
+  cliTool: CliToolIdSchema.optional(),
 });
 export type AITestConnectionRequest = z.infer<typeof AITestConnectionRequestSchema>;

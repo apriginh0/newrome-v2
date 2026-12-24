@@ -8,6 +8,7 @@
     "copilot": "Copiloto",
     "audit": "Simulação e Auditoria",
     "conversations": "Conversas",
+    "cases": "Casos e Prazos",
     "guidelines": "Orientações",
     "templates": "Templates",
     "clients": "Clientes",
@@ -373,6 +374,59 @@
       "outlookHint": "Outlook/Microsoft 365 usa STARTTLS na porta 587. Habilite IMAP e Autenticação SMTP nas configurações da conta.",
       "zohoHint": "Zoho Mail requer IMAP habilitado nas preferências de e-mail e Senha Específica de Aplicativo se houver 2FA.",
       "icloudHint": "iCloud Mail exige uma Senha Específica de App gerada em appleid.apple.com."
-    }
+    },
+    "cliProviderOption": "Assinatura via CLI oficial (sem pagar por token)",
+    "cliTool": "CLI oficial autenticada nesta máquina",
+    "cliNotice": "Usa o login da sua assinatura já autenticada no terminal desta máquina (sem API Key e sem cobrança por token). Execute o comando de login no terminal uma vez e respeite os Termos de Uso e limites do seu plano.",
+    "cliInstalled": "Instalada",
+    "cliNotFound": "Não encontrada",
+    "cliLoginHint": "Login:",
+    "datajudApiKey": "Chave pública DataJud (CNJ — opcional)",
+    "datajudHint": "Solicite gratuitamente na Wiki do DataJud (CNJ) para sincronizar últimas movimentações de processos CNJ."
+  },
+  "cases": {
+    "title": "Casos e Prazos",
+    "newCase": "Novo Caso",
+    "editCase": "Editar Caso",
+    "caseTitle": "Título do caso / ação",
+    "cnjNumber": "Número CNJ (20 dígitos, opcional)",
+    "court": "Tribunal (detectado automaticamente pelo CNJ)",
+    "area": "Área (ex.: Cível, Trabalhista, Família)",
+    "client": "Cliente vinculado",
+    "noClient": "Sem cliente vinculado",
+    "opposingParty": "Parte contrária",
+    "notes": "Notas internas do caso",
+    "status": {
+      "active": "Ativo",
+      "archived": "Arquivado",
+      "closed": "Encerrado"
+    },
+    "upcomingTitle": "Próximos prazos e lembretes (14 dias)",
+    "upcomingEmpty": "Nenhum prazo ou lembrete pendente para os próximos dias.",
+    "overdue": "Atrasado",
+    "savedToast": "Caso salvo.",
+    "deletedToast": "Caso excluído.",
+    "emptyTitle": "Nenhum caso cadastrado",
+    "emptyDescription": "Cadastre seus processos (com ou sem CNJ), registre prazos informados e traduza andamentos para enviar no Copiloto.",
+    "deleteConfirmTitle": "Excluir caso?",
+    "deleteConfirmMessage": "O caso e todos os seus prazos/lembretes serão removidos permanentemente.",
+    "syncDatajud": "Sincronizar DataJud (CNJ)",
+    "translatorTitle": "Tradutor de Juridiquês → Copiloto",
+    "movementPlaceholder": "Cole aqui o andamento técnico (ex.: Conclusos para despacho, Juntada de contestação...) ou clique em Sincronizar DataJud.",
+    "translateOnly": "Traduzir para o cliente",
+    "translateAndDraft": "Traduzir e enviar ao Copiloto",
+    "translatedPreview": "Mensagem sugerida em linguagem simples:",
+    "draftCreatedToast": "Rascunho traduzido enviado para a Fila do Copiloto!",
+    "remindersTitle": "Prazos e Lembretes (informados manualmente)",
+    "remindersDisclaimer": "Lembretes informados manualmente. Sempre confira prazos fatais nos diários oficiais e sistemas do tribunal.",
+    "reminderTitle": "Descrição do prazo / lembrete",
+    "reminderKind": {
+      "deadline": "Prazo",
+      "hearing": "Audiência",
+      "meeting": "Reunião",
+      "task": "Tarefa"
+    },
+    "addReminder": "Adicionar lembrete",
+    "reminderSaved": "Lembrete adicionado."
   }
 }

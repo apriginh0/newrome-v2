@@ -475,7 +475,7 @@ export class OrchestratorService {
   private createDraft(input: {
     conversationId: string;
     channel: ChannelType;
-    incomingMessageId: string;
+    incomingMessageId: string | null;
     subject: string | null;
     inReplyTo: string | null;
     referencesHeader: string | null;
@@ -522,6 +522,29 @@ export class OrchestratorService {
     });
     this.onDraftCreatedHook?.(draft);
     return draft;
+  }
+
+  createProactiveDraft(input: {
+    conversationId: string;
+    channel: ChannelType;
+    subject: string | null;
+    suggestedReply: string;
+    reason: string;
+    confidence?: number;
+  }): PendingDraft {
+    return this.createDraft({
+      conversationId: input.conversationId,
+      channel: input.channel,
+      incomingMessageId: null,
+      subject: input.subject,
+      inReplyTo: null,
+      referencesHeader: null,
+      suggestedReply: input.suggestedReply,
+      confidence: input.confidence ?? 0.9,
+      action: "draft",
+      reason: input.reason,
+      matchedGuidelineIds: [],
+    });
   }
 
   listDrafts(status?: PendingDraftStatus): PendingDraft[] {

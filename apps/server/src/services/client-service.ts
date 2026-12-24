@@ -289,6 +289,7 @@ export class ClientService {
   exportDossier(id: string): {
     exportedAt: string;
     client: Client;
+    cases: Record<string, unknown>[];
     conversations: Array<{
       conversation: Record<string, unknown>;
       messages: Record<string, unknown>[];
@@ -319,9 +320,15 @@ export class ClientService {
       id,
     );
 
+    const cases = this.db.all<Record<string, unknown>>(
+      "SELECT * FROM legal_cases WHERE client_id = ? ORDER BY updated_at DESC",
+      client.id,
+    );
+
     return {
       exportedAt: new Date().toISOString(),
       client,
+      cases,
       conversations,
       templateDispatches,
     };

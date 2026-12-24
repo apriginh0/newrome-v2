@@ -9,6 +9,7 @@ import { ToastProvider } from "./components/ToastProvider";
 import { TokenGate } from "./components/TokenGate";
 import { ApiClient, type AuthConfig, type ServerStatus } from "./lib/api";
 import { AuditPage } from "./pages/AuditPage";
+import { CasesPage } from "./pages/CasesPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { ConversationsPage } from "./pages/ConversationsPage";
 import { CopilotPage } from "./pages/CopilotPage";
@@ -295,6 +296,13 @@ function AppShell() {
                 api={api}
                 refreshTick={conversationsTick}
                 initialConversationId={focusedConversationId}
+              />
+            )}
+            {activePage === "cases" && (
+              <CasesPage
+                api={api}
+                onDraftCreated={() => void refreshStatus()}
+                onNavigate={handleSelectPage}
               />
             )}
             {activePage === "guidelines" && <GuidelinesPage api={api} />}

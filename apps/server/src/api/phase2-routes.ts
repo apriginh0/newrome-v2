@@ -7,6 +7,7 @@ import {
   PendingDraftStatusSchema,
 } from "@newrome/shared";
 import type { AIEngine } from "../ai/ai-engine.js";
+import { detectCliTools } from "../ai/cli-provider.js";
 import { exportAuditLogsCsv } from "../services/csv-service.js";
 import type { EvalService } from "../services/eval-service.js";
 import type { OrchestratorService } from "../services/orchestrator-service.js";
@@ -50,6 +51,10 @@ export function registerPhase2Routes(
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
     }
     return deps.aiEngine.testConnection(parsed.data);
+  });
+
+  app.get("/api/ai/cli-status", async () => {
+    return { tools: detectCliTools() };
   });
 
   app.get("/api/drafts", async (req) => {

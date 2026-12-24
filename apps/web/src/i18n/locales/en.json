@@ -8,6 +8,7 @@
     "copilot": "Copilot",
     "audit": "Simulation & Audit",
     "conversations": "Conversations",
+    "cases": "Cases & Deadlines",
     "guidelines": "Guidelines",
     "templates": "Templates",
     "clients": "Clients",
@@ -373,6 +374,59 @@
       "outlookHint": "Outlook/Microsoft 365 uses STARTTLS on port 587. Make sure IMAP and Authenticated SMTP are enabled.",
       "zohoHint": "Zoho Mail requires IMAP enabled in mail preferences and an App-Specific Password if 2FA is enabled.",
       "icloudHint": "iCloud Mail requires an App-Specific Password generated at appleid.apple.com."
-    }
+    },
+    "cliProviderOption": "Official CLI Subscription (no per-token API billing)",
+    "cliTool": "Authenticated official CLI on this machine",
+    "cliNotice": "Uses your existing authenticated subscription login from an official local CLI (no API Key or per-token billing). Run the login command in your terminal once and respect your provider's Terms of Service and plan limits.",
+    "cliInstalled": "Installed",
+    "cliNotFound": "Not found",
+    "cliLoginHint": "Login:",
+    "datajudApiKey": "DataJud Public API Key (CNJ — optional)",
+    "datajudHint": "Free public API key from CNJ DataJud Wiki to sync latest court movements for CNJ case numbers."
+  },
+  "cases": {
+    "title": "Cases & Deadlines",
+    "newCase": "New Case",
+    "editCase": "Edit Case",
+    "caseTitle": "Case title",
+    "cnjNumber": "CNJ Number (20 digits, optional)",
+    "court": "Court (auto-detected from CNJ)",
+    "area": "Practice area (e.g., Civil, Labor, Family)",
+    "client": "Linked client",
+    "noClient": "No linked client",
+    "opposingParty": "Opposing party",
+    "notes": "Internal case notes",
+    "status": {
+      "active": "Active",
+      "archived": "Archived",
+      "closed": "Closed"
+    },
+    "upcomingTitle": "Upcoming deadlines & reminders (14 days)",
+    "upcomingEmpty": "No pending deadlines or reminders in the next few days.",
+    "overdue": "Overdue",
+    "savedToast": "Case saved.",
+    "deletedToast": "Case deleted.",
+    "emptyTitle": "No cases yet",
+    "emptyDescription": "Register your legal cases (with or without CNJ), track manual reminders and translate court updates into Copilot drafts.",
+    "deleteConfirmTitle": "Delete case?",
+    "deleteConfirmMessage": "This case and all its reminders will be permanently deleted.",
+    "syncDatajud": "Sync DataJud (CNJ)",
+    "translatorTitle": "Plain-Language Legal Translator → Copilot",
+    "movementPlaceholder": "Paste a court movement here or click Sync DataJud.",
+    "translateOnly": "Translate for client",
+    "translateAndDraft": "Translate & send to Copilot",
+    "translatedPreview": "Suggested plain-language client message:",
+    "draftCreatedToast": "Translated draft sent to the Copilot Queue!",
+    "remindersTitle": "Deadlines & Reminders (manual)",
+    "remindersDisclaimer": "Manually tracked reminders. Always verify official statutory deadlines in the court portal.",
+    "reminderTitle": "Reminder / deadline description",
+    "reminderKind": {
+      "deadline": "Deadline",
+      "hearing": "Hearing",
+      "meeting": "Meeting",
+      "task": "Task"
+    },
+    "addReminder": "Add reminder",
+    "reminderSaved": "Reminder added."
   }
 }

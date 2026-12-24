@@ -3,6 +3,7 @@
 Assistente de atendimento multi-canal (WhatsApp + E-mail) multiplataforma (**Windows e Linux**) com suporte a IA agnóstica (**BYOK** com presets de 1 clique ou **local via Ollama**), **Modo Copiloto / Simulação / Híbrido / Autônomo**, Inbox bidirecional, fila anti-ban com limite diário persistente e alerta de contato frio, handoff humano automático, busca FTS5 para bases grandes, importação/exportação CSV, ROI operacional, diagnóstico redigido e proteção LGPD (dossiê individual, expurgo de histórico e backup criptografado).
 
 > O projeto legado em Python/CustomTkinter permanece preservado em `../NewRome/`.
+> A visão de produto, estratégia freemium/VPS e ecossistema de produtos satélites está documentada em [`PRODUCT_STRATEGY.md`](PRODUCT_STRATEGY.md).
 
 ## Pré-requisitos
 

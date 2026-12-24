@@ -3,13 +3,14 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
-import type { AIProviderType } from "@newrome/shared";
+import type { AIProviderType, CliToolId } from "@newrome/shared";
 
 export interface ProviderConfig {
   provider: AIProviderType;
   model: string;
   apiKey?: string | null;
   baseUrl?: string | null;
+  cliTool?: CliToolId | null;
 }
 
 export type ModelFactory = (config: ProviderConfig) => LanguageModel;
@@ -47,6 +48,9 @@ export const defaultModelFactory: ModelFactory = (config) => {
         baseURL: ollamaBaseUrl,
         apiKey: apiKey ?? "ollama",
       })(config.model);
+    }
+    case "cli": {
+      throw new Error("CLI subscription provider is executed directly via cli-provider");
     }
   }
 };

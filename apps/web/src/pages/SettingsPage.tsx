@@ -9,11 +9,14 @@ import {
   MessageCircle,
   RefreshCw,
   Shield,
+  Terminal,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   AIProviderType,
   AppSettings,
+  CliToolId,
+  CliToolStatus,
   ContactFilterMode,
   EncryptedBackupEnvelope,
   OperationMode,
@@ -56,12 +59,13 @@ function serializeState(
   apiKey: string,
   emailPassword: string,
   remotePin: string,
+  datajudApiKey: string,
 ): string {
   return JSON.stringify({
     settings,
     emailBlocklist: parseBlocklistText(emailBlocklistText),
     waBlocklist: parseBlocklistText(waBlocklistText),
-    hasNewSecrets: Boolean(apiKey || emailPassword || remotePin),
+    hasNewSecrets: Boolean(apiKey || emailPassword || remotePin || datajudApiKey),
   });
 }
 
@@ -82,6 +86,8 @@ export function SettingsPage({
   const [apiKey, setApiKey] = useState("");
   const [emailPassword, setEmailPassword] = useState("");
   const [remotePin, setRemotePin] = useState("");
+  const [datajudApiKey, setDatajudApiKey] = useState("");
+  const [cliTools, setCliTools] = useState<CliToolStatus[]>([]);
   const [backupPassword, setBackupPassword] = useState("");
   const [includeHistoryBackup, setIncludeHistoryBackup] = useState(false);
   const [selectedEmailPresetId, setSelectedEmailPresetId] = useState<string | null>(null);
@@ -111,6 +117,12 @@ export function SettingsPage({
       setWaBlocklistText(loaded.whatsapp.blocklist.join("\n"));
     });
     void loadDiagnosticLogs();
+    if (typeof api.getCliToolsStatus === "function") {
+      void api
+        .getCliToolsStatus()
+        .then((res) => setCliTools(Array.isArray(res.tools) ? res.tools : []))
+        .catch(() => {});
+    }
   }, [api, loadDiagnosticLogs]);
 
   const isDirty = useMemo(() => {
@@ -122,11 +134,13 @@ export function SettingsPage({
       apiKey,
       emailPassword,
       remotePin,
+      datajudApiKey,
     );
     const baseline = serializeState(
       savedSettings,
       savedSettings.email.blocklist.join("\n"),
       savedSettings.whatsapp.blocklist.join("\n"),
+      "",
       "",
       "",
       "",
@@ -140,6 +154,7 @@ export function SettingsPage({
     apiKey,
     emailPassword,
     remotePin,
+    datajudApiKey,
   ]);
 
   useEffect(() => {
@@ -176,6 +191,7 @@ export function SettingsPage({
     setApiKey("");
     setEmailPassword("");
     setRemotePin("");
+    setDatajudApiKey("");
     void i18n.changeLanguage(savedSettings.general.language);
     toast.info(t("settings.changesDiscarded"));
   };
@@ -212,6 +228,7 @@ export function SettingsPage({
           provider: settings.ai.provider,
           model: settings.ai.model,
           baseUrl: settings.ai.baseUrl,
+          cliTool: settings.ai.cliTool ?? "gemini",
           piiMaskingEnabled: settings.ai.piiMaskingEnabled,
           ...(apiKey ? { apiKey } : {}),
         },
@@ -256,8 +273,10 @@ export function SettingsPage({
         },
         security: { retentionDays: settings.security.retentionDays },
         general: {
-          ...settings.general,
+          language: settings.general.language,
+          theme: settings.general.theme,
           defaultCountryCode: settings.general.defaultCountryCode.toUpperCase().slice(0, 2),
+          ...(datajudApiKey ? { datajudApiKey } : {}),
         },
       });
       setSettings(updated);
@@ -267,6 +286,7 @@ export function SettingsPage({
       setApiKey("");
       setEmailPassword("");
       setRemotePin("");
+      setDatajudApiKey("");
       await i18n.changeLanguage(updated.general.language);
       onSettingsChanged(updated);
       toast.success(t("settings.saved"));
@@ -285,6 +305,7 @@ export function SettingsPage({
         provider: preset.provider,
         model: preset.model,
         baseUrl: preset.baseUrl,
+        ...(preset.cliTool ? { cliTool: preset.cliTool } : {}),
       },
     });
     toast.info(t("settings.presetApplied", { name: preset.label }));
@@ -447,6 +468,7 @@ export function SettingsPage({
                   <option value="anthropic">Anthropic Claude</option>
                   <option value="openai-compatible">OpenAI-compatible (Groq/OpenRouter)</option>
                   <option value="ollama">Ollama / Local</option>
+                  <option value="cli">{t("settings.cliProviderOption")}</option>
                 </select>
               </label>
               <label className="block space-y-1 text-sm">
@@ -467,30 +489,89 @@ export function SettingsPage({
                   )}
                 </datalist>
               </label>
-              <label className="block space-y-1 text-sm">
-                <span>{t("settings.baseUrl")}</span>
-                <input
-                  className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
-                  value={settings.ai.baseUrl}
-                  onChange={(e) =>
-                    setSettings({ ...settings, ai: { ...settings.ai, baseUrl: e.target.value } })
-                  }
-                />
-              </label>
-              <label className="block space-y-1 text-sm">
-                <span>
-                  {t("settings.apiKey")}{" "}
-                  {settings.ai.hasApiKey && (
-                    <em className="text-emerald-600">({t("settings.keySaved")})</em>
-                  )}
-                </span>
-                <input
-                  type="password"
-                  className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                />
-              </label>
+              {settings.ai.provider === "cli" ? (
+                <div className="space-y-3 md:col-span-2">
+                  <label className="block space-y-1 text-sm">
+                    <span>{t("settings.cliTool")}</span>
+                    <select
+                      className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                      value={settings.ai.cliTool ?? "gemini"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          ai: { ...settings.ai, cliTool: e.target.value as CliToolId },
+                        })
+                      }
+                    >
+                      <option value="gemini">Gemini CLI (Google / AI Pro)</option>
+                      <option value="claude">Claude Code (Claude Pro / Max)</option>
+                      <option value="codex">Codex CLI (ChatGPT Plus / Pro)</option>
+                    </select>
+                  </label>
+                  <div className="flex items-start gap-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                    <Terminal className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div className="space-y-2">
+                      <p>{t("settings.cliNotice")}</p>
+                      {cliTools.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {cliTools.map((tool) => (
+                            <span
+                              key={tool.id}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-medium ${
+                                tool.available
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+                                  : "border-slate-300 bg-white/80 text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                              }`}
+                            >
+                              <span>{tool.command}</span>
+                              <span>
+                                (
+                                {tool.available
+                                  ? t("settings.cliInstalled")
+                                  : t("settings.cliNotFound")}
+                                )
+                              </span>
+                              <code className="opacity-75">
+                                {t("settings.cliLoginHint")} {tool.loginCommand}
+                              </code>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <label className="block space-y-1 text-sm">
+                    <span>{t("settings.baseUrl")}</span>
+                    <input
+                      className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+                      value={settings.ai.baseUrl}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          ai: { ...settings.ai, baseUrl: e.target.value },
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="block space-y-1 text-sm">
+                    <span>
+                      {t("settings.apiKey")}{" "}
+                      {settings.ai.hasApiKey && (
+                        <em className="text-emerald-600">({t("settings.keySaved")})</em>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
             </div>
 
             <label className="inline-flex items-center gap-2 text-sm">
@@ -512,7 +593,13 @@ export function SettingsPage({
                 type="button"
                 onClick={() =>
                   void api
-                    .testAI()
+                    .testAI({
+                      provider: settings.ai.provider,
+                      model: settings.ai.model,
+                      baseUrl: settings.ai.baseUrl,
+                      cliTool: settings.ai.cliTool,
+                      ...(apiKey ? { apiKey } : {}),
+                    })
                     .then((r) => (r.ok ? toast.success(r.message) : toast.error(r.message)))
                     .catch((err: unknown) =>
                       toast.error(err instanceof Error ? err.message : String(err)),
@@ -1286,6 +1373,22 @@ export function SettingsPage({
               />
             </label>
           </div>
+
+          <label className="block space-y-1 text-sm">
+            <span>
+              {t("settings.datajudApiKey")}{" "}
+              {settings.general.hasDatajudApiKey && (
+                <em className="text-emerald-600">({t("settings.keySaved")})</em>
+              )}
+            </span>
+            <input
+              type="password"
+              className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+              value={datajudApiKey}
+              onChange={(e) => setDatajudApiKey(e.target.value)}
+            />
+            <span className="block text-xs text-slate-500">{t("settings.datajudHint")}</span>
+          </label>
 
           <label className="inline-flex items-center gap-2 text-sm">
             <input

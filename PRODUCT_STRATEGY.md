@@ -1,0 +1,66 @@
+# NewRome v2 — Orientação Estratégica de Produto e Ecossistema
+
+> Documento de referência para guiar todas as decisões de produto, escopo, arquitetura e modelo comercial do **NewRome**.
+
+---
+
+## 1. Propósito e Público-Alvo
+
+O **NewRome** não tenta imitar nem substituir ERPs jurídicos pesados (como Astrea, ADVBOX, Projuris ou Legal One).
+
+Nosso foco é claro:
+
+- **Quem atendemos:** **Advogados iniciantes, autônomos e pequenos escritórios** com orçamento enxuto.
+- **O que prometemos:** A ferramenta **mais simples, econômica e privada possível** para acelerar o atendimento ao cliente e a rotina jurídica essencial.
+- **Princípios inegociáveis:**
+  1. **Simplicidade radical:** zero burocracia de ERP corporativo; o advogado configura em minutos.
+  2. **Privacidade local-first:** banco SQLite local no desktop gratuito, mascaramento de PII (CPF, CNPJ, CNJ, telefone) e controle humano via **Modo Copiloto**.
+  3. **Independência de IA e economia máxima:** o usuário escolhe livremente entre **API BYOK** (paga por uso direto ao provedor), **Ollama local** (grátis offline) ou **Assinatura via CLI oficial** (`claude`, `gemini`, `codex` — aproveitando o pacote mensal já contratado no computador sem pagar por token extra).
+
+---
+
+## 2. Arquitetura Comercial em Camadas
+
+| Camada                                           | Público                                               | Infraestrutura                                                                                                   | Valor Central                                                                                                                    |
+| :----------------------------------------------- | :---------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------- |
+| **Plano Gratuito (Desktop Local)**               | Advogado iniciante / autônomo                         | Roda 100% na máquina do usuário (Windows/Linux + SQLite local). Custo ~R$ 0 de servidor.                         | Atendimento WhatsApp + E-mail, Copiloto, Casos & Prazos informados, Tradutor de Juridiquês, IA via BYOK / Ollama / CLI local.    |
+| **Plano Pago Base (VPS Gerenciada)**             | Pequeno escritório que precisa de disponibilidade 24h | VPS dedicada/gerenciada com CPU (custo baixo e ótima margem) + backups automáticos + acesso web/mobile 24h.      | Atendimento contínuo com PC desligado, recursos avançados (leitura de PDFs / RAG local, CRM Kanban, monitoramento DataJud/DJEN). |
+| **Horizonte Comercial (Equipe)** _(fora do MVP)_ | Escritórios em crescimento (2+ pessoas)               | Mesmo núcleo na VPS + camada multiusuário/RBAC (sócio, advogado, estagiário, secretária) e delegação de tarefas. | Registrado no horizonte para não travar a arquitetura, mas **não** entra no MVP para manter o produto enxuto.                    |
+
+---
+
+## 3. Estratégia de Produtos Satélites (Fora do Monorepo)
+
+Ferramentas altamente especializadas ou com custo de infraestrutura/dados próprio **não devem inchar o monorepo do NewRome**. Elas devem ser construídas ou evoluídas como **produtos independentes** conectáveis via API:
+
+1. **Jurisprudência Nacional (Produto Satélite Independente):**
+   - Exige base volumosa de acórdãos atualizados e busca semântica em nuvem — conflita com a proposta barata/local do núcleo.
+   - No NewRome base, priorizamos **RAG local** sobre o acervo do próprio advogado (petições, modelos e referências salvas por ele).
+   - A busca nacional entra como produto separado (ex.: vendido de forma avulsa) e acoplável via API para clientes do NewRome.
+
+2. **Minutas + "Voz Jurídica" (Enxuta no núcleo → Produto Satélite na evolução avançada):**
+   - **Versão enxuta (compatível com o núcleo):** 2–3 peças de exemplo do advogado + contexto do caso/PDFs → rascunho em texto/Markdown exportável em `.docx` limpo.
+   - **Evolução robusta (produto independente):** editor avançado, leitura pesada de autos/OCR, fluxos por área do Direito. Excelente porta de entrada para **advogados iniciantes** que ainda não têm um sócio sênior para revisar peças e preferem investir primeiro na ferramenta que os ajuda a **ganhar o processo**, expandindo depois para o ecossistema completo.
+
+### Estratégia Comercial de Cross-Sell e Benefício Percebido
+
+- Cada produto satélite tem preço claro e independente (ex.: R$ 200/mês avulso).
+- Clientes ativos do **NewRome** recebem condições exclusivas (ex.: add-on por R$ 100/mês ou upgrade com desconto).
+- **Gatilho de valor:** o desconto não precisa ser permanente nem automático — pode ser liberado em **campanhas periódicas ou janelas mensais**, reforçando a percepção de benefício exclusivo para clientes da base e incentivando a decisão sem desvalorizar o produto avulso.
+
+---
+
+## 4. Prioridades de Evolução do Núcleo NewRome
+
+1. **v2.1 (Implementado):**
+   - **IA por Assinatura via CLI oficial** (`claude`, `gemini`, `codex`) + detecção automática local, complementando BYOK e Ollama.
+   - **Casos / Processos (CNJ) + Agenda de Prazos/Lembretes informados:** entidade leve vinculada ao cliente, detecção automática de tribunal/alias DataJud, consulta opcional ao DataJud (CNJ) e lembretes manuais (sem prometer cálculo jurídico automático de prazo fatal).
+   - **Tradutor de "Juridiquês" no Copiloto:** transforma movimentações técnicas em explicações humanas prontas para aprovação e envio via WhatsApp/E-mail.
+2. **v2.2 (Próximo ciclo):**
+   - Upload/leitura de PDFs + **RAG local** sobre materiais de referência do próprio advogado.
+   - **CRM / Kanban leve** de triagem comercial integrado ao WhatsApp.
+3. **v2.3 (Próximo ciclo):**
+   - **Gerador enxuto de Minutas** (peças de referência + contexto do caso → exportação `.docx`).
+4. **v2.4+ (Horizonte comercial / VPS):**
+   - **Multiusuário, RBAC e delegação de tarefas** exclusivo para implantações em VPS/equipe.
+   - **APIs de acoplamento** para os produtos satélites (_Jurisprudência Nacional_ e _Minutas Pro_).
