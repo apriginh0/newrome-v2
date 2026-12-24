@@ -26,6 +26,7 @@ import type { PageId } from "../components/Sidebar";
 import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
+import { formatCivilDate, isCivilDateOverdue } from "../lib/format";
 
 interface CasesPageProps {
   api: ApiClient;
@@ -34,13 +35,16 @@ interface CasesPageProps {
 }
 
 export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
 
   const [cases, setCases] = useState<LegalCase[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [upcoming, setUpcoming] = useState<CaseReminder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [savingCase, setSavingCase] = useState(false);
+  const [savingReminder, setSavingReminder] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | LegalCaseStatus>("");
 
@@ -73,6 +77,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
 
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [caseList, clientList, upcomingList] = await Promise.all([
         api.listCases({
@@ -88,10 +93,12 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
       setSelectedCaseId((prev) =>
         prev && caseList.some((c) => c.id === prev) ? prev : (caseList[0]?.id ?? null),
       );
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : t("common.loadError"));
     } finally {
       setLoading(false);
     }
-  }, [api, search, statusFilter]);
+  }, [api, search, statusFilter, t]);
 
   useEffect(() => {
     void loadAll();
@@ -148,7 +155,8 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
   };
 
   const handleSaveCase = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || savingCase) return;
+    setSavingCase(true);
     try {
       const payload = {
         title: title.trim(),
@@ -170,6 +178,8 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
       await loadAll();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingCase(false);
     }
   };
 
@@ -226,11 +236,13 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
   };
 
   const handleAddReminder = async () => {
-    if (!selectedCase || !remTitle.trim() || !remDueAt) return;
+    if (!selectedCase || !remTitle.trim() || !remDueAt || savingReminder) return;
+    setSavingReminder(true);
     try {
+      // Preserve timezone-neutral YYYY-MM-DD civil date so Brazil (UTC-3) never shifts to previous day
       await api.createCaseReminder(selectedCase.id, {
         title: remTitle.trim(),
-        dueAt: new Date(remDueAt).toISOString(),
+        dueAt: remDueAt,
         kind: remKind,
       });
       setRemTitle("");
@@ -239,6 +251,8 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
       await Promise.all([loadReminders(selectedCase.id), loadAll()]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingReminder(false);
     }
   };
 
@@ -268,7 +282,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
     }
   };
 
-  const nowMs = Date.now();
+  const locale = i18n.language.startsWith("en") ? "en-US" : "pt-BR";
 
   return (
     <div className="space-y-5">
@@ -291,6 +305,19 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
         </button>
       </div>
 
+      {loadError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700"
+          >
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+
       {/* Upcoming deadlines strip */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -302,7 +329,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
         ) : (
           <div className="flex flex-wrap gap-2">
             {upcoming.slice(0, 6).map((rem) => {
-              const isOverdue = new Date(rem.dueAt).getTime() < nowMs;
+              const isOverdue = isCivilDateOverdue(rem.dueAt);
               return (
                 <button
                   key={rem.id}
@@ -314,7 +341,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                       : "border-slate-200 bg-slate-50 text-slate-800 hover:border-brand-400 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
                   }`}
                 >
-                  <span className="font-semibold">{new Date(rem.dueAt).toLocaleDateString()}</span>
+                  <span className="font-semibold">{formatCivilDate(rem.dueAt, locale)}</span>
                   <span>· {rem.title}</span>
                   {rem.caseTitle && <span className="opacity-70">({rem.caseTitle})</span>}
                   {isOverdue && (
@@ -390,8 +417,9 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
           <div className="flex gap-2">
             <button
               type="button"
+              disabled={savingCase}
               onClick={() => void handleSaveCase()}
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {t("common.save")}
             </button>
@@ -545,6 +573,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                   <Sparkles className="h-4 w-4 text-brand-600 dark:text-brand-400" />
                   <h3 className="text-sm font-semibold">{t("cases.translatorTitle")}</h3>
                 </div>
+                <p className="text-xs text-slate-500">{t("common.aiReviewNotice")}</p>
                 <textarea
                   rows={3}
                   placeholder={t("cases.movementPlaceholder")}
@@ -631,8 +660,9 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                   </select>
                   <button
                     type="button"
+                    disabled={savingReminder}
                     onClick={() => void handleAddReminder()}
-                    className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700 sm:col-span-2 dark:bg-slate-100 dark:text-slate-900"
+                    className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50 sm:col-span-2 dark:bg-slate-100 dark:text-slate-900"
                   >
                     {t("cases.addReminder")}
                   </button>
@@ -640,7 +670,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
 
                 <div className="space-y-1.5">
                   {reminders.map((rem) => {
-                    const isOverdue = !rem.completed && new Date(rem.dueAt).getTime() < nowMs;
+                    const isOverdue = !rem.completed && isCivilDateOverdue(rem.dueAt);
                     return (
                       <div
                         key={rem.id}
@@ -669,7 +699,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                               isOverdue ? "font-semibold text-rose-600" : "text-slate-500"
                             }`}
                           >
-                            {new Date(rem.dueAt).toLocaleDateString()}
+                            {formatCivilDate(rem.dueAt, locale)}
                           </span>
                         </button>
                         <button

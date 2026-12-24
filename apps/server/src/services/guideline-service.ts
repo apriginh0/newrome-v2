@@ -44,9 +44,14 @@ export function buildSafeFtsQuery(rawQuery: string): string | null {
 export class GuidelineService {
   constructor(private readonly db: DatabaseDriver) {}
 
-  list(options?: { enabledOnly?: boolean; search?: string }): Guideline[] {
+  list(options?: {
+    enabledOnly?: boolean;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Guideline[] {
     const clauses: string[] = [];
-    const params: string[] = [];
+    const params: Array<string | number> = [];
     if (options?.enabledOnly) {
       clauses.push("enabled = 1");
     }
@@ -58,8 +63,15 @@ export class GuidelineService {
       params.push(pattern, pattern, pattern, pattern);
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.min(1000, Math.max(1, options?.limit ?? 500));
+    const offset = Math.max(0, options?.offset ?? 0);
     return this.db
-      .all<GuidelineRow>(`SELECT * FROM guidelines ${where} ORDER BY created_at ASC`, ...params)
+      .all<GuidelineRow>(
+        `SELECT * FROM guidelines ${where} ORDER BY created_at ASC LIMIT ? OFFSET ?`,
+        ...params,
+        limit,
+        offset,
+      )
       .map(mapGuideline);
   }
 

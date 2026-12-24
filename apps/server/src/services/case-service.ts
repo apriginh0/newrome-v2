@@ -177,6 +177,8 @@ export class CaseService {
     search?: string;
     status?: LegalCaseStatus;
     clientId?: string;
+    limit?: number;
+    offset?: number;
   }): LegalCase[] {
     const clauses: string[] = [];
     const params: Array<string | number | null> = [];
@@ -198,6 +200,8 @@ export class CaseService {
     }
 
     const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.min(1000, Math.max(1, filters?.limit ?? 500));
+    const offset = Math.max(0, filters?.offset ?? 0);
     return this.db
       .all<LegalCaseRow>(
         `SELECT lc.*, c.name AS client_name,
@@ -205,8 +209,11 @@ export class CaseService {
          FROM legal_cases lc
          LEFT JOIN clients c ON c.id = lc.client_id
          ${where}
-         ORDER BY lc.updated_at DESC`,
+         ORDER BY lc.updated_at DESC
+         LIMIT ? OFFSET ?`,
         ...params,
+        limit,
+        offset,
       )
       .map(mapCase);
   }
@@ -331,17 +338,21 @@ export class CaseService {
   }
 
   listUpcomingReminders(daysAhead = 14): CaseReminder[] {
-    const horizonIso = new Date(Date.now() + daysAhead * 86_400_000).toISOString();
+    const horizonDate = new Date(Date.now() + daysAhead * 86_400_000);
+    const y = horizonDate.getFullYear();
+    const m = String(horizonDate.getMonth() + 1).padStart(2, "0");
+    const d = String(horizonDate.getDate()).padStart(2, "0");
+    const horizonDateKey = `${y}-${m}-${d}`;
     return this.db
       .all<CaseReminderRow>(
         `SELECT r.*, lc.title AS case_title, c.name AS client_name
          FROM case_reminders r
          JOIN legal_cases lc ON lc.id = r.case_id
          LEFT JOIN clients c ON c.id = lc.client_id
-         WHERE r.completed = 0 AND r.due_at <= ?
-         ORDER BY r.due_at ASC
+         WHERE r.completed = 0 AND substr(r.due_at, 1, 10) <= ?
+         ORDER BY substr(r.due_at, 1, 10) ASC, r.due_at ASC
          LIMIT 50`,
-        horizonIso,
+        horizonDateKey,
       )
       .map(mapReminder);
   }

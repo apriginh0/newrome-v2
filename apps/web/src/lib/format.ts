@@ -59,6 +59,44 @@ export function formatRelativeTime(iso: string, lang: string): string {
   });
 }
 
+/**
+ * Extracts a timezone-neutral civil date key (`YYYY-MM-DD`) without shifting
+ * across UTC boundaries (critical for legal deadlines in negative UTC offsets like Brazil UTC-3).
+ */
+export function extractCivilDateKey(raw: string): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+  return match?.[1] ?? null;
+}
+
+export function getLocalTodayDateKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatCivilDate(raw: string, locale = "pt-BR"): string {
+  const key = extractCivilDateKey(raw);
+  if (!key) return raw;
+  const [yStr, mStr, dStr] = key.split("-");
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const day = Number(dStr);
+  if (!year || !month || !day) return key;
+  const localNoon = new Date(year, month - 1, day, 12, 0, 0);
+  try {
+    return localNoon.toLocaleDateString(locale.startsWith("en") ? "en-US" : "pt-BR");
+  } catch {
+    return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
+  }
+}
+
+export function isCivilDateOverdue(raw: string, now = new Date()): boolean {
+  const key = extractCivilDateKey(raw);
+  if (!key) return false;
+  return key < getLocalTodayDateKey(now);
+}
+
 export function extractTemplateVariables(subject: string, body: string): string[] {
   const regex = /\{([A-Z0-9_]+)\}/g;
   const found = new Set<string>();

@@ -35,7 +35,10 @@
     "no": "No",
     "enabled": "Enabled",
     "disabled": "Disabled",
-    "openMenu": "Open menu"
+    "openMenu": "Open menu",
+    "retry": "Try again",
+    "loadError": "Could not load data. Please check the connection to the local server.",
+    "aiReviewNotice": "AI-generated suggestion — carefully review before sending to the client."
   },
   "status": {
     "stopped": "Stopped",

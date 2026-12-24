@@ -35,7 +35,10 @@
     "no": "Não",
     "enabled": "Ativo",
     "disabled": "Inativo",
-    "openMenu": "Abrir menu"
+    "openMenu": "Abrir menu",
+    "retry": "Tentar novamente",
+    "loadError": "Não foi possível carregar os dados. Verifique a conexão com o servidor local.",
+    "aiReviewNotice": "Conteúdo sugerido por IA — revise cuidadosamente antes de enviar ao cliente."
   },
   "status": {
     "stopped": "Parado",

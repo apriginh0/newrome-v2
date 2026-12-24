@@ -266,8 +266,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
 
   // Clients CRUD + LGPD Dossier/Purge + CSV
   app.get("/api/clients", async (req) => {
-    const query = req.query as { search?: string };
-    return clientService.list(query.search);
+    const query = req.query as { search?: string; limit?: string; offset?: string };
+    const limit = query.limit ? Number(query.limit) : undefined;
+    const offset = query.offset ? Number(query.offset) : undefined;
+    return clientService.list(query.search, {
+      limit: Number.isFinite(limit) ? limit : undefined,
+      offset: Number.isFinite(offset) ? offset : undefined,
+    });
   });
 
   app.get("/api/clients/export-csv", async (_req, reply) => {
@@ -342,8 +347,14 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
 
   // Guidelines CRUD + CSV
   app.get("/api/guidelines", async (req) => {
-    const query = req.query as { search?: string };
-    return guidelineService.list({ search: query.search });
+    const query = req.query as { search?: string; limit?: string; offset?: string };
+    const limit = query.limit ? Number(query.limit) : undefined;
+    const offset = query.offset ? Number(query.offset) : undefined;
+    return guidelineService.list({
+      search: query.search,
+      limit: Number.isFinite(limit) ? limit : undefined,
+      offset: Number.isFinite(offset) ? offset : undefined,
+    });
   });
 
   app.get("/api/guidelines/export-csv", async (_req, reply) => {
@@ -388,7 +399,15 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   });
 
   // Templates CRUD
-  app.get("/api/templates", async () => templateService.list());
+  app.get("/api/templates", async (req) => {
+    const query = req.query as { limit?: string; offset?: string };
+    const limit = query.limit ? Number(query.limit) : undefined;
+    const offset = query.offset ? Number(query.offset) : undefined;
+    return templateService.list({
+      limit: Number.isFinite(limit) ? limit : undefined,
+      offset: Number.isFinite(offset) ? offset : undefined,
+    });
+  });
 
   app.post("/api/templates", async (req, reply) => {
     const parsed = CreateTemplateSchema.safeParse(req.body);
@@ -436,11 +455,20 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
 
   // Conversations (read + resume)
   app.get("/api/conversations", async (req) => {
-    const query = req.query as { channel?: string; search?: string };
+    const query = req.query as {
+      channel?: string;
+      search?: string;
+      limit?: string;
+      offset?: string;
+    };
     const parsedChannel = query.channel ? ChannelTypeSchema.safeParse(query.channel) : null;
+    const limit = query.limit ? Number(query.limit) : undefined;
+    const offset = query.offset ? Number(query.offset) : undefined;
     return conversationService.list({
       channel: parsedChannel?.success ? parsedChannel.data : undefined,
       search: query.search,
+      limit: Number.isFinite(limit) ? limit : undefined,
+      offset: Number.isFinite(offset) ? offset : undefined,
     });
   });
 

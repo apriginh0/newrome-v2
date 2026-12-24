@@ -142,7 +142,10 @@ export function CopilotPage({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold tracking-tight">{t("copilot.title")}</h1>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{t("copilot.title")}</h1>
+          <p className="mt-0.5 text-xs text-slate-500">{t("common.aiReviewNotice")}</p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />

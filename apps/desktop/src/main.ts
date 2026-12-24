@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
@@ -194,6 +195,14 @@ async function bootstrap(): Promise<void> {
     staticDir,
     masterKeyB64: keyInfo.masterKeyB64,
     storageBackend: keyInfo.backend,
+    onFatalExit: (code) => {
+      dialog.showErrorBox(
+        "NewRome v2",
+        `O servidor local encerrou inesperadamente (código ${code}) após 3 tentativas de recuperação. Reinicie o aplicativo ou consulte os logs de diagnóstico.`,
+      );
+      isQuitting = true;
+      app.quit();
+    },
   });
 
   const serverInfo = await serverManager.start();
@@ -229,7 +238,16 @@ if (hasSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
-    void bootstrap();
+    void bootstrap().catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err);
+      dialog.showErrorBox(
+        "NewRome v2 — Erro ao iniciar",
+        `Não foi possível inicializar o servidor local do NewRome v2.\n\nDetalhe: ${message}`,
+      );
+      isQuitting = true;
+      serverManager?.stop();
+      app.quit();
+    });
     app.on("activate", () => {
       if (mainWindow) {
         mainWindow.show();

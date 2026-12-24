@@ -13,12 +13,22 @@ export function registerCasesRoutes(ctx: AppContext, deps: { caseService: CaseSe
   const { app } = ctx;
 
   app.get("/api/cases", async (req) => {
-    const query = req.query as { search?: string; status?: string; clientId?: string };
+    const query = req.query as {
+      search?: string;
+      status?: string;
+      clientId?: string;
+      limit?: string;
+      offset?: string;
+    };
     const parsedStatus = query.status ? LegalCaseStatusSchema.safeParse(query.status) : null;
+    const limit = query.limit ? Number(query.limit) : undefined;
+    const offset = query.offset ? Number(query.offset) : undefined;
     return deps.caseService.listCases({
       search: query.search,
       status: parsedStatus?.success ? parsedStatus.data : undefined,
       clientId: query.clientId,
+      limit: Number.isFinite(limit) ? limit : undefined,
+      offset: Number.isFinite(offset) ? offset : undefined,
     });
   });
 

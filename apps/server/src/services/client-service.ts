@@ -73,21 +73,32 @@ export class ClientService {
     private readonly getDefaultCountryCode: () => string,
   ) {}
 
-  list(search?: string): Client[] {
+  list(search?: string, pagination?: { limit?: number; offset?: number }): Client[] {
+    const limit = Math.min(1000, Math.max(1, pagination?.limit ?? 500));
+    const offset = Math.max(0, pagination?.offset ?? 0);
     if (search && search.trim()) {
       const pattern = `%${search.trim().toLowerCase()}%`;
       return this.db
         .all<ClientRow>(
           `SELECT * FROM clients
            WHERE lower(name) LIKE ? OR lower(coalesce(email, '')) LIKE ? OR coalesce(whatsapp, '') LIKE ?
-           ORDER BY lower(name) ASC`,
+           ORDER BY lower(name) ASC
+           LIMIT ? OFFSET ?`,
           pattern,
           pattern,
           pattern,
+          limit,
+          offset,
         )
         .map(mapClient);
     }
-    return this.db.all<ClientRow>("SELECT * FROM clients ORDER BY lower(name) ASC").map(mapClient);
+    return this.db
+      .all<ClientRow>(
+        "SELECT * FROM clients ORDER BY lower(name) ASC LIMIT ? OFFSET ?",
+        limit,
+        offset,
+      )
+      .map(mapClient);
   }
 
   getById(id: string): Client | null {

@@ -7,6 +7,7 @@ export interface ServerProcessOptions {
   staticDir?: string;
   masterKeyB64: string;
   storageBackend: string;
+  onFatalExit?: (code: number) => void;
 }
 
 export interface ServerProcessInfo {
@@ -49,6 +50,7 @@ async function waitForHealth(baseUrl: string, timeoutMs = 15_000): Promise<void>
 
 export class ServerProcessManager {
   private child: UtilityProcess | null = null;
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
   private restarts = 0;
   private info: ServerProcessInfo | null = null;
@@ -92,13 +94,26 @@ export class ServerProcessManager {
       if (this.stopping) return;
       if (code !== 0 && this.restarts < 3 && this.info) {
         this.restarts += 1;
-        this.spawn(this.info.port, this.info.token);
+        const delayMs = 1000 * 2 ** (this.restarts - 1);
+        const info = this.info;
+        this.restartTimer = setTimeout(() => {
+          this.restartTimer = null;
+          if (!this.stopping) {
+            this.spawn(info.port, info.token);
+          }
+        }, delayMs);
+      } else if (code !== 0) {
+        this.options.onFatalExit?.(code);
       }
     });
   }
 
   stop(): void {
     this.stopping = true;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
     this.child?.kill();
     this.child = null;
   }

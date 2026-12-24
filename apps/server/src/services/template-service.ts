@@ -50,9 +50,15 @@ export function renderTemplateText(text: string, variables: Record<string, strin
 export class TemplateService {
   constructor(private readonly db: DatabaseDriver) {}
 
-  list(): Template[] {
+  list(pagination?: { limit?: number; offset?: number }): Template[] {
+    const limit = Math.min(1000, Math.max(1, pagination?.limit ?? 500));
+    const offset = Math.max(0, pagination?.offset ?? 0);
     return this.db
-      .all<TemplateRow>("SELECT * FROM templates ORDER BY trigger_key ASC")
+      .all<TemplateRow>(
+        "SELECT * FROM templates ORDER BY trigger_key ASC LIMIT ? OFFSET ?",
+        limit,
+        offset,
+      )
       .map(mapTemplate);
   }
 

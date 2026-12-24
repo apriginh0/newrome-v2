@@ -67,9 +67,14 @@ function mapMessage(row: MessageRow): Message {
 export class ConversationService {
   constructor(private readonly db: DatabaseDriver) {}
 
-  list(options?: { channel?: ChannelType; search?: string }): Conversation[] {
+  list(options?: {
+    channel?: ChannelType;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): Conversation[] {
     const clauses: string[] = [];
-    const params: string[] = [];
+    const params: Array<string | number> = [];
     if (options?.channel) {
       clauses.push("channel = ?");
       params.push(options.channel);
@@ -80,10 +85,14 @@ export class ConversationService {
       params.push(pattern, pattern);
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.min(1000, Math.max(1, options?.limit ?? 200));
+    const offset = Math.max(0, options?.offset ?? 0);
     return this.db
       .all<ConversationRow>(
-        `SELECT * FROM conversations ${where} ORDER BY last_message_at DESC`,
+        `SELECT * FROM conversations ${where} ORDER BY last_message_at DESC LIMIT ? OFFSET ?`,
         ...params,
+        limit,
+        offset,
       )
       .map(mapConversation);
   }

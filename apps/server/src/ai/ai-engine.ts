@@ -19,6 +19,16 @@ import { validateReply } from "./post-validator.js";
 import { defaultModelFactory, type ModelFactory, type ProviderConfig } from "./provider-factory.js";
 
 export const PROMPT_VERSION = "v2.1";
+const MAX_HISTORY_TURNS = 12;
+const MAX_TURN_CHARS = 4000;
+
+function sanitizeTurnContent(raw: string): string {
+  return raw.length > MAX_TURN_CHARS ? `${raw.slice(0, MAX_TURN_CHARS)}…` : raw;
+}
+
+function wrapUntrustedUserMessage(text: string): string {
+  return `<<<MENSAGEM_CLIENTE>>>\n${text}\n<<<FIM_MENSAGEM_CLIENTE>>>`;
+}
 
 export function isAiFeaturesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = env["AI_FEATURES_ENABLED"]?.trim().toLowerCase();
@@ -250,18 +260,23 @@ export class AIEngine {
     }
 
     let piiMasked = false;
-    const sanitizedHistory = (input.history ?? []).map((turn) => {
+    const boundedHistory = (input.history ?? []).slice(-MAX_HISTORY_TURNS);
+    const sanitizedHistory = boundedHistory.map((turn) => {
+      const bounded = sanitizeTurnContent(turn.content);
       if (!shouldMask || turn.role !== "user") {
-        return turn;
+        return {
+          ...turn,
+          content: turn.role === "user" ? wrapUntrustedUserMessage(bounded) : bounded,
+        };
       }
-      const res = maskPii(turn.content);
+      const res = maskPii(bounded);
       if (res.replacementsCount > 0) piiMasked = true;
-      return { ...turn, content: res.maskedText };
+      return { ...turn, content: wrapUntrustedUserMessage(res.maskedText) };
     });
 
-    let sanitizedMessage = input.incomingMessage;
+    let sanitizedMessage = sanitizeTurnContent(input.incomingMessage);
     if (shouldMask) {
-      const res = maskPii(input.incomingMessage);
+      const res = maskPii(sanitizedMessage);
       if (res.replacementsCount > 0) piiMasked = true;
       sanitizedMessage = res.maskedText;
     }
@@ -270,7 +285,7 @@ export class AIEngine {
     const system = buildSystemPrompt(guidelines);
     const messages: ConversationTurn[] = [
       ...sanitizedHistory,
-      { role: "user", content: sanitizedMessage },
+      { role: "user", content: wrapUntrustedUserMessage(sanitizedMessage) },
     ];
 
     try {

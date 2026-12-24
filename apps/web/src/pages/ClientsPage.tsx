@@ -19,11 +19,18 @@ export function ClientsPage({ api }: { api: ApiClient }) {
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setClients(await api.listClients(search || undefined));
-  }, [api, search]);
+    setLoadError(null);
+    try {
+      setClients(await api.listClients(search || undefined));
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : t("common.loadError"));
+    }
+  }, [api, search, t]);
 
   useEffect(() => {
     void load();
@@ -40,6 +47,8 @@ export function ClientsPage({ api }: { api: ApiClient }) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setError(null);
     try {
       const payload = {
@@ -60,6 +69,8 @@ export function ClientsPage({ api }: { api: ApiClient }) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
       toast.error(msg);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -168,6 +179,19 @@ export function ClientsPage({ api }: { api: ApiClient }) {
         </div>
       </div>
 
+      {loadError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700"
+          >
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-2 lg:col-span-2">
           {clients.length === 0 ? (
@@ -275,7 +299,8 @@ export function ClientsPage({ api }: { api: ApiClient }) {
           <div className="flex gap-2">
             <button
               type="submit"
-              className="flex-1 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+              disabled={saving}
+              className="flex-1 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {t("common.save")}
             </button>
