@@ -57,6 +57,10 @@ Ferramentas altamente especializadas ou com custo de infraestrutura/dados própr
    - **Casos / Processos (CNJ) + Agenda de Prazos/Lembretes informados:** entidade leve vinculada ao cliente, detecção automática de tribunal/alias DataJud, consulta opcional ao DataJud (CNJ) e lembretes manuais (sem prometer cálculo jurídico automático de prazo fatal).
    - **Tradutor de "Juridiquês" no Copiloto:** transforma movimentações técnicas em explicações humanas prontas para aprovação e envio via WhatsApp/E-mail.
 2. **v2.2 (Próximo ciclo):**
+   - **Captura inteligente sem armazenar Certificado Digital:**
+     - **DJEN / Comunica PJe por OAB + UF:** varredura diária automática das publicações oficiais do advogado (sem senha ou token A1/A3), já gerando rascunhos traduzidos no Copiloto.
+     - **Sincronização em lote via DataJud (CNJ):** atualização periódica automática dos casos públicos cadastrados.
+     - **Extensão leve de navegador (1 clique):** atalho pontual (_"Enviar para o NewRome"_) para quando o advogado já estiver autenticado no PJe / e-SAJ / eproc (ex.: segredo de justiça ou PDF de decisão), sem o NewRome jamais armazenar certificados digitais nem manter robôs frágeis contra CAPTCHAs.
    - Upload/leitura de PDFs + **RAG local** sobre materiais de referência do próprio advogado.
    - **CRM / Kanban leve** de triagem comercial integrado ao WhatsApp.
 3. **v2.3 (Próximo ciclo):**
