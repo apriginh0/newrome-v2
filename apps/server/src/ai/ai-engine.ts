@@ -203,7 +203,7 @@ export class AIEngine {
       const response =
         settings.ai.provider === "cli"
           ? await runCliDecision({
-              cliTool: settings.ai.cliTool ?? "gemini",
+              cliTool: settings.ai.cliTool ?? "antigravity",
               model: settings.ai.model,
               system,
               messages,
@@ -336,7 +336,7 @@ export class AIEngine {
     const provider = override?.provider ?? settings.ai.provider;
     const modelName = override?.model ?? settings.ai.model;
     const baseUrl = override?.baseUrl !== undefined ? override.baseUrl : settings.ai.baseUrl;
-    const cliTool = override?.cliTool ?? settings.ai.cliTool ?? "gemini";
+    const cliTool = override?.cliTool ?? settings.ai.cliTool ?? "antigravity";
     const apiKey =
       override?.apiKey !== undefined
         ? override.apiKey
@@ -385,7 +385,7 @@ export class AIEngine {
 
     if (settings.ai.provider === "cli") {
       return runCliPlainText({
-        cliTool: settings.ai.cliTool ?? "gemini",
+        cliTool: settings.ai.cliTool ?? "antigravity",
         model: settings.ai.model,
         system,
         userPrompt: safePrompt,

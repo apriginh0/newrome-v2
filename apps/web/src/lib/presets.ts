@@ -72,13 +72,13 @@ export const AI_PRESETS: readonly AIPreset[] = [
     suggestedModels: ["llama3.2", "qwen2.5:7b", "mistral", "gemma3:4b"],
   },
   {
-    id: "cli-gemini",
-    label: "Gemini (Assinatura CLI)",
+    id: "cli-antigravity",
+    label: "Antigravity (Assinatura CLI)",
     provider: "cli",
-    cliTool: "gemini",
+    cliTool: "antigravity",
     model: "default",
     baseUrl: "",
-    suggestedModels: ["default", "gemini-2.5-flash", "gemini-2.5-pro"],
+    suggestedModels: ["default", "Gemini 4 Hydrogen (Medium)", "Gemini 4 Neon (High)"],
   },
   {
     id: "cli-claude",

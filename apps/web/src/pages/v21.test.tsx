@@ -13,7 +13,7 @@ describe("v2.1 — Provedor CLI por Assinatura & Casos/Prazos/Tradutor", () => {
         provider: "openai" as const,
         model: "gpt-4o-mini",
         baseUrl: "",
-        cliTool: "gemini" as const,
+        cliTool: "antigravity" as const,
         timeoutMs: 30000,
         maxReplyChars: 1200,
         piiMaskingEnabled: true,

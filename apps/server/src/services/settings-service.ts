@@ -24,7 +24,7 @@ export function createDefaultSettings(): PersistedSettings {
       provider: "openai",
       model: "gpt-4o-mini",
       baseUrl: "",
-      cliTool: "gemini",
+      cliTool: "antigravity",
       timeoutMs: 30000,
       maxReplyChars: 1200,
       piiMaskingEnabled: true,
@@ -111,8 +111,12 @@ export class SettingsService {
       return defaults;
     }
     const parsed = JSON.parse(row.value_json) as Partial<PersistedSettings>;
+    const aiMerged = { ...defaults.ai, ...parsed.ai };
+    if ((aiMerged.cliTool as string) === "gemini") {
+      aiMerged.cliTool = "antigravity";
+    }
     return {
-      ai: { ...defaults.ai, ...parsed.ai },
+      ai: aiMerged,
       operation: {
         ...defaults.operation,
         ...parsed.operation,

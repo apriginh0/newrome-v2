@@ -49,13 +49,15 @@ describe("CLI Subscription AI Provider", () => {
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "newrome-cli-detect-"));
     try {
-      const fakeGemini = path.join(tmpDir, "gemini");
-      fs.writeFileSync(fakeGemini, "#!/bin/sh\necho ok\n", { mode: 0o755 });
+      const fakeAgy = path.join(tmpDir, "agy");
+      fs.writeFileSync(fakeAgy, "#!/bin/sh\necho ok\n", { mode: 0o755 });
 
       const tools = detectCliTools(tmpDir, "linux");
-      const gemini = tools.find((t) => t.id === "gemini");
+      const antigravity = tools.find((t) => t.id === "antigravity");
       const claude = tools.find((t) => t.id === "claude");
-      expect(gemini?.available).toBe(true);
+      expect(antigravity?.available).toBe(true);
+      expect(antigravity?.command).toBe("agy");
+      expect(antigravity?.loginCommand).toBe("agy login");
       expect(claude?.available).toBe(false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -133,7 +135,27 @@ describe("CLI Subscription AI Provider", () => {
       expect(evalRes.auditLog?.provider).toBe("cli");
       expect(capturedCommands[0]).toContain("claude -p --output-format json");
 
-      // Also verify codex runner args
+      // Also verify antigravity (agy) & codex runner args
+      const agyRes = await runCliDecision({
+        cliTool: "antigravity",
+        model: "default",
+        system: "sys",
+        messages: [{ role: "user", content: "oi" }],
+        timeoutMs: 5000,
+        runner: async ({ executable, args }) => {
+          expect(executable).toBe("agy");
+          expect(args).toEqual(["-p", "--output-format", "json", "--disable-slash-commands"]);
+          return {
+            exitCode: 0,
+            stderr: "",
+            stdout: JSON.stringify({
+              result: '{"action":"ignore","confidence":0.9,"reason":"ok","replyText":null}',
+            }),
+          };
+        },
+      });
+      expect(agyRes.output.action).toBe("ignore");
+
       const codexRes = await runCliDecision({
         cliTool: "codex",
         model: "gpt-5",

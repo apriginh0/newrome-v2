@@ -47,7 +47,7 @@ describe("CaseService — Casos CNJ, Prazos, DataJud e Tradutor de Juridiquês",
       const conversationService = new ConversationService(db);
 
       settingsService.updateSettings({
-        ai: { provider: "cli", cliTool: "gemini", model: "default" },
+        ai: { provider: "cli", cliTool: "antigravity", model: "default" },
         general: { datajudApiKey: "public-test-key" },
       });
 

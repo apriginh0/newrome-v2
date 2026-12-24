@@ -228,7 +228,7 @@ export function SettingsPage({
           provider: settings.ai.provider,
           model: settings.ai.model,
           baseUrl: settings.ai.baseUrl,
-          cliTool: settings.ai.cliTool ?? "gemini",
+          cliTool: settings.ai.cliTool ?? "antigravity",
           piiMaskingEnabled: settings.ai.piiMaskingEnabled,
           ...(apiKey ? { apiKey } : {}),
         },
@@ -495,7 +495,7 @@ export function SettingsPage({
                     <span>{t("settings.cliTool")}</span>
                     <select
                       className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-                      value={settings.ai.cliTool ?? "gemini"}
+                      value={settings.ai.cliTool ?? "antigravity"}
                       onChange={(e) =>
                         setSettings({
                           ...settings,
@@ -503,7 +503,7 @@ export function SettingsPage({
                         })
                       }
                     >
-                      <option value="gemini">Gemini CLI (Google / AI Pro)</option>
+                      <option value="antigravity">Antigravity CLI (agy — Google / AI Pro)</option>
                       <option value="claude">Claude Code (Claude Pro / Max)</option>
                       <option value="codex">Codex CLI (ChatGPT Plus / Pro)</option>
                     </select>

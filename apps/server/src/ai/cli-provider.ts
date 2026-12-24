@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   AIDecisionSchema,
@@ -19,19 +20,18 @@ export interface CliToolSpec {
 }
 
 export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
-  gemini: {
-    id: "gemini",
-    label: "Gemini CLI (Google)",
-    command: "gemini",
-    loginCommand: "gemini",
-    subscriptionHint: "Conta Google / Google AI Pro / Code Assist",
+  antigravity: {
+    id: "antigravity",
+    label: "Antigravity CLI (Google)",
+    command: "agy",
+    loginCommand: "agy login",
+    subscriptionHint: "Conta Google / Google AI Pro / Ultra / Workspace",
     buildArgs: (model) => {
       const clean = model.trim();
-      const args: string[] = [];
+      const args = ["-p", "--output-format", "json", "--disable-slash-commands"];
       if (clean && clean !== "default") {
         args.push("--model", clean);
       }
-      args.push("-p", "Siga exatamente as instruções enviadas via entrada padrão (stdin).");
       return args;
     },
   },
@@ -94,6 +94,12 @@ export function resolveExecutableInPath(
     .split(delimiter)
     .map((d) => d.trim())
     .filter(Boolean);
+  if (platform !== "win32" && envPath === (process.env["PATH"] ?? "")) {
+    const localBin = path.join(os.homedir(), ".local", "bin");
+    if (!dirs.includes(localBin)) {
+      dirs.push(localBin);
+    }
+  }
   const extensions = platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
 
   for (const dir of dirs) {
@@ -181,15 +187,28 @@ export function unwrapCliStdout(tool: CliToolId, rawStdout: string): string {
   const trimmed = rawStdout.trim();
   if (!trimmed) return "";
 
-  // Claude Code `--output-format json` wraps the assistant text in `{ type: "result", result: "..." }`
-  if (tool === "claude") {
+  // Claude Code & Antigravity CLI `--output-format json` wrap the text in a JSON envelope
+  if (tool === "claude" || tool === "antigravity") {
     try {
-      const parsed = JSON.parse(trimmed) as { result?: unknown; is_error?: boolean };
-      if (parsed && typeof parsed === "object" && typeof parsed.result === "string") {
-        if (parsed.is_error) {
+      const parsed = JSON.parse(trimmed) as {
+        result?: unknown;
+        response?: unknown;
+        text?: unknown;
+        is_error?: boolean;
+      };
+      if (parsed && typeof parsed === "object") {
+        if (parsed.is_error && typeof parsed.result === "string") {
           throw new Error(parsed.result);
         }
-        return parsed.result.trim();
+        if (typeof parsed.result === "string") {
+          return parsed.result.trim();
+        }
+        if (typeof parsed.response === "string") {
+          return parsed.response.trim();
+        }
+        if (typeof parsed.text === "string") {
+          return parsed.text.trim();
+        }
       }
     } catch (err) {
       if (err instanceof Error && !err.message.includes("JSON")) {

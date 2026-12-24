@@ -189,7 +189,7 @@
 - **Estratégia de Produto (`PRODUCT_STRATEGY.md` + `README.md`):**
   - Formalizada a orientação para advogados iniciantes e pequenos escritórios (simplicidade, economia e local-first), arquitetura Free Desktop vs Plano VPS 24h, horizonte de multiusuário/RBAC (fora do MVP) e estratégia de produtos satélites independentes (_Jurisprudência Nacional_ e _Minutas Pro_) com descontos/campanhas periódicas para clientes da base NewRome.
 - **IA por Assinatura via CLI Oficial (`apps/server/src/ai/cli-provider.ts` + `SettingsPage.tsx`):**
-  - Novo provedor `"cli"` permitindo reutilizar o login de assinaturas autenticadas localmente (`gemini`, `claude`, `codex`) sem API Key e sem cobrança por token (`estimatedCostUsd = 0`), mantendo mascaramento de PII ativo.
+  - Novo provedor `"cli"` permitindo reutilizar o login de assinaturas autenticadas localmente (`agy` / Antigravity CLI, `claude`, `codex`) sem API Key e sem cobrança por token (`estimatedCostUsd = 0`), mantendo mascaramento de PII ativo.
   - Whitelist estrita de executáveis (sem `shell: true`), leitura via `stdin`, extração robusta de JSON/envelope Claude e endpoint `GET /api/ai/cli-status` para detecção automática das CLIs instaladas na máquina + presets de 1 clique em Configurações.
   - Coberto por `apps/server/src/ai/cli-provider.test.ts` e `apps/web/src/pages/v21.test.tsx`.
 - **Casos (CNJ), Prazos Informados, DataJud e Tradutor de "Juridiquês" (`006_legal_cases`, `case-service.ts`, `cases-routes.ts`, `CasesPage.tsx`):**

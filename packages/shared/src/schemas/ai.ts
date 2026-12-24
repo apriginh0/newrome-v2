@@ -10,7 +10,7 @@ export const AIProviderTypeSchema = z.enum([
 ]);
 export type AIProviderType = z.infer<typeof AIProviderTypeSchema>;
 
-export const CliToolIdSchema = z.enum(["claude", "gemini", "codex"]);
+export const CliToolIdSchema = z.enum(["antigravity", "claude", "codex"]);
 export type CliToolId = z.infer<typeof CliToolIdSchema>;
 
 export const CliToolStatusSchema = z.object({

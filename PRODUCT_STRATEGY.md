@@ -15,7 +15,7 @@ Nosso foco é claro:
 - **Princípios inegociáveis:**
   1. **Simplicidade radical:** zero burocracia de ERP corporativo; o advogado configura em minutos.
   2. **Privacidade local-first:** banco SQLite local no desktop gratuito, mascaramento de PII (CPF, CNPJ, CNJ, telefone) e controle humano via **Modo Copiloto**.
-  3. **Independência de IA e economia máxima:** o usuário escolhe livremente entre **API BYOK** (paga por uso direto ao provedor), **Ollama local** (grátis offline) ou **Assinatura via CLI oficial** (`claude`, `gemini`, `codex` — aproveitando o pacote mensal já contratado no computador sem pagar por token extra).
+  3. **Independência de IA e economia máxima:** o usuário escolhe livremente entre **API BYOK** (paga por uso direto ao provedor), **Ollama local** (grátis offline) ou **Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex` — aproveitando o pacote mensal já contratado no computador sem pagar por token extra).
 
 ---
 
@@ -53,7 +53,7 @@ Ferramentas altamente especializadas ou com custo de infraestrutura/dados própr
 ## 4. Prioridades de Evolução do Núcleo NewRome
 
 1. **v2.1 (Implementado):**
-   - **IA por Assinatura via CLI oficial** (`claude`, `gemini`, `codex`) + detecção automática local, complementando BYOK e Ollama.
+   - **IA por Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex`) + detecção automática local, complementando BYOK e Ollama.
    - **Casos / Processos (CNJ) + Agenda de Prazos/Lembretes informados:** entidade leve vinculada ao cliente, detecção automática de tribunal/alias DataJud, consulta opcional ao DataJud (CNJ) e lembretes manuais (sem prometer cálculo jurídico automático de prazo fatal).
    - **Tradutor de "Juridiquês" no Copiloto:** transforma movimentações técnicas em explicações humanas prontas para aprovação e envio via WhatsApp/E-mail.
 2. **v2.2 (Próximo ciclo):**
