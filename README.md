@@ -1,31 +1,68 @@
 # NewRome v2
 
-Assistente de atendimento multi-canal (WhatsApp + E-mail) multiplataforma (**Windows e Linux**) com suporte a IA agnóstica (**BYOK** com presets de 1 clique ou **local via Ollama**), **Modo Copiloto / Simulação / Híbrido / Autônomo**, Inbox bidirecional, fila anti-ban com limite diário persistente e alerta de contato frio, handoff humano automático, busca FTS5 para bases grandes, importação/exportação CSV, ROI operacional, diagnóstico redigido e proteção LGPD (dossiê individual, expurgo de histórico e backup criptografado).
+## O Problema que o NewRome Resolve
+
+Advogados iniciantes, autônomos e pequenos escritórios perdem horas respondendo dúvidas repetitivas no WhatsApp e por e-mail (_"como está meu processo?"_, _"qual o endereço/horário?"_, _"que documento preciso enviar?"_) ou pagam caro em ERPs jurídicos inchados que prendem seus dados na nuvem.
+
+O **NewRome v2** é um assistente jurídico **simples, econômico e local-first** (Windows e Linux) que:
+
+- **Centraliza WhatsApp e E-mail** em uma Inbox única com fila anti-ban (limites por min/hora/dia e alerta de contato frio) e pausa automática quando o advogado responde pelo celular (_handoff_).
+- **Opera sob controle humano (Modo Copiloto):** a IA redige a resposta usando apenas orientações autorizadas do escritório, mascara dados sensíveis (CPF, CNPJ, CNJ, telefone) e aguarda aprovação em 1 clique — com **Botão de Pânico**, **Kill-Switch** (`AI_FEATURES_ENABLED`) e teto diário de gasto.
+- **Não prende você a um único fornecedor de IA:** funciona com **API Key (BYOK)** (OpenAI, Gemini, Claude, Groq, OpenRouter), **Ollama local offline** ou **Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex`) sem pagar por token extra.
+- **Organiza Casos (CNJ), Prazos e traduz "Juridiquês":** detecta o tribunal pelo número CNJ, sincroniza opcionalmente a última movimentação via API Pública gratuita do DataJud (CNJ), traduz o andamento técnico para linguagem clara e envia o rascunho direto para o Copiloto.
+- **Protege privacidade e LGPD:** tudo salvo localmente em SQLite com chaves criptografadas (`AES-256-GCM` / cofre do SO), backup pré-migração automático, dossiê individual exportável e expurgo sob demanda.
 
 > O projeto legado em Python/CustomTkinter permanece preservado em `../NewRome/`.
-> A visão de produto, estratégia freemium/VPS e ecossistema de produtos satélites está documentada em [`PRODUCT_STRATEGY.md`](PRODUCT_STRATEGY.md).
 
-## Pré-requisitos
+---
 
-- **Node.js >= 22** (testado em Node v24.24.0 com `node:sqlite` + FTS5 nativos — também embutido no Electron 45.8.2).
-- **npm** (com workspaces).
+## Documentação de Referência
 
-## Estrutura do Monorepo
+- [`AGENTS.md`](AGENTS.md) — constituição permanente de engenharia, segurança, QA e invariantes.
+- [`PRODUCT_STRATEGY.md`](PRODUCT_STRATEGY.md) — posicionamento, planos (Desktop Free vs. VPS) e produtos satélites.
+- [`CHANGELOG_DECISOES.md`](CHANGELOG_DECISOES.md) — memória técnica das decisões arquiteturais.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — fluxos internos, segurança e adaptadores de canal.
+- [`.env.example`](.env.example) — contrato completo das variáveis de ambiente.
 
-- `packages/shared` (`@newrome/shared`): schemas Zod e contratos TypeScript compartilhados.
-- `apps/server` (`@newrome/server`): motor local Fastify + WebSocket (auth via `Sec-WebSocket-Protocol`), `node:sqlite` (WAL + FTS5), `SecretStore`, `LogStore` rotativo, motor de IA (Vercel AI SDK), adaptadores E-mail (`ImapFlow` com cursor UID + `Nodemailer` com headers `Auto-Submitted`) e WhatsApp (`Baileys v7` com `useSqliteAuthState`). Inclui empacotamento standalone (`apps/server/bundle/server.mjs` + WASM) para o instalador Electron.
-- `apps/web` (`@newrome/web`): interface React 19 + Tailwind v4 + i18next (`pt` e `en`) com proxy Vite em dev, wizard de onboarding, toasts, modais de confirmação, Inbox bidirecional com status de entrega em tempo real e exportador de diagnóstico.
-- `apps/desktop` (`@newrome/desktop`): shell Electron 45 com `requestSingleInstanceLock`, CSP, processo isolado (`utilityProcess`), `safeStorage`, System Tray com fallback seguro no Linux/GNOME e configuração `electron-builder`.
+---
 
-## Desenvolvimento
+## Setup Rápido
+
+**Pré-requisitos:** Node.js `>= 22` (com `node:sqlite` + FTS5 nativos) e `npm`.
 
 ```bash
 npm run dev
 ```
 
-Isso inicia simultaneamente o servidor (`http://127.0.0.1:3456`) e o Vite (`http://localhost:5173`, com proxy automático para `/api`, `/ws` e `/health`). No modo web puro, o servidor gera um token efêmero e imprime no log (defina `NEWROME_API_TOKEN` se quiser um token fixo).
+Inicia o servidor (`http://127.0.0.1:3456`) e a interface Web (`http://localhost:5173`, com proxy automático para `/api`, `/ws` e `/health`). No modo web puro, o servidor gera um token efêmero e imprime no terminal (ou defina `NEWROME_API_TOKEN`).
+
+---
+
+## Modo Desktop (Windows e Linux)
+
+Após `npm run build` (que gera também o bundle isolado `apps/server/bundle/` com os ativos `.wasm`):
+
+```bash
+npm run start -w @newrome/desktop
+```
+
+Para gerar instaladores (`electron-builder`):
+
+```bash
+# Windows (NSIS .exe — preserva dados do usuário na desinstalação)
+npm run pack:win -w @newrome/desktop
+
+# Linux (.AppImage e .deb)
+npm run pack:linux -w @newrome/desktop
+```
+
+> **Aviso da fase piloto (Windows SmartScreen):** os instaladores piloto ainda não possuem certificado pago de _Code Signing_. No Windows, ao abrir o instalador pela primeira vez, clique em **"Mais informações" → "Executar assim mesmo"**. O _Code Signing_ e o _auto-update_ assinado serão ativados antes da distribuição comercial aberta.
+
+---
 
 ## Modo Headless (VPS / Raspberry Pi / Servidor Local)
+
+Copie `.env.example` para `.env`, ajuste o token e execute:
 
 ```bash
 npm run build
@@ -37,34 +74,13 @@ NEWROME_STATIC_DIR=./apps/web/dist \
 node apps/server/bundle/server.mjs
 ```
 
-Variáveis opcionais para proxy reverso / acesso remoto:
+> Nunca exponha a porta diretamente na internet sem HTTPS (Caddy/Nginx) e um `NEWROME_API_TOKEN` forte.
 
-- `NEWROME_ALLOWED_HOSTS`: hosts adicionais separados por vírgula (ex.: `assistente.seudominio.com`).
-- `NEWROME_ALLOWED_ORIGINS`: origens permitidas separadas por vírgula.
+---
 
-> Nunca exponha a porta diretamente na internet sem HTTPS (ex.: Caddy/Nginx) e um `NEWROME_API_TOKEN` forte.
+## Qualidade, CI e Validação Headless
 
-## Desktop (Windows e Linux)
-
-Após `npm run build` (que gera também o bundle isolado `apps/server/bundle/` com os arquivos `.wasm` do Baileys):
-
-```bash
-npm run start -w @newrome/desktop
-```
-
-Para gerar instaladores (`electron-builder`):
-
-```bash
-# Windows (NSIS .exe)
-npm run pack:win -w @newrome/desktop
-
-# Linux (.AppImage e .deb)
-npm run pack:linux -w @newrome/desktop
-```
-
-## Qualidade, CI e Testes
-
-O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) executa `npm run check` e `npm run test:coverage` em matriz **Ubuntu + Windows** (Node 24).
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) valida segredos rastreados, auditoria de dependências de produção, `npm run check` e `npm run test:coverage` em **Ubuntu + Windows** (Node 24).
 
 ```bash
 npm run check          # Prettier + ESLint + TypeScript + Vitest (incl. E2E + bundle smoke) + Build

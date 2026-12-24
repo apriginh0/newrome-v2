@@ -2,44 +2,48 @@
 
 ## Status Geral
 
-| Fase     | Descrição                                                            | Status    | Testes           |
-| -------- | -------------------------------------------------------------------- | --------- | ---------------- |
-| Fase 1   | Base, Persistência, Segurança e API Autenticada                      | Concluída | 18/18 passando   |
-| Fase 2   | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria     | Concluída | 31/31 passando   |
-| Fase 3   | Canal E-mail e Gatilhos Seguros                                      | Concluída | 39/39 passando   |
-| Fase 4   | Canal WhatsApp via Baileys v7                                        | Concluída | 47/47 passando   |
-| Fase 5   | Interface Web Moderna (`@newrome/web`)                               | Concluída | 51/51 passando   |
-| Fase 6   | Shell Desktop Electron (`@newrome/desktop`) e Documentação           | Concluída | 55/55 passando   |
-| Sprint 1 | Blindagem de Produção (P0 + Segurança P1)                            | Concluída | 59/59 passando   |
-| Sprint 2 | UX Completa e Estética de Produto Comercial (P2)                     | Concluída | 65/65 passando   |
-| Sprint 3 | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)        | Concluída | 72/72 passando   |
-| v2.0-RC  | Plano Conjunto Engenharia + Design (Frentes A, B e C)                | Concluída | 82/82 passando   |
-| v2.0 GA  | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial      | Concluída | 93/93 passando   |
-| v2.1     | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor | Concluída | 100/100 passando |
+| Fase       | Descrição                                                            | Status    | Testes           |
+| ---------- | -------------------------------------------------------------------- | --------- | ---------------- |
+| Fase 1     | Base, Persistência, Segurança e API Autenticada                      | Concluída | 18/18 passando   |
+| Fase 2     | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria     | Concluída | 31/31 passando   |
+| Fase 3     | Canal E-mail e Gatilhos Seguros                                      | Concluída | 39/39 passando   |
+| Fase 4     | Canal WhatsApp via Baileys v7                                        | Concluída | 47/47 passando   |
+| Fase 5     | Interface Web Moderna (`@newrome/web`)                               | Concluída | 51/51 passando   |
+| Fase 6     | Shell Desktop Electron (`@newrome/desktop`) e Documentação           | Concluída | 55/55 passando   |
+| Sprint 1   | Blindagem de Produção (P0 + Segurança P1)                            | Concluída | 59/59 passando   |
+| Sprint 2   | UX Completa e Estética de Produto Comercial (P2)                     | Concluída | 65/65 passando   |
+| Sprint 3   | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)        | Concluída | 72/72 passando   |
+| v2.0-RC    | Plano Conjunto Engenharia + Design (Frentes A, B e C)                | Concluída | 82/82 passando   |
+| v2.0 GA    | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial      | Concluída | 93/93 passando   |
+| v2.1       | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor | Concluída | 100/100 passando |
+| Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)      | Concluída | 108/108 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-- `npm run test:coverage`: **37 arquivos, 100/100 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **65.63% Stmts | 54.97% Branch | 57.79% Funcs | 67.28% Lines**
-  - `apps/server/src/db`: **100%**
+- `npm run test:coverage`: **40 arquivos, 108/108 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.64% Stmts | 55.97% Branch | 59.23% Funcs | 68.32% Lines**
+  - `apps/server/src/db`: **95.00% Stmts / 100% Funcs** (`driver.ts` 100%, `migrations.ts` 91.66%)
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
-  - `apps/server/src/services/settings-service.ts`: **97.77% Stmts**
+  - `apps/server/src/services/settings-service.ts`: **96.15% Stmts**
   - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
   - `apps/server/src/ai/post-validator.ts`: **95.23% Stmts / 93.33% Branch**
   - `packages/shared/src/schemas`: **92.95% Stmts**
+  - `apps/server/src/services/conversation-service.ts`: **92.42% Stmts**
   - `apps/desktop/src/tray-support.ts`: **92.30% Stmts / 100% Funcs**
-  - `apps/server/src/services/conversation-service.ts`: **92.18% Stmts**
   - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
+  - `apps/server/src/ai/ai-engine.ts`: **90.62% Stmts / 91.20% Lines**
   - `apps/server/src/services/backup-service.ts`: **90.00% Stmts**
-  - `apps/server/src/services/guideline-service.ts`: **89.61% Stmts**
-  - `apps/server/src/services/client-service.ts`: **89.51% Stmts / 91.85% Lines**
+  - `apps/server/src/services/guideline-service.ts`: **89.87% Stmts**
+  - `apps/server/src/services/client-service.ts`: **89.65% Stmts / 91.97% Lines**
+  - `apps/desktop/src/navigation-policy.ts`: **88.88% Stmts / 100% Branch**
   - `apps/server/src/services/csv-service.ts`: **87.30% Stmts**
-  - `apps/server/src/ai/ai-engine.ts`: **83.67% Stmts / 84.21% Lines**
   - `apps/server/src/channels/email-filters.ts`: **83.14% Stmts**
-  - `apps/server/src/services/case-service.ts`: **72.67% Stmts / 76.07% Lines**
+  - `apps/server/src/security/secret-store.ts`: **82.19% Stmts / 94.11% Funcs**
+  - `apps/server/src/services/case-service.ts`: **79.21% Stmts / 82.24% Lines**
+  - `apps/web/src/lib/format.ts`: **75.67% Stmts / 85.71% Lines**
 
 ---
 
@@ -200,3 +204,26 @@
   - Agenda de prazos/lembretes informados manualmente com faixa de próximos vencimentos e destaque para atrasados.
   - Coberto por `apps/server/src/services/case-service.test.ts` e `apps/web/src/pages/v21.test.tsx`.
 - **Validação Final v2.1:** `npm run check` e `npm run test:coverage` com **exit code 0** (**37/37 arquivos, 100/100 testes**, **65.63% Stmts / 67.28% Lines**).
+
+---
+
+## Ciclo Brownfield (Passo B2 + Ondas P0 → P2)
+
+- **Passo B2 — Fundação Documental e Higiene Git (`6c08f0b`):**
+  - Criados `AGENTS.md` (constituição permanente anti-regressão + regra de coexistência com legado), `CHANGELOG_DECISOES.md`, `.env.example` (contrato completo das variáveis de ambiente) e `.gitattributes` (LF/CRLF Windows↔Linux); `.gitignore` blindado para `*.key`, `*.pfx`, `*.p12`, `*.pem`, `*.db.bak*` e `backups/`.
+- **Onda P0 — Segurança, Integridade de Dados & Anti-Falência IA (`a6fe436`):**
+  - Backup automático pré-migração (`backups/pre-migration-v*.db`, permissão `0600`, rotação dos últimos 5 snapshots) em `migrations.ts` antes de aplicar migrações pendentes em arquivos SQLite reais.
+  - Escrita atômica (`writeFileAtomic`: arquivo temporário `0600` + `renameSync`) para chaves mestras em `paths.ts`, `secret-store.ts` e `secret-bridge.ts`.
+  - Política de navegação estrita por `URL.origin` em `apps/desktop/src/navigation-policy.ts` (bloqueando bypass por prefixo de porta/domínio em `will-navigate` e restringindo abertura externa a `https:`/`mailto:`), testada em `navigation-policy.test.ts`.
+  - Travas financeiras de IA em `ai-engine.ts` e `settings-service.ts`: kill-switch global `AI_FEATURES_ENABLED`, `maxOutputTokens` explícito (padrão 1024), teto diário `dailyCostLimitUsd` (padrão `$5`/dia para provedores pagos por token, sem bloquear `ollama`/`cli`) e `aiFeaturesEnabled` exposto em `/api/status`.
+- **Onda P1 — QA, Fuso Horário, Paginação, Resiliência Electron & UX (`cb36e27`):**
+  - Correção definitiva do bug de fuso horário em prazos civis (`formatCivilDate` / `isCivilDateOverdue` em `apps/web/src/lib/format.ts` + `YYYY-MM-DD` sem deslocamento UTC em `CasesPage.tsx` e `case-service.ts`), com testes de regressão em `format.test.ts`.
+  - Paginação (`?limit=&offset=`, teto 1000) nas listagens de `clients`, `guidelines`, `templates`, `conversations` e `cases`.
+  - Resiliência no boot do Electron: `.catch()` com `dialog.showErrorBox` no `bootstrap()` e backoff exponencial + `onFatalExit` no `ServerProcessManager`.
+  - Governança e UX de IA: delimitadores `<<<MENSAGEM_CLIENTE>>>` + corte de histórico (`MAX_HISTORY_TURNS=12`, `MAX_TURN_CHARS=4000`) em `ai-engine.ts`, aviso explícito de revisão humana no Copiloto e no Tradutor de Juridiquês, trava contra duplo clique e estado de erro isolado com retentativa em `CasesPage.tsx` e `ClientsPage.tsx`.
+  - Cobertura HTTP de integração adicionada em `apps/server/src/api/cases-routes.test.ts`.
+- **Onda P2 — Esteira CI, NSIS Seguro & Documentação:**
+  - `deleteAppDataOnUninstall: false` no NSIS (`apps/desktop/electron-builder.yml`).
+  - Checagem de segredos rastreados no Git + `npm audit --omit=dev --audit-level=critical` em `.github/workflows/ci.yml`.
+  - `README.md` reestruturado começando pelo problema resolvido, links para os documentos fundacionais e aviso transparente do Windows SmartScreen para a fase piloto.
+- **Validação Final Brownfield:** `npm run check` e `npm run test:coverage` com **exit code 0** (**40/40 arquivos, 108/108 testes**, **66.64% Stmts / 68.32% Lines**).

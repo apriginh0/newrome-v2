@@ -25,8 +25,19 @@ jobs:
           node-version: "24"
           cache: "npm"
 
+      - name: Check tracked secrets and sensitive files
+        shell: bash
+        run: |
+          if git ls-files | grep -E '(^\.env$|\.env\.[^e]|\.(key|pfx|p12|pem|db)$)'; then
+            echo "ERROR: Sensitive file or database is tracked in Git!"
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Production dependency audit (critical)
+        run: npm audit --omit=dev --audit-level=critical
 
       - name: Format, Lint, Typecheck, Test & Build
         run: npm run check
