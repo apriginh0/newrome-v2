@@ -29,6 +29,8 @@ export const AISettingsSchema = z.object({
   cliTool: CliToolIdSchema.optional(),
   timeoutMs: z.number().int().min(2000).max(120000),
   maxReplyChars: z.number().int().min(100).max(4000),
+  maxOutputTokens: z.number().int().min(128).max(8192).optional(),
+  dailyCostLimitUsd: z.number().min(0).max(1000).optional(),
   piiMaskingEnabled: z.boolean(),
   hasApiKey: z.boolean(),
 });

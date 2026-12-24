@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import envPaths from "env-paths";
@@ -29,6 +30,32 @@ export function ensureSecureFile(filePath: string): void {
     fs.chmodSync(filePath, 0o600);
   } catch {
     // chmod may be a no-op on Windows filesystems
+  }
+}
+
+/**
+ * Atomic write (`temp` in same directory -> `0600` -> `rename`) to prevent truncated
+ * or corrupted critical files (such as master keys or snapshots) on power loss.
+ */
+export function writeFileAtomic(filePath: string, data: string | Buffer, mode = 0o600): void {
+  const dir = path.dirname(filePath);
+  ensureSecureDir(dir);
+  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, data, { mode });
+    try {
+      fs.chmodSync(tmpPath, mode);
+    } catch {
+      // chmod may be a no-op on Windows filesystems
+    }
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
   }
 }
 

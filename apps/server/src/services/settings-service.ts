@@ -19,6 +19,17 @@ type PersistedSettings = Omit<AppSettings, "ai" | "email" | "security" | "genera
 };
 
 export function createDefaultSettings(): PersistedSettings {
+  const envMaxTokens = Number(process.env["NEWROME_AI_MAX_OUTPUT_TOKENS"]);
+  const defaultMaxTokens =
+    Number.isInteger(envMaxTokens) && envMaxTokens >= 128 && envMaxTokens <= 8192
+      ? envMaxTokens
+      : 1024;
+  const envDailyLimit = Number(process.env["NEWROME_AI_DAILY_LIMIT_USD"]);
+  const defaultDailyLimit =
+    Number.isFinite(envDailyLimit) && envDailyLimit >= 0 && envDailyLimit <= 1000
+      ? envDailyLimit
+      : 5;
+
   return {
     ai: {
       provider: "openai",
@@ -27,6 +38,8 @@ export function createDefaultSettings(): PersistedSettings {
       cliTool: "antigravity",
       timeoutMs: 30000,
       maxReplyChars: 1200,
+      maxOutputTokens: defaultMaxTokens,
+      dailyCostLimitUsd: defaultDailyLimit,
       piiMaskingEnabled: true,
     },
     operation: {

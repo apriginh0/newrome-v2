@@ -73,4 +73,33 @@ describe("DatabaseDriver & Migrations", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("cria backup automático pré-migração quando há migrações pendentes em arquivo real", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "newrome-premig-test-"));
+    const dbPath = path.join(tmpDir, "newrome.db");
+    const backupDir = path.join(tmpDir, "backups");
+    const db = new NodeSqliteDriver(dbPath);
+    try {
+      // Seed minimal file content before running migrations so file size > 0
+      db.exec("CREATE TABLE IF NOT EXISTS dummy_seed (id INTEGER PRIMARY KEY);");
+      const applied = runMigrations(db, { dbFilePath: dbPath, backupDir });
+      expect(applied.length).toBeGreaterThan(0);
+
+      const backups = fs
+        .readdirSync(backupDir)
+        .filter((f) => f.startsWith("pre-migration-") && f.endsWith(".db"));
+      expect(backups).toHaveLength(1);
+
+      // Re-running with no pending migrations must NOT create redundant backups
+      const second = runMigrations(db, { dbFilePath: dbPath, backupDir });
+      expect(second).toEqual([]);
+      const backupsAfter = fs
+        .readdirSync(backupDir)
+        .filter((f) => f.startsWith("pre-migration-") && f.endsWith(".db"));
+      expect(backupsAfter).toHaveLength(1);
+    } finally {
+      db.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -67,11 +67,22 @@ export function loadOrCreateDesktopMasterKey(
   const content = encryptionAvailable
     ? safeStorage.encryptString(generatedB64)
     : Buffer.from(generatedB64, "utf8");
-  fs.writeFileSync(keyFilePath, content, { mode: 0o600 });
+  const tmpPath = `${keyFilePath}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
   try {
-    fs.chmodSync(keyFilePath, 0o600);
-  } catch {
-    // chmod may be a no-op on Windows
+    fs.writeFileSync(tmpPath, content, { mode: 0o600 });
+    try {
+      fs.chmodSync(tmpPath, 0o600);
+    } catch {
+      // chmod may be a no-op on Windows
+    }
+    fs.renameSync(tmpPath, keyFilePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
   }
 
   return { masterKeyB64: generatedB64, backend, secure, warning };

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
 import type { DatabaseDriver } from "../db/driver.js";
+import { writeFileAtomic } from "../paths.js";
 
 const CIPHER_PREFIX = "enc:v1:";
 const KEY_BYTES = 32;
@@ -37,14 +37,8 @@ export class FileMasterKeyProvider implements MasterKeyProvider {
       return buf;
     }
 
-    fs.mkdirSync(path.dirname(this.keyFilePath), { recursive: true });
     const generated = crypto.randomBytes(KEY_BYTES);
-    fs.writeFileSync(this.keyFilePath, generated.toString("base64"), { mode: 0o600 });
-    try {
-      fs.chmodSync(this.keyFilePath, 0o600);
-    } catch {
-      // chmod may be a no-op on Windows filesystems
-    }
+    writeFileAtomic(this.keyFilePath, generated.toString("base64"), 0o600);
     this.cachedKey = generated;
     return generated;
   }

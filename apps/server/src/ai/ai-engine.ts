@@ -18,7 +18,12 @@ import { maskPii } from "./pii-masker.js";
 import { validateReply } from "./post-validator.js";
 import { defaultModelFactory, type ModelFactory, type ProviderConfig } from "./provider-factory.js";
 
-export const PROMPT_VERSION = "v2.0";
+export const PROMPT_VERSION = "v2.1";
+
+export function isAiFeaturesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = env["AI_FEATURES_ENABLED"]?.trim().toLowerCase();
+  return raw !== "false" && raw !== "0" && raw !== "off";
+}
 
 export interface ConversationTurn {
   role: "user" | "assistant";
@@ -49,6 +54,7 @@ export type GenerateDecisionFn = (params: {
   system: string;
   messages: ConversationTurn[];
   timeoutMs: number;
+  maxOutputTokens?: number;
 }) => Promise<{
   output: AIDecision;
   inputTokens: number;
@@ -60,11 +66,13 @@ const defaultGenerateDecision: GenerateDecisionFn = async ({
   system,
   messages,
   timeoutMs,
+  maxOutputTokens,
 }) => {
   const result = await generateText({
     model,
     system,
     messages,
+    maxOutputTokens: maxOutputTokens ?? 1024,
     output: Output.object({ schema: AIDecisionSchema }),
     abortSignal: AbortSignal.timeout(timeoutMs),
   });
@@ -169,11 +177,77 @@ export class AIEngine {
     this.cliRunner = options?.cliRunner;
   }
 
+  getTodaySpentUsd(now = new Date()): number {
+    const startOfDayUtc = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    ).toISOString();
+    const row = this.db.get<{ total: number }>(
+      "SELECT coalesce(sum(estimated_cost_usd), 0) AS total FROM ai_audit_logs WHERE created_at >= ?",
+      startOfDayUtc,
+    );
+    return Number((row?.total ?? 0).toFixed(6));
+  }
+
+  private checkAiBudgetGuard(provider: AIProviderType, dailyLimitUsd: number): string | null {
+    if (!isAiFeaturesEnabled()) {
+      return "AI features are disabled by AI_FEATURES_ENABLED kill-switch";
+    }
+    if (provider !== "ollama" && provider !== "cli" && dailyLimitUsd > 0) {
+      const spent = this.getTodaySpentUsd();
+      if (spent >= dailyLimitUsd) {
+        return `Daily AI spend limit ($${dailyLimitUsd.toFixed(2)}) reached ($${spent.toFixed(4)} spent today)`;
+      }
+    }
+    return null;
+  }
+
   async evaluate(input: AIEvaluateInput): Promise<AIEvaluateResult> {
     const settings = this.settingsService.getSettings();
     const mode = input.modeOverride ?? settings.operation.mode;
     const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
     const shouldMask = settings.ai.piiMaskingEnabled && settings.ai.provider !== "ollama";
+    const maxOutputTokens = settings.ai.maxOutputTokens ?? 1024;
+    const dailyCostLimitUsd = settings.ai.dailyCostLimitUsd ?? 5;
+
+    const guardError = this.checkAiBudgetGuard(settings.ai.provider, dailyCostLimitUsd);
+    if (guardError) {
+      const fallbackDecision: AIDecision = {
+        action: "escalate",
+        confidence: 0,
+        matchedGuidelineIds: [],
+        replyText: null,
+        reason: guardError,
+      };
+      const auditLog =
+        input.persistAudit === false
+          ? null
+          : this.recordAudit({
+              conversationId: input.conversationId,
+              channel: input.channel,
+              mode,
+              provider: settings.ai.provider,
+              model: settings.ai.model,
+              action: "escalate",
+              confidence: 0,
+              reason: guardError,
+              inputTokens: 0,
+              outputTokens: 0,
+              estimatedCostUsd: 0,
+              guardrailBlocked: false,
+              guardrailReason: null,
+              piiMasked: false,
+              simulatedReply: null,
+            });
+      return {
+        ok: false,
+        decision: fallbackDecision,
+        auditLog,
+        guardrailBlocked: false,
+        guardrailViolations: [],
+        piiMasked: false,
+        errorMessage: guardError,
+      };
+    }
 
     let piiMasked = false;
     const sanitizedHistory = (input.history ?? []).map((turn) => {
@@ -220,6 +294,7 @@ export class AIEngine {
               system,
               messages,
               timeoutMs: settings.ai.timeoutMs,
+              maxOutputTokens,
             });
 
       let decision: AIDecision = response.output;
@@ -342,6 +417,15 @@ export class AIEngine {
         ? override.apiKey
         : this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
 
+    if (!isAiFeaturesEnabled()) {
+      return {
+        ok: false,
+        message: "AI features are disabled by AI_FEATURES_ENABLED kill-switch",
+        model: modelName,
+        provider,
+      };
+    }
+
     try {
       const healthSystem =
         "Responda com action='ignore', confidence=1, reason='healthcheck', replyText=null.";
@@ -379,6 +463,13 @@ export class AIEngine {
 
   async generatePlainText(system: string, userPrompt: string): Promise<string> {
     const settings = this.settingsService.getSettings();
+    const guardError = this.checkAiBudgetGuard(
+      settings.ai.provider,
+      settings.ai.dailyCostLimitUsd ?? 5,
+    );
+    if (guardError) {
+      throw new Error(guardError);
+    }
     const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
     const shouldMask = settings.ai.piiMaskingEnabled && settings.ai.provider !== "ollama";
     const safePrompt = shouldMask ? maskPii(userPrompt).maskedText : userPrompt;
@@ -404,6 +495,7 @@ export class AIEngine {
       model,
       system,
       prompt: safePrompt,
+      maxOutputTokens: settings.ai.maxOutputTokens ?? 1024,
       abortSignal: AbortSignal.timeout(settings.ai.timeoutMs),
     });
     return result.text.trim();

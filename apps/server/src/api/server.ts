@@ -17,6 +17,7 @@ import {
   UpdateTemplateSchema,
   type ChannelState,
 } from "@newrome/shared";
+import { isAiFeaturesEnabled } from "../ai/ai-engine.js";
 import { NodeSqliteDriver, type DatabaseDriver } from "../db/driver.js";
 import { runMigrations } from "../db/migrations.js";
 import { LogStore } from "../logging/log-store.js";
@@ -93,13 +94,14 @@ export interface CreateAppOptions {
 
 export async function createApp(options: CreateAppOptions = {}): Promise<AppContext> {
   const paths = resolveAppPaths(options.dataDir);
-  const isMemoryDb = Boolean(options.dbDriver) || (options.dbPath ?? paths.dbPath) === ":memory:";
+  const resolvedDbPath = options.dbPath ?? paths.dbPath;
+  const isMemoryDb = Boolean(options.dbDriver) || resolvedDbPath === ":memory:";
   if (!isMemoryDb) {
     ensureSecureDir(paths.dataDir);
   }
 
-  const db = options.dbDriver ?? new NodeSqliteDriver(options.dbPath ?? paths.dbPath);
-  runMigrations(db);
+  const db = options.dbDriver ?? new NodeSqliteDriver(resolvedDbPath);
+  runMigrations(db, isMemoryDb ? undefined : { dbFilePath: resolvedDbPath });
 
   const logStore =
     options.logStore ??
@@ -256,6 +258,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       panicPaused: settings.operation.panicPaused,
       channels: channelStates,
       pendingDraftsCount: pendingDraftsRow?.cnt ?? 0,
+      aiFeaturesEnabled: isAiFeaturesEnabled(),
       security: settings.security,
       capabilities: resolvePlanCapabilities(),
     };

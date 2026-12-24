@@ -12,6 +12,7 @@ import {
   shell,
   Tray,
 } from "electron";
+import { isAllowedExternalUrl, isAllowedNavigationUrl } from "./navigation-policy.js";
 import { loadOrCreateDesktopMasterKey } from "./secret-bridge.js";
 import { ServerProcessManager } from "./server-process.js";
 import { getTrayLabels, resolveTrayStrategy } from "./tray-support.js";
@@ -77,17 +78,16 @@ function createWindow(targetUrl: string, minimizeToTray: boolean): BrowserWindow
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) {
+    if (isAllowedExternalUrl(url)) {
       void shell.openExternal(url);
     }
     return { action: "deny" };
   });
 
   win.webContents.on("will-navigate", (event, url) => {
-    const allowedOrigin = new URL(targetUrl).origin;
-    if (!url.startsWith(allowedOrigin)) {
+    if (!isAllowedNavigationUrl(url, targetUrl)) {
       event.preventDefault();
-      if (url.startsWith("https://")) {
+      if (isAllowedExternalUrl(url)) {
         void shell.openExternal(url);
       }
     }

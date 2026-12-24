@@ -1,9 +1,18 @@
+import fs from "node:fs";
+import path from "node:path";
+import { ensureSecureDir, writeFileAtomic } from "../paths.js";
 import type { DatabaseDriver } from "./driver.js";
 
 export interface Migration {
   version: number;
   name: string;
   sql: string;
+}
+
+export interface RunMigrationsOptions {
+  dbFilePath?: string;
+  backupDir?: string;
+  maxBackups?: number;
 }
 
 export const MIGRATIONS: readonly Migration[] = [
@@ -267,7 +276,51 @@ export const MIGRATIONS: readonly Migration[] = [
   },
 ];
 
-export function runMigrations(db: DatabaseDriver): number[] {
+function createPreMigrationBackup(
+  db: DatabaseDriver,
+  dbFilePath: string,
+  targetVersion: number,
+  backupDir?: string,
+  maxBackups = 5,
+): string | null {
+  if (!dbFilePath || dbFilePath === ":memory:" || !fs.existsSync(dbFilePath)) {
+    return null;
+  }
+  const stat = fs.statSync(dbFilePath);
+  if (stat.size === 0) {
+    return null;
+  }
+
+  try {
+    db.exec("PRAGMA wal_checkpoint(PASSIVE);");
+  } catch {
+    // best-effort WAL flush before copying
+  }
+
+  const targetDir = backupDir ?? path.join(path.dirname(dbFilePath), "backups");
+  ensureSecureDir(targetDir);
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const backupPath = path.join(targetDir, `pre-migration-v${targetVersion}-${stamp}.db`);
+  writeFileAtomic(backupPath, fs.readFileSync(dbFilePath), 0o600);
+
+  // Keep only the latest `maxBackups` pre-migration snapshots
+  try {
+    const entries = fs
+      .readdirSync(targetDir)
+      .filter((name) => name.startsWith("pre-migration-") && name.endsWith(".db"))
+      .sort()
+      .reverse();
+    for (const stale of entries.slice(maxBackups)) {
+      fs.unlinkSync(path.join(targetDir, stale));
+    }
+  } catch {
+    // ignore cleanup failure
+  }
+
+  return backupPath;
+}
+
+export function runMigrations(db: DatabaseDriver, options?: RunMigrationsOptions): number[] {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,
@@ -280,11 +333,24 @@ export function runMigrations(db: DatabaseDriver): number[] {
     db.all<{ version: number }>("SELECT version FROM schema_migrations").map((row) => row.version),
   );
 
+  const pending = MIGRATIONS.filter((m) => !applied.has(m.version));
+  if (pending.length === 0) {
+    return [];
+  }
+
+  if (options?.dbFilePath) {
+    const targetVersion = pending[pending.length - 1]?.version ?? 0;
+    createPreMigrationBackup(
+      db,
+      options.dbFilePath,
+      targetVersion,
+      options.backupDir,
+      options.maxBackups,
+    );
+  }
+
   const newlyApplied: number[] = [];
-  for (const migration of MIGRATIONS) {
-    if (applied.has(migration.version)) {
-      continue;
-    }
+  for (const migration of pending) {
     db.transaction(() => {
       db.exec(migration.sql);
       db.run(

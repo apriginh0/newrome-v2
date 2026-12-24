@@ -152,4 +152,70 @@ describe("AIEngine", () => {
     expect(res.decision.action).toBe("reply");
     db.close();
   });
+
+  it("respeita kill-switch AI_FEATURES_ENABLED=false, maxOutputTokens e teto diário de gasto", async () => {
+    const { db, settings, guidelines } = setup();
+    const generateDecision = vi.fn().mockResolvedValue({
+      output: {
+        action: "reply",
+        confidence: 0.9,
+        matchedGuidelineIds: [],
+        replyText: "Atendemos das 9h às 18h.",
+        reason: "ok",
+      },
+      inputTokens: 1000,
+      outputTokens: 200,
+    });
+
+    settings.updateSettings({
+      ai: { maxOutputTokens: 512, dailyCostLimitUsd: 0.0001 },
+    });
+
+    const engine = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision,
+    });
+
+    // 1. Kill-switch OFF blocks immediately without calling provider
+    process.env["AI_FEATURES_ENABLED"] = "false";
+    try {
+      const blocked = await engine.evaluate({
+        channel: "whatsapp",
+        conversationId: null,
+        incomingMessage: "Qual o horário?",
+      });
+      expect(blocked.ok).toBe(false);
+      expect(blocked.decision.action).toBe("escalate");
+      expect(blocked.errorMessage).toContain("AI_FEATURES_ENABLED");
+      expect(generateDecision).not.toHaveBeenCalled();
+
+      const conn = await engine.testConnection();
+      expect(conn.ok).toBe(false);
+      expect(conn.message).toContain("AI_FEATURES_ENABLED");
+    } finally {
+      delete process.env["AI_FEATURES_ENABLED"];
+    }
+
+    // 2. Normal call forwards maxOutputTokens=512 and records spend (~$0.00027 > $0.0001 limit)
+    const first = await engine.evaluate({
+      channel: "whatsapp",
+      conversationId: null,
+      incomingMessage: "Qual o horário?",
+    });
+    expect(first.ok).toBe(true);
+    expect(generateDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ maxOutputTokens: 512 }),
+    );
+
+    // 3. Subsequent paid call is blocked by dailyCostLimitUsd
+    const overLimit = await engine.evaluate({
+      channel: "whatsapp",
+      conversationId: null,
+      incomingMessage: "Qual o horário?",
+    });
+    expect(overLimit.ok).toBe(false);
+    expect(overLimit.decision.action).toBe("escalate");
+    expect(overLimit.errorMessage).toContain("Daily AI spend limit");
+    db.close();
+  });
 });
