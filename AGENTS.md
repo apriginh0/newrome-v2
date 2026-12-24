@@ -1,0 +1,95 @@
+# AGENTS.md
+
+Diretrizes permanentes de engenharia, qualidade (QA), operação (SRE), design e segurança para qualquer agente de IA ou pessoa desenvolvedora no repositório **NewRome v2**.
+
+---
+
+## 1. Visão Geral da Arquitetura
+
+Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos escritórios (foco em simplicidade, economia e privacidade _local-first_):
+
+- `packages/shared` (`@newrome/shared`): contratos Zod e tipos TypeScript compartilhados (fonte única de verdade entre servidor, web e desktop).
+- `apps/server` (`@newrome/server`): API HTTP Fastify + WebSocket `/ws`, persistência SQLite (`node:sqlite` via camada `DatabaseDriver`), `SecretStore` (AES-256-GCM), `LogStore` rotativo redigido, motor de IA agnóstico (`ai-engine.ts`, `cli-provider.ts`), canais plugáveis (`EmailAdapter`, `BaileysAdapter`) e núcleo jurídico leve (`CaseService`).
+- `apps/web` (`@newrome/web`): interface React + Tailwind + i18next (`pt` e `en`). É apenas a camada visual — não armazena dados de negócio localmente (exceto `sessionStorage` para token no modo Web/Headless).
+- `apps/desktop` (`@newrome/desktop`): shell Electron multiplataforma (Windows e Linux) que sobe o servidor em processo isolado (`utilityProcess`), integra `safeStorage`, aplica CSP estrita e expõe IPC mínima via `preload`.
+
+### Persistência e Fronteiras de Confiança
+
+- Todos os dados residem fora da pasta do código, em diretório nativo do SO (`env-paths("newrome")` ou `NEWROME_DATA_DIR`): `newrome.db`, `wa_auth.db`, `master.key` / `desktop-master.key`, `backups/` e `logs/newrome.log`.
+- Fronteiras de confiança: toda validação de schema, permissão, mascaramento de PII, guardrail pós-IA e controle de taxa ocorre no `@newrome/server` ou no processo principal do `@newrome/desktop` — nunca apenas na interface.
+- Consultar `CHANGELOG_DECISOES.md` e `PRODUCT_STRATEGY.md` antes de alterar decisões estruturais existentes.
+
+---
+
+## 2. Protocolo de Trabalho (Anti-Regressão, Legado e Clean Code para Agentes)
+
+1. **Menor recorte possível:** mapear fluxos afetados antes de editar arquivos compartilhados; nunca misturar refatoração estética global com correções de bug.
+2. **Coexistência com legado (Precedência):**
+   - O diretório irmão `../NewRome/` (legado Python/CustomTkinter) é **somente leitura** e nunca deve ser modificado por tarefas do `newrome-v2`.
+   - Em arquivos antigos dentro do `newrome-v2` que excedam o limite de tamanho (`SettingsPage.tsx`, `CasesPage.tsx`, `case-service.ts`, `orchestrator-service.ts`, `email-adapter.ts`, `server.ts`, etc.), **a regra do menor recorte vence**: aplique o padrão completo apenas no trecho novo/tocado e registre a fatiação do restante como dívida `P3`.
+3. **Clean Code para código novo:** arquivos < 500 linhas (ideal 200–300), funções curtas (4–20 linhas), máx. 2 níveis de indentação (_early returns_), nomes únicos/_greppáveis_, tipagem estrita (`noUncheckedIndexedAccess`, `verbatimModuleSyntax`) e injeção de dependências externas (I/O, relógio, `fetch`, runners CLI, factories IMAP/SMTP/Baileys) para testes 100% isolados.
+4. **Comentários de proveniência:** preserve comentários que explicam o _porquê_ de decisões, workarounds ou regras jurídicas/anti-ban; não escreva comentários óbvios sobre o _quê_ o código faz.
+5. **Erros com contexto:** inclua o valor inválido recebido e o formato esperado nas exceções de validação; nunca exponha stack traces ou segredos para a UI.
+6. **Não reinventar infraestrutura:** use recursos nativos (`node:crypto`, `node:sqlite`, `AbortSignal.timeout`) e bibliotecas já presentes no monorepo; não instale novas dependências sem justificativa, checagem de segurança e aprovação humana.
+7. **Regra "Pare e Pergunte":** se a mudança exigir quebrar contrato HTTP/WS/IPC, alterar schema de banco de forma destrutiva ou sair do escopo solicitado, pare e alinhe antes.
+8. **QA obrigatório:** cobrir caminho feliz e casos tristes (entradas sujas, fuso horário, limites, duplo clique); todo bug corrigido exige teste de regressão _headless_.
+9. **Validação obrigatória:** rodar `npm run check` antes de encerrar; jamais desabilitar regras de lint, tipos ou testes para forçar verde.
+
+---
+
+## 3. Invariantes Obrigatórias (Nunca Quebrar)
+
+### Segurança, Privacidade (LGPD) e Resiliência (SRE)
+
+- **Fail-closed:** toda rota `/api/*` (exceto `/health`) exige `Authorization: Bearer <token>` comparado com `crypto.timingSafeEqual`; `/ws` autentica exclusivamente via header ou `Sec-WebSocket-Protocol` (**nunca** `?token=` na query string — **Não reverter**).
+- Validação estrita de `Host` e `Origin` (inclusive no handshake WS) + rate limiter contra força bruta (`HTTP 429`).
+- **Segredos e arquivos:** nunca gravar senhas, API keys ou tokens em texto puro no SQLite ou em logs; usar `SecretStore` (AES-256-GCM) com escrita atômica (`temp` + `0600` + `rename`) e permissões `0700`/`0600`.
+- **Banco íntegro:** manter SQLite em modo `WAL`, `PRAGMA foreign_keys = ON`, `busy_timeout = 5000`, migrações idempotentes e **backup automático pré-migração** sempre que houver migração pendente em arquivo real.
+- **Electron (Módulo D):** manter `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP estrita, comparação exata de `URL.origin` em `will-navigate`, abertura externa restrita a `https:`/`mailto:`, `requestSingleInstanceLock()` e `deleteAppDataOnUninstall: false` no NSIS.
+
+### Governança de IA (Módulo B)
+
+- Respeitar `AI_FEATURES_ENABLED` (kill-switch global), `maxOutputTokens` explícito, `timeoutMs`, teto financeiro diário configurável (`dailyCostLimitUsd`) e Botão de Pânico global.
+- O LLM nunca executa ações externas (sem tool-calling de ação); todo texto vindo de cliente/e-mail/documento é entrada não confiável delimitada no prompt.
+- Manter mascaramento de PII antes de provedores em nuvem/CLI, validador pós-IA (bloqueando placeholders vazados `[CPF]`/`[CNPJ]` e URLs/telefones/e-mails não autorizados) e aviso explícito de revisão humana no Copiloto e no Tradutor de Juridiquês.
+- No provedor `cli`, manter whitelist estrita (`agy`, `claude`, `codex`), `shell: false` e entrada via `stdin` (**nunca** permitir comando arbitrário — **Não reverter**).
+
+### Canais, Anti-Ban & QA
+
+- **E-mail:** `uid: true` + cursor persistido (`email_sync_state`), liberação de lock IMAP antes da IA, bloqueio de `Auto-Submitted`/`Precedence: bulk`/`List-Unsubscribe`/`noreply@`, `Auto-Submitted: auto-replied` apenas em respostas automáticas/templates (nunca em resposta manual humana — RFC 3834).
+- **WhatsApp:** `useSqliteAuthState`, suporte a LID/PN/`remoteJidAlt`, matching flexível do 9º dígito brasileiro, `fromMe` handoff humano, fila persistente anti-ban (limites por min/hora/dia) e alerta de contato frio.
+- **Datas civis de prazos (`case_reminders`):** armazenar e renderizar datas civis (`YYYY-MM-DD`) **sem deslocamento de fuso horário UTC** (evitar bug de prazo aparecer 1 dia antes no Brasil `UTC-3`).
+- **Listagens:** impor limites máximos seguros (`LIMIT`/`OFFSET`) no backend.
+
+### Design, UX Writing e Acessibilidade
+
+- Manter tradução completa em `pt` e `en` (`apps/web/src/i18n/locales/{pt,en}.json`) e usar os tokens de tema (`apps/web/src/index.css`).
+- Toda tela assíncrona deve cobrir os 5 estados: _loading_, _empty state_ orientativo, _error state_ isolado com botão de retentativa, trava contra duplo clique em envios/salvamentos e feedback imediato via Toast/Modal acessível (`ConfirmModal` com foco inicial seguro e focus-trap).
+
+---
+
+## 4. Áreas Sensíveis
+
+- **Servidor (`apps/server`):** `api/auth.ts`, `api/server.ts`, `db/driver.ts`, `db/migrations.ts`, `security/secret-store.ts`, `ai/ai-engine.ts`, `ai/cli-provider.ts`, `ai/pii-masker.ts`, `ai/post-validator.ts`, `channels/email-adapter.ts`, `channels/whatsapp/baileys-adapter.ts`, `channels/whatsapp/outbound-queue-worker.ts`.
+- **Desktop (`apps/desktop`):** `src/main.ts`, `src/preload.ts`, `src/secret-bridge.ts`, `src/server-process.ts`, `electron-builder.yml`.
+- **Web (`apps/web`):** `src/lib/api.ts`, `src/App.tsx`, `src/components/ConfirmModal.tsx`, `src/pages/SettingsPage.tsx`, `src/pages/CasesPage.tsx`.
+
+---
+
+## 5. Ações que Exigem Confirmação Humana Explícita
+
+- Migrações ou alterações destrutivas em bancos de dados reais de usuários.
+- Alterações em política de CSP, CORS, canais IPC do Electron, permissões de arquivos ou regras de segurança/PII.
+- Instalação de novas dependências npm ou troca de bibliotecas principais.
+- Comandos Git remotos (`git push`, tags/releases) ou remoção de funcionalidades existentes.
+
+---
+
+## 6. Comandos Headless de Validação
+
+- **Checagem completa (formatação + lint + tipos + testes + build + bundle):** `npm run check`
+- **Formatar código:** `npm run format`
+- **Cobertura de testes (V8):** `npm run test:coverage`
+- **Auditoria de dependências de produção:** `npm audit --omit=dev --audit-level=high`
+- **Desenvolvimento local (server + web):** `npm run dev`
+- **Desktop local (após `npm run build`):** `npm run start -w @newrome/desktop`

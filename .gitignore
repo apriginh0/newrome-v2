@@ -5,9 +5,16 @@ release/
 build/
 .env
 .env.*
+!.env.example
 *.db
 *.db-shm
 *.db-wal
+*.db.bak*
+*.key
+*.pfx
+*.p12
+*.pem
+backups/
 wa_auth/
 logs/
 coverage/
