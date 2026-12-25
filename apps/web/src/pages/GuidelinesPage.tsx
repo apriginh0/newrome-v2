@@ -24,6 +24,7 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
   const [answer, setAnswer] = useState("");
   const [category, setCategory] = useState("");
   const [enabled, setEnabled] = useState(true);
+  const [allowAutoReply, setAllowAutoReply] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{
     kind: "guideline" | "eval";
     id: string;
@@ -57,6 +58,7 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
     setAnswer("");
     setCategory("");
     setEnabled(true);
+    setAllowAutoReply(false);
   };
 
   const handleSubmitGuideline = async (e: FormEvent) => {
@@ -69,6 +71,7 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
         answer: answer.trim(),
         category: category.trim() || undefined,
         enabled,
+        allowAutoReply,
       };
       if (editingId) {
         await api.updateGuideline(editingId, payload);
@@ -257,6 +260,17 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
                       >
                         {g.enabled ? t("common.enabled") : t("common.disabled")}
                       </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                          g.allowAutoReply !== false
+                            ? "bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                        }`}
+                      >
+                        {g.allowAutoReply !== false
+                          ? t("guidelines.autoReplyBadge")
+                          : t("guidelines.copilotOnlyBadge")}
+                      </span>
                     </div>
                     {g.title && g.title !== g.question && (
                       <p className="text-xs font-medium text-slate-500">{g.question}</p>
@@ -279,6 +293,7 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
                         setAnswer(g.answer);
                         setCategory(g.category ?? "");
                         setEnabled(g.enabled);
+                        setAllowAutoReply(g.allowAutoReply !== false);
                       }}
                       className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
@@ -347,6 +362,15 @@ export function GuidelinesPage({ api }: { api: ApiClient }) {
                 onChange={(e) => setEnabled(e.target.checked)}
               />
               {t("guidelines.enabledToggle")}
+            </label>
+            <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={allowAutoReply}
+                onChange={(e) => setAllowAutoReply(e.target.checked)}
+              />
+              <span>{t("guidelines.allowAutoReplyToggle")}</span>
             </label>
             <div className="flex gap-2">
               <button

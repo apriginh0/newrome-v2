@@ -152,7 +152,11 @@
     "testChatAsk": "Simular",
     "channelStarted": "Canal iniciado.",
     "channelStopped": "Canal parado.",
-    "whatsappLoggedOut": "Sessão do WhatsApp desconectada."
+    "whatsappLoggedOut": "Sessão do WhatsApp desconectada.",
+    "healthTitle": "Saúde Hoje (Posso confiar?)",
+    "healthDjen": "Última consulta DJEN",
+    "healthDeadlines": "Prazos próximos (14d)",
+    "healthOverdue": "{{count}} atrasado(s)"
   },
   "copilot": {
     "title": "Fila do Copiloto",
@@ -227,6 +231,9 @@
     "answer": "Resposta autorizada",
     "category": "Categoria",
     "enabledToggle": "Orientação ativa",
+    "allowAutoReplyToggle": "Permitir resposta automática (Modo Híbrido/Autônomo)",
+    "autoReplyBadge": "Auto permitido",
+    "copilotOnlyBadge": "Somente Copiloto",
     "newGuideline": "Nova Orientação",
     "editGuideline": "Editar Orientação",
     "evalName": "Nome do caso",
@@ -395,6 +402,9 @@
     "maxOutputTokens": "Máx. tokens por resposta de IA",
     "dailyCostLimitUsd": "Teto diário de gasto IA (USD — 0 = livre)",
     "dailyCostHint": "Protege chaves de API pagas por token. Não bloqueia Ollama local nem assinatura via CLI.",
+    "botDisclosureEnabled": "Identificar respostas automáticas como assistente virtual (OAB 001/2024)",
+    "botDisclosureText": "Prefixo de identificação do robô",
+    "botDisclosureHint": "Aplicado apenas em envios automáticos (Híbrido/Autônomo); não altera respostas manuais do advogado.",
     "extensionSection": "Extensão de Navegador (Clipper 1 clique)",
     "extensionHint": "Cole a URL e o token dedicado abaixo no popup da extensão Chrome/Edge para capturar andamentos do PJe/e-SAJ sem certificado digital.",
     "extensionUrl": "URL do servidor local",
@@ -461,6 +471,12 @@
     "djenMarkReviewed": "Marcar lida",
     "djenShowMore": "Ver todas ({{count}})",
     "djenShowLess": "Mostrar menos",
+    "djenLastSync": "Última consulta: {{date}}",
+    "djenNeverSynced": "Nenhuma consulta realizada ainda",
+    "djenSyncFailed": "Última consulta falhou: {{message}}",
+    "djenTruncatedWarning": "Limite de 500 publicações atingido — confira também no PJe.",
+    "deleteReminderTitle": "Excluir prazo / lembrete?",
+    "deleteReminderMessage": "Este prazo/lembrete será removido permanentemente do caso.",
     "datajudBatchToast": "DataJud: {{synced}}/{{total}} consultado(s), {{updated}} atualizado(s)."
   },
   "crm": {

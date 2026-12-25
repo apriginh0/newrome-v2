@@ -63,6 +63,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
   const [opposingParty, setOpposingParty] = useState("");
   const [notes, setNotes] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<LegalCase | null>(null);
+  const [deleteReminderTarget, setDeleteReminderTarget] = useState<CaseReminder | null>(null);
 
   // Translator
   const [movementInput, setMovementInput] = useState("");
@@ -709,7 +710,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                         <button
                           type="button"
                           aria-label={t("common.delete")}
-                          onClick={() => void handleDeleteReminder(rem.id)}
+                          onClick={() => setDeleteReminderTarget(rem)}
                           className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -732,6 +733,20 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
         variant="danger"
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmModal
+        open={deleteReminderTarget !== null}
+        title={t("cases.deleteReminderTitle")}
+        message={t("cases.deleteReminderMessage")}
+        confirmLabel={t("common.delete")}
+        variant="danger"
+        onConfirm={() => {
+          const target = deleteReminderTarget;
+          setDeleteReminderTarget(null);
+          if (target) void handleDeleteReminder(target.id);
+        }}
+        onCancel={() => setDeleteReminderTarget(null)}
       />
     </div>
   );

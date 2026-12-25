@@ -44,8 +44,8 @@ Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos es
 
 - **Fail-closed:** toda rota `/api/*` (exceto `/health`) exige `Authorization: Bearer <token>` comparado com `crypto.timingSafeEqual`; `/ws` autentica exclusivamente via header ou `Sec-WebSocket-Protocol` (**nunca** `?token=` na query string — **Não reverter**).
 - Validação estrita de `Host` e `Origin` (inclusive no handshake WS) + rate limiter contra força bruta (`HTTP 429`).
-- **Segredos e arquivos:** nunca gravar senhas, API keys ou tokens em texto puro no SQLite ou em logs; usar `SecretStore` (AES-256-GCM) com escrita atômica (`temp` + `0600` + `rename`) e permissões `0700`/`0600`.
-- **Banco íntegro:** manter SQLite em modo `WAL`, `PRAGMA foreign_keys = ON`, `busy_timeout = 5000`, migrações idempotentes e **backup automático pré-migração** sempre que houver migração pendente em arquivo real.
+- **Segredos e arquivos:** nunca gravar senhas, API keys ou tokens em texto puro no SQLite ou em logs; usar `SecretStore` (AES-256-GCM) com escrita atômica (`temp` + `0600` + `rename`) e permissões `0700`/`0600`. **Nunca sobrescrever arquivo de chave mestra existente** em falha de decifragem do cofre do SO (**Não reverter**).
+- **Banco íntegro e Portabilidade:** manter SQLite em modo `WAL`, `PRAGMA foreign_keys = ON`, `busy_timeout = 5000`, migrações idempotentes e **backup automático pré-migração via `VACUUM INTO`** sempre que houver migração pendente em arquivo real. **Todo dado novo deve entrar no backup criptografado, no expurgo LGPD e no dossiê de portabilidade com teste de restauração em banco limpo.**
 - **Electron (Módulo D):** manter `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP estrita, comparação exata de `URL.origin` em `will-navigate`, abertura externa restrita a `https:`/`mailto:`, `requestSingleInstanceLock()` e `deleteAppDataOnUninstall: false` no NSIS.
 
 ### Governança de IA (Módulo B)
@@ -53,13 +53,15 @@ Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos es
 - Respeitar `AI_FEATURES_ENABLED` (kill-switch global), `maxOutputTokens` explícito, `timeoutMs`, teto financeiro diário configurável (`dailyCostLimitUsd`) e Botão de Pânico global.
 - O LLM nunca executa ações externas (sem tool-calling de ação); todo texto vindo de cliente/e-mail/documento é entrada não confiável delimitada no prompt.
 - Manter mascaramento de PII antes de provedores em nuvem/CLI, validador pós-IA (bloqueando placeholders vazados `[CPF]`/`[CNPJ]` e URLs/telefones/e-mails não autorizados) e aviso explícito de revisão humana no Copiloto e no Tradutor de Juridiquês.
-- No provedor `cli`, manter whitelist estrita (`agy`, `claude`, `codex`), `shell: false` e entrada via `stdin` (**nunca** permitir comando arbitrário — **Não reverter**).
+- No provedor `cli`, manter whitelist estrita (`agy`, `claude`, `codex`), `shell: false`, entrada via `stdin`, **ambiente mínimo sem variáveis `NEWROME_*`/chaves de API**, diretório temporário vazio (`cwd`) e **ferramentas de agente desabilitadas** (`--tools ""` / `--sandbox`) (**Não reverter**).
+- **Identificação OAB 001/2024 e autonomia gradual:** toda resposta automática do robô deve suportar identificação como assistente virtual (`botDisclosureEnabled`), e orientações restritas (`allowAutoReply = false`) devem sempre ir para aprovação no Copiloto.
 
 ### Canais, Anti-Ban & QA
 
-- **E-mail:** `uid: true` + cursor persistido (`email_sync_state`), liberação de lock IMAP antes da IA, bloqueio de `Auto-Submitted`/`Precedence: bulk`/`List-Unsubscribe`/`noreply@`, `Auto-Submitted: auto-replied` apenas em respostas automáticas/templates (nunca em resposta manual humana — RFC 3834).
-- **WhatsApp:** `useSqliteAuthState`, suporte a LID/PN/`remoteJidAlt`, matching flexível do 9º dígito brasileiro, `fromMe` handoff humano, fila persistente anti-ban (limites por min/hora/dia) e alerta de contato frio.
-- **Datas civis de prazos (`case_reminders`):** armazenar e renderizar datas civis (`YYYY-MM-DD`) **sem deslocamento de fuso horário UTC** (evitar bug de prazo aparecer 1 dia antes no Brasil `UTC-3`).
+- **E-mail:** `uid: true` + cursor persistido (`email_sync_state`) avançado apenas após concluir cada mensagem, liberação de lock IMAP antes da IA, bloqueio de `Auto-Submitted`/`Precedence: bulk`/`List-Unsubscribe`/`noreply@`, `Auto-Submitted: auto-replied` apenas em respostas automáticas/templates (nunca em resposta manual humana — RFC 3834).
+- **WhatsApp (Exceção registrada para piloto):** Baileys é mantido conscientemente para evitar custos da API oficial no piloto, restrito a chip dedicado e a responder quem iniciou a conversa; usar `useSqliteAuthState`, suporte a LID/PN/`remoteJidAlt`, matching flexível do 9º dígito brasileiro, `fromMe` handoff humano, fila persistente anti-ban _at-most-once_ (sem bloquear e-mails) e **reverificação de Pânico e Pausa Humana imediatamente após a IA e antes do envio**.
+- **Fontes oficiais (DJEN / DataJud):** sincronização de fonte oficial nunca avança sem cobrir todo o intervalo desde a última consulta bem-sucedida (com paginação completa e alerta em caso de falha ou truncamento).
+- **Datas civis de prazos (`case_reminders`):** exigir e armazenar datas civis válidas (`YYYY-MM-DD`) **sem deslocamento de fuso horário UTC** (evitar bug de prazo aparecer 1 dia antes no Brasil `UTC-3`).
 - **Listagens:** impor limites máximos seguros (`LIMIT`/`OFFSET`) no backend.
 
 ### Design, UX Writing e Acessibilidade

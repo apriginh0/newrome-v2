@@ -28,6 +28,7 @@ import type {
   DjenPublicationStatus,
   DjenSyncRequest,
   DjenSyncResult,
+  DjenSyncStatus,
   EncryptedBackupEnvelope,
   Guideline,
   GuidelineEvalCase,
@@ -325,6 +326,9 @@ export class ApiClient {
   }
 
   // DJEN / Comunica PJe
+  getDjenStatus(): Promise<DjenSyncStatus> {
+    return this.request("/api/djen/status");
+  }
   listDjenPublications(status?: DjenPublicationStatus): Promise<DjenPublication[]> {
     const qs = status ? `?status=${status}` : "";
     return this.request(`/api/djen/publications${qs}`);

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Play, Send, ShieldAlert, Square } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Play, Send, ShieldAlert, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { AIAuditSummary, AppSettings } from "@newrome/shared";
+import type { AIAuditSummary, AppSettings, CaseReminder, DjenSyncStatus } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { OnboardingCard } from "../components/OnboardingCard";
 import type { PageId } from "../components/Sidebar";
 import { StatusBadge } from "../components/StatusBadge";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient, ServerStatus } from "../lib/api";
+import { isCivilDateOverdue } from "../lib/format";
 
 interface DashboardPageProps {
   api: ApiClient;
@@ -46,25 +47,35 @@ export function DashboardPage({
   onNavigate,
   onRefreshStatus,
 }: DashboardPageProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const [summary, setSummary] = useState<AIAuditSummary | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [guidelinesCount, setGuidelinesCount] = useState(0);
+  const [djenStatus, setDjenStatus] = useState<DjenSyncStatus | null>(null);
+  const [upcomingReminders, setUpcomingReminders] = useState<CaseReminder[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState<SimMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   const loadDashboardData = useCallback(async () => {
-    const [nextSummary, nextSettings, nextGuidelines] = await Promise.all([
+    const [nextSummary, nextSettings, nextGuidelines, nextDjen, nextReminders] = await Promise.all([
       api.getAuditSummary().catch(() => null),
       api.getSettings().catch(() => null),
       api.listGuidelines().catch(() => []),
+      typeof api.getDjenStatus === "function"
+        ? api.getDjenStatus().catch(() => null)
+        : Promise.resolve(null),
+      typeof api.listUpcomingReminders === "function"
+        ? api.listUpcomingReminders(14).catch(() => [])
+        : Promise.resolve([]),
     ]);
     setSummary(nextSummary);
     setSettings(nextSettings);
     setGuidelinesCount(nextGuidelines.length);
+    setDjenStatus(nextDjen);
+    setUpcomingReminders(Array.isArray(nextReminders) ? nextReminders : []);
   }, [api]);
 
   useEffect(() => {
@@ -161,6 +172,47 @@ export function DashboardPage({
         onNavigate={onNavigate}
         onSamplesLoaded={() => void loadDashboardData()}
       />
+
+      {/* Daily Trust Strip ("Posso confiar hoje?") */}
+      {(() => {
+        const overdueCount = upcomingReminders.filter(
+          (r) => !r.completed && isCivilDateOverdue(r.dueAt),
+        ).length;
+        const locale = i18n.language.startsWith("en") ? "en-US" : "pt-BR";
+        return (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <span>{t("dashboard.healthTitle")}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-300">
+              <span>
+                <strong>{t("dashboard.healthDjen")}:</strong>{" "}
+                {djenStatus?.lastSyncAt
+                  ? new Date(djenStatus.lastSyncAt).toLocaleString(locale)
+                  : t("cases.djenNeverSynced")}
+                {djenStatus?.lastOk === false && (
+                  <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+                    !
+                  </span>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate?.("cases")}
+                className="hover:underline"
+              >
+                <strong>{t("dashboard.healthDeadlines")}:</strong> {upcomingReminders.length}
+                {overdueCount > 0 && (
+                  <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+                    {t("dashboard.healthOverdue", { count: overdueCount })}
+                  </span>
+                )}
+              </button>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Metrics & ROI */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

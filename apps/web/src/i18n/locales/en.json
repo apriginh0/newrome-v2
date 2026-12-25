@@ -152,7 +152,11 @@
     "testChatAsk": "Simulate",
     "channelStarted": "Channel started.",
     "channelStopped": "Channel stopped.",
-    "whatsappLoggedOut": "WhatsApp session disconnected."
+    "whatsappLoggedOut": "WhatsApp session disconnected.",
+    "healthTitle": "Health Today (Can I trust it?)",
+    "healthDjen": "Last DJEN sync",
+    "healthDeadlines": "Upcoming deadlines (14d)",
+    "healthOverdue": "{{count}} overdue"
   },
   "copilot": {
     "title": "Copilot Queue",
@@ -227,6 +231,9 @@
     "answer": "Authorized answer",
     "category": "Category",
     "enabledToggle": "Guideline enabled",
+    "allowAutoReplyToggle": "Allow automatic reply (Hybrid/Autonomous mode)",
+    "autoReplyBadge": "Auto allowed",
+    "copilotOnlyBadge": "Copilot only",
     "newGuideline": "New Guideline",
     "editGuideline": "Edit Guideline",
     "evalName": "Case name",
@@ -395,6 +402,9 @@
     "maxOutputTokens": "Max output tokens per AI call",
     "dailyCostLimitUsd": "Daily AI spend cap (USD — 0 = unlimited)",
     "dailyCostHint": "Protects pay-per-token API keys. Does not block local Ollama or CLI subscriptions.",
+    "botDisclosureEnabled": "Identify automated replies as a virtual assistant (OAB 001/2024)",
+    "botDisclosureText": "Bot disclosure prefix",
+    "botDisclosureHint": "Applied only to automated replies (Hybrid/Autonomous); never alters manual lawyer replies.",
     "extensionSection": "Browser Extension (1-Click Clipper)",
     "extensionHint": "Paste the URL and dedicated token below into the Chrome/Edge extension popup to clip court updates without any digital certificate.",
     "extensionUrl": "Local server URL",
@@ -461,6 +471,12 @@
     "djenMarkReviewed": "Mark read",
     "djenShowMore": "Show all ({{count}})",
     "djenShowLess": "Show fewer",
+    "djenLastSync": "Last check: {{date}}",
+    "djenNeverSynced": "No check performed yet",
+    "djenSyncFailed": "Last check failed: {{message}}",
+    "djenTruncatedWarning": "500-item limit reached — also verify directly on the court portal.",
+    "deleteReminderTitle": "Delete deadline / reminder?",
+    "deleteReminderMessage": "This reminder will be permanently deleted from the case.",
     "datajudBatchToast": "DataJud: {{synced}}/{{total}} checked, {{updated}} updated."
   },
   "crm": {

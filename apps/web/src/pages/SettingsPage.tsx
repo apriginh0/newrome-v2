@@ -191,6 +191,9 @@ export function SettingsPage({
           mode: settings.operation.mode,
           autoReplyMinConfidence: settings.operation.autoReplyMinConfidence,
           copilotMinConfidence: settings.operation.copilotMinConfidence,
+          botDisclosureEnabled: settings.operation.botDisclosureEnabled ?? true,
+          botDisclosureText:
+            settings.operation.botDisclosureText ?? "🤖 Assistente virtual do escritório:",
           businessHours: settings.operation.businessHours,
         },
         email: {

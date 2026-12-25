@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Newspaper, RefreshCw, Send } from "lucide-react";
+import { AlertTriangle, Check, Newspaper, RefreshCw, Send } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { DjenPublication } from "@newrome/shared";
+import type { DjenPublication, DjenSyncStatus } from "@newrome/shared";
 import { useToast } from "../../components/ToastProvider";
 import type { ApiClient } from "../../lib/api";
 import { formatCivilDate } from "../../lib/format";
@@ -16,6 +16,7 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const [publications, setPublications] = useState<DjenPublication[]>([]);
+  const [syncStatus, setSyncStatus] = useState<DjenSyncStatus | null>(null);
   const [filterMode, setFilterMode] = useState<"all" | "new">("all");
   const [expanded, setExpanded] = useState(false);
   const [syncingDjen, setSyncingDjen] = useState(false);
@@ -26,8 +27,14 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
   const loadPublications = useCallback(async () => {
     if (typeof api.listDjenPublications !== "function") return;
     try {
-      const list = await api.listDjenPublications();
+      const [list, statusRes] = await Promise.all([
+        api.listDjenPublications(),
+        typeof api.getDjenStatus === "function"
+          ? api.getDjenStatus().catch(() => null)
+          : Promise.resolve(null),
+      ]);
       setPublications(Array.isArray(list) ? list : []);
+      setSyncStatus(statusRes);
     } catch {
       setPublications([]);
     }
@@ -163,6 +170,30 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
           </button>
         </div>
       </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span>
+          {syncStatus?.lastSyncAt
+            ? t("cases.djenLastSync", {
+                date: new Date(syncStatus.lastSyncAt).toLocaleString(locale),
+              })
+            : t("cases.djenNeverSynced")}
+        </span>
+      </div>
+
+      {syncStatus?.lastOk === false && syncStatus.lastMessage && (
+        <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{t("cases.djenSyncFailed", { message: syncStatus.lastMessage })}</span>
+        </div>
+      )}
+
+      {syncStatus?.lastTruncated && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{t("cases.djenTruncatedWarning")}</span>
+        </div>
+      )}
 
       {filtered.length === 0 ? (
         <p className="text-xs text-slate-500">{t("cases.djenEmpty")}</p>

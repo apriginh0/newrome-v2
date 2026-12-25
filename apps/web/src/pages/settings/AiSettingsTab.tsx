@@ -343,6 +343,48 @@ export function AiSettingsTab({
           </label>
         </div>
 
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+          <label className="inline-flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={settings.operation.botDisclosureEnabled !== false}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  operation: {
+                    ...settings.operation,
+                    botDisclosureEnabled: e.target.checked,
+                  },
+                })
+              }
+            />
+            {t("settings.botDisclosureEnabled")}
+          </label>
+          <p className="text-xs text-slate-500">{t("settings.botDisclosureHint")}</p>
+          {settings.operation.botDisclosureEnabled !== false && (
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium text-slate-600 dark:text-slate-300">
+                {t("settings.botDisclosureText")}
+              </span>
+              <input
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+                value={
+                  settings.operation.botDisclosureText ?? "🤖 Assistente virtual do escritório:"
+                }
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    operation: {
+                      ...settings.operation,
+                      botDisclosureText: e.target.value,
+                    },
+                  })
+                }
+              />
+            </label>
+          )}
+        </div>
+
         <label className="inline-flex items-center gap-2 text-sm font-medium">
           <input
             type="checkbox"

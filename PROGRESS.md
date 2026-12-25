@@ -19,40 +19,32 @@
 | Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)      | Concluída | 108/108 passando |
 | P3 + v2.2  | Modularização Settings + DJEN, Extensão MV3, Docs/RAG FTS5 e CRM     | Concluída | 115/115 passando |
 | v2.2.1     | Blindagem Pós-Auditoria (Ondas 1 e 2 + `unpdf` + Code-Splitting)     | Concluída | 119/119 passando |
+| v2.2.2     | Blindagem Pré-Piloto (P0.1–P0.5, P1/P2, OAB 001/2024 e Autonomia)    | Concluída | 124/124 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-  - Vite build com `React.lazy()` por rota: chunk principal reduzido de **505.25 kB** para **355.03 kB** (`112.41 kB` gzip) — **zero avisos de tamanho de chunk**.
+  - Vite build com `React.lazy()` por rota: chunk principal **355 kB** — **zero avisos de tamanho de chunk**.
   - Bundle standalone `@newrome/server` incluindo `unpdf` aprovado no `bundle-smoke.test.ts` em `/tmp` sem `node_modules`.
-- `npm run test:coverage`: **42 arquivos, 119/119 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.19% Stmts | 54.98% Branch | 57.86% Funcs | 68.09% Lines**
+- `npm run test:coverage`: **42 arquivos, 124/124 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.01% Stmts | 55.61% Branch | 57.81% Funcs | 67.87% Lines**
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
   - `apps/server/src/db/driver.ts`: **100%**
-  - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
-  - `apps/server/src/ai/post-validator.ts`: **95.23% Stmts / 93.33% Branch**
+  - `apps/server/src/ai/pii-masker.ts`: **97.95% Stmts / 100% Funcs / 100% Lines**
+  - `apps/server/src/ai/post-validator.ts`: **96.66% Stmts / 100% Funcs / 96.61% Lines**
   - `apps/server/src/services/settings-service.ts`: **94.44% Stmts / 100% Funcs**
-  - `packages/shared/src/schemas`: **93.40% Stmts** (`v22.ts` **95.00% Stmts / 100% Branch**)
+  - `packages/shared/src/schemas/v22.ts`: **95.23% Stmts / 100% Branch**
   - `apps/server/src/services/conversation-service.ts`: **92.42% Stmts**
   - `apps/desktop/src/tray-support.ts`: **92.30% Stmts / 100% Funcs**
   - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
-  - `apps/server/src/services/case-sync-service.ts`: **90.69% Stmts / 100% Funcs / 90.24% Lines**
+  - `apps/server/src/services/case-sync-service.ts`: **90.69% Stmts / 100% Funcs**
   - `apps/server/src/services/client-service.ts`: **90.25% Stmts / 100% Funcs / 92.46% Lines**
-  - `apps/server/src/services/guideline-service.ts`: **89.87% Stmts**
   - `apps/desktop/src/navigation-policy.ts`: **88.88% Stmts / 100% Branch**
-  - `apps/server/src/services/csv-service.ts`: **87.30% Stmts**
-  - `apps/server/src/ai/ai-engine.ts`: **86.09% Stmts / 94.44% Funcs**
-  - `apps/server/src/channels/email-filters.ts`: **83.14% Stmts**
-  - `apps/server/src/services/djen-service.ts`: **83.00% Stmts / 100% Funcs / 84.69% Lines**
-  - `apps/server/src/security/secret-store.ts`: **82.19% Stmts / 94.11% Funcs**
-  - `apps/server/src/services/case-service.ts`: **82.02% Stmts / 85.20% Lines**
+  - `apps/server/src/ai/ai-engine.ts`: **85.52% Stmts / 94.44% Funcs**
+  - `apps/desktop/src/secret-bridge.ts`: **79.41% Stmts / 100% Funcs / 81.81% Lines**
   - `apps/server/src/api/auth.ts`: **79.77% Stmts / 100% Funcs**
-  - `apps/web/src/pages/CrmPage.tsx`: **70.16% Stmts / 72.26% Lines**
-  - `apps/server/src/services/lead-service.ts`: **69.23% Stmts / 72.58% Lines**
-  - `apps/server/src/services/document-service.ts`: **68.21% Stmts / 70.21% Lines**
-  - `apps/web/src/pages/settings/DiagnosticsTab.tsx`: **66.66% Stmts**
 
 ---
 
@@ -272,3 +264,18 @@
   - Agendador periódico leve de DJEN (`syncIfDue(12h)` em `runtime.ts`), hash `SHA-256` no fallback de `externalId`, e `DjenSyncPanel.tsx` com filtros (_Novas_/_Todas_), expansão completa e botão _"Marcar lida"_.
   - Botão de 1 clique **"Criar Lead no CRM"** na Inbox (`ConversationsPage.tsx`), edição completa de Leads + trava contra duplo clique em `CrmPage.tsx`.
   - Remoção de 100% dos textos fora do i18n (`pt`/`en`), suporte a `prefers-reduced-motion`, WAI-ARIA `role="tabpanel"` + setas de teclado em `SettingsPage.tsx`, `React.lazy()` por página em `App.tsx` (chunk principal `355 kB`), `AGENTS.md` atualizado e suíte ampliada para **119/119 testes** (**66.19% Stmts / 68.09% Lines**).
+
+---
+
+## v2.2.2 — Blindagem Pré-Piloto (Auditoria Externa — P0.1 a P0.5 + P1/P2 + OAB 001/2024)
+
+- **Higiene Git:** `Dossie_de_auditoria*.md` e `Novo_Dossie_de_auditoria*.md` ignorados em `.gitignore` e `.prettierignore`.
+- **Fechamento dos 5 P0s:**
+  - `P0.1` DJEN com paginação completa (`pagina=1..10`), lookback dinâmico desde o último sync + 2 dias de overlap e `GET /api/djen/status`.
+  - `P0.2` Backup padrão (`includeHistory=false`) com leads vinculados à Inbox restaurando com sucesso em banco vazio (resolução defensiva de FKs).
+  - `P0.3` Chave mestra Desktop (`secret-bridge.ts`) nunca sobrescrita em falha do chaveiro do SO.
+  - `P0.4` Reverificação de Pânico e Handoff Humano após a IA e antes do envio no worker + cancelamento automático de itens `is_automated=1` no `pauseForHuman()`.
+  - `P0.5` & `P1 #11` Subprocessos CLI com `env` mínimo sem `NEWROME_*`/chaves de API, `cwd` em diretório temporário vazio, tools desabilitadas (`--tools ""`, `--sandbox`) e resolução de `.cmd` no Windows via `process.execPath` (`shell: false`).
+- **Confiabilidade P1/P2 & OAB 001/2024:**
+  - Fila sem _Head-of-Line Blocking_ (WhatsApp em limite não trava E-mail), _at-most-once_ cirúrgico (`sending` gravado somente antes da chamada de rede), cursor IMAP avançado por mensagem processada (`uid` sem `seen: false` após marco zero), bloqueio de 5 tentativas erradas no PIN remoto, `pii-masker` expandido (CNJ compacto, CPF com espaços, DDDs BR reais, todos os turnos + neutralização de delimitadores), `post-validator` bloqueando domínios sem `http`, valores `R$` e datas inventadas, datas civis `YYYY-MM-DD` estritas + fuso do escritório no clipper, DataJud `size: 10` multi-grau, fallback neutro LGPD no Tradutor, porta local preferencial `3456` no Desktop, CSV paginado sem corte em 500 + anti-Formula Injection, preço conservador de fallback IA (`$3/$15`), remoção de `apiToken` dos logs Pino, retenção LGPD agendada (24h), `guidelines.allow_auto_reply` (`008_pre_pilot_hardening`) + identificação OAB 001/2024 configurável, `ConfirmModal` na exclusão de lembretes, painel _"Saúde Hoje"_ no Dashboard e regras permanentes adicionadas ao `AGENTS.md`.
+- **Validação Final v2.2.2:** `npm run check` e `npm run test:coverage` com **exit code 0** (**42/42 arquivos, 124/124 testes**, **66.01% Stmts / 67.87% Lines**).
