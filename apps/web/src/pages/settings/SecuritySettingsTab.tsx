@@ -1,0 +1,177 @@
+import { useTranslation } from "react-i18next";
+import type { AppSettings, EncryptedBackupEnvelope } from "@newrome/shared";
+import { useToast } from "../../components/ToastProvider";
+import type { ApiClient } from "../../lib/api";
+
+interface SecuritySettingsTabProps {
+  api: ApiClient;
+  settings: AppSettings;
+  setSettings: (next: AppSettings) => void;
+  datajudApiKey: string;
+  setDatajudApiKey: (val: string) => void;
+  backupPassword: string;
+  setBackupPassword: (val: string) => void;
+  includeHistoryBackup: boolean;
+  setIncludeHistoryBackup: (val: boolean) => void;
+  onExportBackup: () => void;
+}
+
+export function SecuritySettingsTab({
+  api,
+  settings,
+  setSettings,
+  datajudApiKey,
+  setDatajudApiKey,
+  backupPassword,
+  setBackupPassword,
+  includeHistoryBackup,
+  setIncludeHistoryBackup,
+  onExportBackup,
+}: SecuritySettingsTabProps) {
+  const { t } = useTranslation();
+  const toast = useToast();
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+      <h2 className="text-lg font-semibold">{t("settings.securitySection")}</h2>
+      <div className="grid gap-4 md:grid-cols-3">
+        <label className="block space-y-1 text-sm">
+          <span>{t("settings.theme")}</span>
+          <select
+            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+            value={settings.general.theme}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                general: {
+                  ...settings.general,
+                  theme: e.target.value as "light" | "dark" | "system",
+                },
+              })
+            }
+          >
+            <option value="system">{t("themes.system")}</option>
+            <option value="light">{t("themes.light")}</option>
+            <option value="dark">{t("themes.dark")}</option>
+          </select>
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span>{t("settings.defaultCountryCode")}</span>
+          <input
+            maxLength={2}
+            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 uppercase dark:border-slate-700"
+            value={settings.general.defaultCountryCode}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                general: {
+                  ...settings.general,
+                  defaultCountryCode: e.target.value.toUpperCase(),
+                },
+              })
+            }
+          />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span>{t("settings.retentionDays")}</span>
+          <input
+            type="number"
+            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+            value={settings.security.retentionDays}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                security: { ...settings.security, retentionDays: Number(e.target.value) },
+              })
+            }
+          />
+        </label>
+      </div>
+
+      <label className="block space-y-1 text-sm">
+        <span>
+          {t("settings.datajudApiKey")}{" "}
+          {settings.general.hasDatajudApiKey && (
+            <em className="text-emerald-600">({t("settings.keySaved")})</em>
+          )}
+        </span>
+        <input
+          type="password"
+          className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+          value={datajudApiKey}
+          onChange={(e) => setDatajudApiKey(e.target.value)}
+        />
+        <span className="block text-xs text-slate-500">{t("settings.datajudHint")}</span>
+      </label>
+
+      <label className="inline-flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={includeHistoryBackup}
+          onChange={(e) => setIncludeHistoryBackup(e.target.checked)}
+        />
+        {t("settings.includeHistoryBackup")}
+      </label>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="password"
+          placeholder={t("settings.backupPassword")}
+          className="rounded-xl border border-slate-300 bg-transparent px-3 py-1.5 text-sm dark:border-slate-700"
+          value={backupPassword}
+          onChange={(e) => setBackupPassword(e.target.value)}
+        />
+        <button
+          type="button"
+          onClick={onExportBackup}
+          className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+        >
+          {t("settings.exportBackup")}
+        </button>
+        <label className="cursor-pointer rounded-xl border border-slate-300 px-3.5 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+          {t("settings.importBackup")}
+          <input
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file || !backupPassword) {
+                toast.warning(t("settings.provideBackupPassword"));
+                return;
+              }
+              void file
+                .text()
+                .then((text) =>
+                  api.importBackup(backupPassword, JSON.parse(text) as EncryptedBackupEnvelope),
+                )
+                .then((res) =>
+                  toast.success(
+                    `Imported ${res.clients} clients, ${res.guidelines} guidelines, ${res.templates} templates.`,
+                  ),
+                )
+                .catch((err: unknown) =>
+                  toast.error(err instanceof Error ? err.message : String(err)),
+                );
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() =>
+            void api
+              .runRetention()
+              .then((r) => toast.success(`Cleaned ${r.deletedMessages} messages.`))
+              .catch((err: unknown) =>
+                toast.error(err instanceof Error ? err.message : String(err)),
+              )
+          }
+          className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+        >
+          {t("settings.runRetention")}
+        </button>
+      </div>
+    </section>
+  );
+}
