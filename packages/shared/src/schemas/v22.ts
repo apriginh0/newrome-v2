@@ -35,9 +35,20 @@ export const DjenSyncResultSchema = z.object({
   fetched: z.number().int().nonnegative(),
   inserted: z.number().int().nonnegative(),
   linkedToCases: z.number().int().nonnegative(),
+  pagesFetched: z.number().int().nonnegative().optional(),
+  truncated: z.boolean().optional(),
   message: z.string(),
 });
 export type DjenSyncResult = z.infer<typeof DjenSyncResultSchema>;
+
+export const DjenSyncStatusSchema = z.object({
+  lastSyncAt: z.string().nullable(),
+  lastOk: z.boolean().nullable(),
+  lastMessage: z.string().nullable(),
+  lastInserted: z.number().int().nonnegative(),
+  lastTruncated: z.boolean(),
+});
+export type DjenSyncStatus = z.infer<typeof DjenSyncStatusSchema>;
 
 export const DatajudBatchSyncResultSchema = z.object({
   totalEligible: z.number().int().nonnegative(),

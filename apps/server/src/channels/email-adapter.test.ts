@@ -191,7 +191,8 @@ describe("EmailAdapter", () => {
     // Next poll uses uid cursor "103:*"
     search.mockResolvedValueOnce([]);
     await adapter.pollInbox();
-    expect(search.mock.calls[1]?.[0]).toEqual({ seen: false, uid: "103:*" });
+    // P1 #5: Subsequent syncs query strictly by UID range (without `seen: false`) so emails opened on mobile aren't skipped
+    expect(search.mock.calls[1]?.[0]).toEqual({ uid: "103:*" });
     expect(search.mock.calls[1]?.[1]).toEqual({ uid: true });
 
     await adapter.stop();

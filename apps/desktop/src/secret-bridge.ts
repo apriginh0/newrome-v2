@@ -53,14 +53,21 @@ export function loadOrCreateDesktopMasterKey(
           return { masterKeyB64: decrypted, backend, secure, warning };
         }
       } catch {
-        // Fallback check if file was written before safeStorage was enabled
+        // Fallback check only if the file is an exact legacy plain-text Base64 key written before safeStorage was enabled
       }
     }
     const plain = raw.toString("utf8").trim();
-    const buf = Buffer.from(plain, "base64");
-    if (buf.length === KEY_BYTES) {
-      return { masterKeyB64: plain, backend, secure, warning };
+    if (/^[A-Za-z0-9+/]{43}=$/.test(plain)) {
+      const buf = Buffer.from(plain, "base64");
+      if (buf.length === KEY_BYTES) {
+        return { masterKeyB64: plain, backend, secure, warning };
+      }
     }
+    // CRITICAL INVARIANT: Never overwrite an existing master key file on keyring failure —
+    // doing so would permanently destroy access to every stored secret in SQLite.
+    throw new Error(
+      `Existing master key file at "${keyFilePath}" could not be decrypted by the OS keyring (${backend}). Unlock your system keyring (GNOME Keyring/KWallet/DPAPI) and restart NewRome, or manually back up and remove the file to reset secrets.`,
+    );
   }
 
   const generatedB64 = crypto.randomBytes(KEY_BYTES).toString("base64");

@@ -36,6 +36,7 @@ export const GuidelineSchema = z.object({
   answer: z.string().min(1),
   category: z.string().nullable(),
   enabled: z.boolean(),
+  allowAutoReply: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -47,6 +48,7 @@ export const CreateGuidelineSchema = z.object({
   answer: z.string().trim().min(1).max(4000),
   category: z.string().trim().max(80).optional(),
   enabled: z.boolean().optional(),
+  allowAutoReply: z.boolean().optional(),
 });
 export type CreateGuideline = z.infer<typeof CreateGuidelineSchema>;
 

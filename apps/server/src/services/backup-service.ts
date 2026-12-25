@@ -140,14 +140,15 @@ export class BackupService {
 
       for (const g of payload.guidelines ?? []) {
         this.db.run(
-          `INSERT INTO guidelines (id, title, question, answer, category, enabled, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO guidelines (id, title, question, answer, category, enabled, allow_auto_reply, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              question = excluded.question,
              answer = excluded.answer,
              category = excluded.category,
              enabled = excluded.enabled,
+             allow_auto_reply = excluded.allow_auto_reply,
              updated_at = excluded.updated_at`,
           String(g["id"]),
           String(g["title"]),
@@ -155,6 +156,7 @@ export class BackupService {
           String(g["answer"]),
           (g["category"] as string | null) ?? null,
           Number(g["enabled"] ?? 1),
+          Number(g["allow_auto_reply"] ?? 1),
           String(g["created_at"]),
           String(g["updated_at"]),
         );
@@ -234,6 +236,15 @@ export class BackupService {
         }
       }
 
+      const resolveExistingFk = (table: string, candidate: unknown): string | null => {
+        if (typeof candidate !== "string" || !candidate) return null;
+        const found = this.db.get<{ id: string }>(
+          `SELECT id FROM ${table} WHERE id = ?`,
+          candidate,
+        );
+        return found ? candidate : null;
+      };
+
       for (const conv of payload.conversations ?? []) {
         this.db.run(
           `INSERT INTO conversations
@@ -247,7 +258,7 @@ export class BackupService {
           String(conv["id"]),
           String(conv["channel"]),
           String(conv["external_id"]),
-          (conv["client_id"] as string | null) ?? null,
+          resolveExistingFk("clients", conv["client_id"]),
           String(conv["contact_name"]),
           String(conv["contact_address"]),
           (conv["last_subject"] as string | null) ?? null,
@@ -292,7 +303,7 @@ export class BackupService {
              last_movement_at = excluded.last_movement_at,
              updated_at = excluded.updated_at`,
           String(lc["id"]),
-          (lc["client_id"] as string | null) ?? null,
+          resolveExistingFk("clients", lc["client_id"]),
           String(lc["title"]),
           (lc["cnj_number"] as string | null) ?? null,
           (lc["court"] as string | null) ?? null,
@@ -309,6 +320,8 @@ export class BackupService {
       }
 
       for (const rem of payload.case_reminders ?? []) {
+        const validCaseId = resolveExistingFk("legal_cases", rem["case_id"]);
+        if (!validCaseId) continue;
         this.db.run(
           `INSERT INTO case_reminders
            (id, case_id, title, due_at, kind, notes, completed, completed_at, created_at, updated_at)
@@ -320,7 +333,7 @@ export class BackupService {
              completed_at = excluded.completed_at,
              updated_at = excluded.updated_at`,
           String(rem["id"]),
-          String(rem["case_id"]),
+          validCaseId,
           String(rem["title"]),
           String(rem["due_at"]),
           String(rem["kind"] ?? "deadline"),
@@ -343,8 +356,8 @@ export class BackupService {
              tags_json = excluded.tags_json,
              updated_at = excluded.updated_at`,
           String(doc["id"]),
-          (doc["case_id"] as string | null) ?? null,
-          (doc["client_id"] as string | null) ?? null,
+          resolveExistingFk("legal_cases", doc["case_id"]),
+          resolveExistingFk("clients", doc["client_id"]),
           String(doc["title"]),
           String(doc["filename"]),
           String(doc["mime_type"] ?? "text/plain"),
@@ -401,7 +414,7 @@ export class BackupService {
           String(pub["id"]),
           String(pub["external_id"]),
           (pub["cnj_number"] as string | null) ?? null,
-          (pub["case_id"] as string | null) ?? null,
+          resolveExistingFk("legal_cases", pub["case_id"]),
           (pub["court"] as string | null) ?? null,
           String(pub["publication_date"]),
           String(pub["summary"]),
@@ -414,6 +427,7 @@ export class BackupService {
       }
 
       for (const lead of payload.leads ?? []) {
+        // P0.2: Nullify conversation_id when restoring a standard backup without conversation history
         this.db.run(
           `INSERT INTO leads
            (id, name, phone, email, source, area, stage, urgency, estimated_value_brl, notes, conversation_id, client_id, created_at, updated_at)
@@ -437,8 +451,8 @@ export class BackupService {
             ? null
             : Number(lead["estimated_value_brl"]),
           (lead["notes"] as string | null) ?? null,
-          (lead["conversation_id"] as string | null) ?? null,
-          (lead["client_id"] as string | null) ?? null,
+          resolveExistingFk("conversations", lead["conversation_id"]),
+          resolveExistingFk("clients", lead["client_id"]),
           String(lead["created_at"]),
           String(lead["updated_at"]),
         );

@@ -16,22 +16,42 @@ export interface ServerProcessInfo {
   token: string;
 }
 
-function findFreePort(): Promise<number> {
+const DEFAULT_DESKTOP_PORT = 3456;
+
+function tryBindPort(port: number): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.unref();
     srv.on("error", reject);
-    srv.listen(0, "127.0.0.1", () => {
+    srv.listen(port, "127.0.0.1", () => {
       const addr = srv.address();
       if (!addr || typeof addr === "string") {
         srv.close();
-        reject(new Error("Could not resolve dynamic port"));
+        reject(new Error("Could not resolve local port"));
         return;
       }
-      const { port } = addr;
-      srv.close(() => resolve(port));
+      const boundPort = addr.port;
+      srv.close(() => resolve(boundPort));
     });
   });
+}
+
+/**
+ * P1 #10: Prefers a stable localhost port (`NEWROME_DESKTOP_PORT` or 3456) so the
+ * browser extension keeps working across restarts, falling back to an ephemeral port
+ * only if the preferred port is already occupied.
+ */
+async function findFreePort(): Promise<number> {
+  const envPort = Number(process.env["NEWROME_DESKTOP_PORT"] ?? DEFAULT_DESKTOP_PORT);
+  const preferred =
+    Number.isInteger(envPort) && envPort >= 1024 && envPort <= 65535
+      ? envPort
+      : DEFAULT_DESKTOP_PORT;
+  try {
+    return await tryBindPort(preferred);
+  } catch {
+    return tryBindPort(0);
+  }
 }
 
 async function waitForHealth(baseUrl: string, timeoutMs = 15_000): Promise<void> {

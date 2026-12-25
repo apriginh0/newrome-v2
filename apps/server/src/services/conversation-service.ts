@@ -289,12 +289,33 @@ export class ConversationService {
 
   pauseForHuman(conversationId: string, minutes: number, now = new Date()): Conversation | null {
     const until = new Date(now.getTime() + minutes * 60_000).toISOString();
-    this.db.run(
-      "UPDATE conversations SET human_paused_until = ?, updated_at = ? WHERE id = ?",
-      until,
-      now.toISOString(),
-      conversationId,
-    );
+    this.db.transaction(() => {
+      this.db.run(
+        "UPDATE conversations SET human_paused_until = ?, updated_at = ? WHERE id = ?",
+        until,
+        now.toISOString(),
+        conversationId,
+      );
+      // P0.4: Cancel any pending automated outbound messages for this conversation once a human takes over
+      const pendingAutoIds = this.db
+        .all<{ id: string }>(
+          "SELECT id FROM outbound_queue WHERE conversation_id = ? AND status = 'queued' AND is_automated = 1",
+          conversationId,
+        )
+        .map((r) => r.id);
+      if (pendingAutoIds.length > 0) {
+        this.db.run(
+          "UPDATE outbound_queue SET status = 'cancelled', last_error = 'Cancelled due to human handoff' WHERE conversation_id = ? AND status = 'queued' AND is_automated = 1",
+          conversationId,
+        );
+        for (const qId of pendingAutoIds) {
+          this.db.run(
+            "UPDATE messages SET delivery_status = 'cancelled' WHERE queue_item_id = ?",
+            qId,
+          );
+        }
+      }
+    });
     return this.getById(conversationId);
   }
 

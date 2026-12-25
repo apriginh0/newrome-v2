@@ -433,10 +433,30 @@ describe("v2.2 Backend Suite — DJEN por OAB, DataJud Batch, Clipper, PDF/RAG L
     );
     expect(ftsLeft).toHaveLength(0);
 
-    // 5. Periodic DJEN syncIfDue respects interval window
+    // 5. Periodic DJEN syncIfDue respects interval window & exposes GET /api/djen/status
+    const statusRes = await ctx.app.inject({
+      method: "GET",
+      url: "/api/djen/status",
+      headers,
+    });
+    expect(statusRes.statusCode).toBe(200);
+    const djenStatus = statusRes.json() as { lastOk: boolean | null; lastSyncAt: string | null };
+    expect(djenStatus.lastOk).toBe(true);
+    expect(djenStatus.lastSyncAt).toBeTruthy();
+
     const firstAuto = await ctx.djenService.syncIfDue(12, new Date("2026-12-24T12:00:00Z"));
-    expect(firstAuto?.ok).toBe(true);
-    const secondAutoTooSoon = await ctx.djenService.syncIfDue(12, new Date("2026-12-24T15:00:00Z"));
-    expect(secondAutoTooSoon).toBeNull();
+    expect(firstAuto).toBeNull(); // Already synced recently in earlier test!
+    const nextDayAuto = await ctx.djenService.syncIfDue(12, new Date("2026-12-28T12:00:00Z"));
+    expect(nextDayAuto?.ok).toBe(true);
+
+    // 6. P1 #6: Invalid non-ISO reminder date '31/12/2026' is rejected with 400
+    const badCase = ctx.caseService.createCase({ title: "Caso Validação Data" });
+    const badDateRes = await ctx.app.inject({
+      method: "POST",
+      url: `/api/cases/${badCase.id}/reminders`,
+      headers,
+      payload: { title: "Prazo inválido", dueAt: "31/12/2026", kind: "deadline" },
+    });
+    expect(badDateRes.statusCode).toBe(400);
   });
 });

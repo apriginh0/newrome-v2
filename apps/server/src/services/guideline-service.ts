@@ -9,6 +9,7 @@ interface GuidelineRow {
   answer: string;
   category: string | null;
   enabled: number;
+  allow_auto_reply?: number;
   created_at: string;
   updated_at: string;
 }
@@ -21,6 +22,7 @@ function mapGuideline(row: GuidelineRow): Guideline {
     answer: row.answer,
     category: row.category,
     enabled: row.enabled === 1,
+    allowAutoReply: row.allow_auto_reply !== 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -88,17 +90,19 @@ export class GuidelineService {
     const answer = input.answer.trim();
     const category = input.category?.trim() ? input.category.trim() : null;
     const enabled = input.enabled === false ? 0 : 1;
+    const allowAutoReply = input.allowAutoReply === false ? 0 : 1;
 
     this.db.transaction(() => {
       this.db.run(
-        `INSERT INTO guidelines (id, title, question, answer, category, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO guidelines (id, title, question, answer, category, enabled, allow_auto_reply, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         title,
         question,
         answer,
         category,
         enabled,
+        allowAutoReply,
         now,
         now,
       );
@@ -129,16 +133,25 @@ export class GuidelineService {
         : existing.category;
     const enabled =
       input.enabled !== undefined ? (input.enabled ? 1 : 0) : existing.enabled ? 1 : 0;
+    const allowAutoReply =
+      input.allowAutoReply !== undefined
+        ? input.allowAutoReply
+          ? 1
+          : 0
+        : existing.allowAutoReply === false
+          ? 0
+          : 1;
     const now = new Date().toISOString();
 
     this.db.transaction(() => {
       this.db.run(
-        `UPDATE guidelines SET title = ?, question = ?, answer = ?, category = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE guidelines SET title = ?, question = ?, answer = ?, category = ?, enabled = ?, allow_auto_reply = ?, updated_at = ? WHERE id = ?`,
         title,
         question,
         answer,
         category,
         enabled,
+        allowAutoReply,
         now,
         id,
       );

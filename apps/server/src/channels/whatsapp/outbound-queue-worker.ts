@@ -53,18 +53,25 @@ export class OutboundQueueWorker {
     },
   ) {}
 
+  /**
+   * P1 #4 (at-most-once): Because items transition to `sending` ONLY immediately before the
+   * actual network call (after anti-ban delays), any item still in `sending` after a crash
+   * has an unknown delivery state and MUST NOT be automatically resent (prevents duplicates).
+   */
   recoverStuckItems(): number {
     const stuck = this.db
       .all<{ id: string }>("SELECT id FROM outbound_queue WHERE status = 'sending'")
       .map((r) => r.id);
     if (stuck.length === 0) return 0;
 
+    const reason =
+      "Delivery interrupted during network send (at-most-once — verify before resending)";
     const changes = this.db.run(
-      "UPDATE outbound_queue SET status = 'queued', next_attempt_at = ? WHERE status = 'sending'",
-      new Date(this.now()).toISOString(),
+      "UPDATE outbound_queue SET status = 'failed', last_error = ? WHERE status = 'sending'",
+      reason,
     ).changes;
     for (const id of stuck) {
-      this.options?.onStatusChange?.(id, "queued");
+      this.options?.onStatusChange?.(id, "failed", reason);
     }
     return changes;
   }
@@ -147,6 +154,16 @@ export class OutboundQueueWorker {
     );
   }
 
+  private isConversationHumanPaused(conversationId: string | null): boolean {
+    if (!conversationId) return false;
+    const row = this.db.get<{ human_paused_until: string | null }>(
+      "SELECT human_paused_until FROM conversations WHERE id = ?",
+      conversationId,
+    );
+    if (!row?.human_paused_until) return false;
+    return new Date(row.human_paused_until).getTime() > this.now();
+  }
+
   async processNext(): Promise<boolean> {
     if (this.processing) return false;
     const settings = this.settingsService.getSettings();
@@ -155,49 +172,88 @@ export class OutboundQueueWorker {
     }
 
     const nowIso = new Date(this.now()).toISOString();
-    const item = this.db.get<OutboundQueueRow>(
-      `SELECT * FROM outbound_queue
-       WHERE status = 'queued' AND next_attempt_at <= ?
-       ORDER BY created_at ASC
-       LIMIT 1`,
-      nowIso,
-    );
+    // P1 #3: Avoid head-of-line blocking — when WhatsApp is rate-limited, still dispatch queued emails
+    const waAllowed = this.canSendWhatsAppNow();
+    const item = waAllowed
+      ? this.db.get<OutboundQueueRow>(
+          `SELECT * FROM outbound_queue
+           WHERE status = 'queued' AND next_attempt_at <= ?
+           ORDER BY created_at ASC
+           LIMIT 1`,
+          nowIso,
+        )
+      : this.db.get<OutboundQueueRow>(
+          `SELECT * FROM outbound_queue
+           WHERE status = 'queued' AND channel != 'whatsapp' AND next_attempt_at <= ?
+           ORDER BY created_at ASC
+           LIMIT 1`,
+          nowIso,
+        );
     if (!item) return false;
 
-    if (item.channel === "whatsapp" && !this.canSendWhatsAppNow()) {
+    // P0.4: Cancel automated items if human handoff became active for this conversation
+    if (item.is_automated !== 0 && this.isConversationHumanPaused(item.conversation_id)) {
+      const reason = "Cancelled due to human handoff";
+      this.db.run(
+        "UPDATE outbound_queue SET status = 'cancelled', last_error = ? WHERE id = ?",
+        reason,
+        item.id,
+      );
+      this.options?.onStatusChange?.(item.id, "cancelled", reason);
       return false;
     }
 
     this.processing = true;
-    this.db.run(
-      "UPDATE outbound_queue SET status = 'sending', attempts = attempts + 1 WHERE id = ?",
-      item.id,
-    );
-    this.options?.onStatusChange?.(item.id, "sending");
 
     try {
+      let delayMs = 0;
       if (item.channel === "whatsapp") {
         const waCfg = settings.whatsapp;
         const minDelay = Math.min(waCfg.minDelayMs, waCfg.maxDelayMs);
         const maxDelay = Math.max(waCfg.minDelayMs, waCfg.maxDelayMs);
-        const delayMs =
+        delayMs =
           maxDelay > minDelay
             ? Math.floor(minDelay + Math.random() * (maxDelay - minDelay))
             : minDelay;
 
+        // Keep status='queued' while waiting for anti-ban delay so crashes before network I/O don't lose items
         if (delayMs > 0) {
           await this.sleep(delayMs);
         }
-        if (this.settingsService.getSettings().operation.panicPaused) {
-          this.db.run(
-            "UPDATE outbound_queue SET status = 'cancelled', last_error = 'Panic pause activated' WHERE id = ?",
-            item.id,
-          );
-          this.options?.onStatusChange?.(item.id, "cancelled", "Panic pause activated");
-          return false;
-        }
+      }
+
+      // P0.4: Re-check panic (for BOTH WhatsApp and Email) and human handoff immediately before sending
+      if (this.settingsService.getSettings().operation.panicPaused) {
+        const reason = "Panic pause activated";
+        this.db.run(
+          "UPDATE outbound_queue SET status = 'cancelled', last_error = ? WHERE id = ?",
+          reason,
+          item.id,
+        );
+        this.options?.onStatusChange?.(item.id, "cancelled", reason);
+        return false;
+      }
+      if (item.is_automated !== 0 && this.isConversationHumanPaused(item.conversation_id)) {
+        const reason = "Cancelled due to human handoff";
+        this.db.run(
+          "UPDATE outbound_queue SET status = 'cancelled', last_error = ? WHERE id = ?",
+          reason,
+          item.id,
+        );
+        this.options?.onStatusChange?.(item.id, "cancelled", reason);
+        return false;
+      }
+
+      // Transition to 'sending' immediately before the actual network call (at-most-once boundary)
+      this.db.run(
+        "UPDATE outbound_queue SET status = 'sending', attempts = attempts + 1 WHERE id = ?",
+        item.id,
+      );
+      this.options?.onStatusChange?.(item.id, "sending");
+
+      if (item.channel === "whatsapp") {
         await this.hooks.sendWhatsApp(item.recipient, item.body, {
-          sendComposing: waCfg.sendComposing,
+          sendComposing: settings.whatsapp.sendComposing,
           delayMs,
         });
       } else {
@@ -220,24 +276,13 @@ export class OutboundQueueWorker {
       return true;
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
-      const nextAttempts = item.attempts + 1;
-      if (nextAttempts >= 3) {
-        this.db.run(
-          "UPDATE outbound_queue SET status = 'failed', last_error = ? WHERE id = ?",
-          errMsg,
-          item.id,
-        );
-        this.options?.onStatusChange?.(item.id, "failed", errMsg);
-      } else {
-        const backoffMs = 5000 * 2 ** (nextAttempts - 1);
-        this.db.run(
-          "UPDATE outbound_queue SET status = 'queued', next_attempt_at = ?, last_error = ? WHERE id = ?",
-          new Date(this.now() + backoffMs).toISOString(),
-          errMsg,
-          item.id,
-        );
-        this.options?.onStatusChange?.(item.id, "queued", errMsg);
-      }
+      // P1 #4: Fail without silent auto-retry on network ambiguity so messages are never duplicated
+      this.db.run(
+        "UPDATE outbound_queue SET status = 'failed', last_error = ? WHERE id = ?",
+        errMsg,
+        item.id,
+      );
+      this.options?.onStatusChange?.(item.id, "failed", errMsg);
       return false;
     } finally {
       this.processing = false;

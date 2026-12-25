@@ -486,7 +486,7 @@ export class CaseService {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          size: 1,
+          size: 10,
           query: { match: { numeroProcesso: digits } },
         }),
         signal: AbortSignal.timeout(12000),
@@ -514,7 +514,8 @@ export class CaseService {
         };
       };
 
-      const movimentos = data.hits?.hits?.[0]?._source?.movimentos ?? [];
+      // P1 #8: Merge movements across ALL returned instances/degrees so appellate updates aren't missed
+      const movimentos = (data.hits?.hits ?? []).flatMap((hit) => hit._source?.movimentos ?? []);
       if (movimentos.length === 0) {
         return {
           ok: true,
@@ -534,20 +535,28 @@ export class CaseService {
       const latestText = latest?.nome?.trim() || "Movimentação registrada";
       const latestAt = latest?.dataHora ?? new Date().toISOString();
 
-      this.updateCase(caseId, {
-        court: court ?? undefined,
-        lastMovementText: latestText,
-        lastMovementAt: latestAt,
-      });
+      // Do not regress lastMovement if the case already holds a newer movement timestamp
+      const existingAt = legalCase.lastMovementAt ?? "";
+      const isNewerOrMissing = !existingAt || latestAt.localeCompare(existingAt) >= 0;
+
+      if (isNewerOrMissing) {
+        this.updateCase(caseId, {
+          court: court ?? undefined,
+          lastMovementText: latestText,
+          lastMovementAt: latestAt,
+        });
+      }
 
       return {
         ok: true,
         court,
         datajudAlias: alias,
-        lastMovementText: latestText,
-        lastMovementAt: latestAt,
+        lastMovementText: isNewerOrMissing ? latestText : legalCase.lastMovementText,
+        lastMovementAt: isNewerOrMissing ? latestAt : legalCase.lastMovementAt,
         totalMovementsFound: movimentos.length,
-        message: "Última movimentação atualizada via DataJud (CNJ).",
+        message: isNewerOrMissing
+          ? "Última movimentação atualizada via DataJud (CNJ)."
+          : "Consulta DataJud concluída (o caso já possui movimentação mais recente).",
       };
     } catch (error) {
       return {
@@ -610,7 +619,8 @@ export class CaseService {
       translatedText = aiText.trim();
     } catch {
       usedFallback = true;
-      translatedText = `Olá, ${greetingName}! Passando para atualizar sobre o seu processo "${legalCase.title}": registramos uma nova movimentação ("${originalText}"). Nossa equipe já está acompanhando e avisará assim que houver novos desdobramentos.`;
+      // LGPD: Never dump raw captured court text (up to 4,000 chars) into a client draft when AI fails
+      translatedText = `Olá, ${greetingName}! Registramos uma nova atualização no seu processo "${legalCase.title}". Nossa equipe jurídica já está analisando os detalhes e entrará em contato assim que houver novidades.`;
     }
 
     let draftId: string | null = null;

@@ -43,7 +43,7 @@ describe("EvalService", () => {
             action: "reply",
             confidence: 0.7,
             matchedGuidelineIds: [],
-            replyText: "Custa R$ 500.",
+            replyText: "Podemos negociar diretamente por aqui.",
             reason: "errado",
           },
           inputTokens: 10,

@@ -10,9 +10,11 @@ import { GuidelineService } from "../services/guideline-service.js";
 import { SettingsService } from "../services/settings-service.js";
 import { AIEngine } from "./ai-engine.js";
 import {
+  buildSafeCliEnv,
   detectCliTools,
   extractJsonFromText,
   resolveExecutableInPath,
+  resolveSpawnCommand,
   runCliDecision,
   unwrapCliStdout,
 } from "./cli-provider.js";
@@ -133,9 +135,11 @@ describe("CLI Subscription AI Provider", () => {
       expect(evalRes.decision.action).toBe("reply");
       expect(evalRes.auditLog?.estimatedCostUsd).toBe(0);
       expect(evalRes.auditLog?.provider).toBe("cli");
-      expect(capturedCommands[0]).toContain("claude -p --output-format json");
+      expect(capturedCommands[0]).toContain(
+        "claude -p --output-format json --tools  --strict-mcp-config",
+      );
 
-      // Also verify antigravity (agy) & codex runner args
+      // Also verify antigravity (agy) & codex hardened sandbox/no-tools args
       const agyRes = await runCliDecision({
         cliTool: "antigravity",
         model: "default",
@@ -144,7 +148,14 @@ describe("CLI Subscription AI Provider", () => {
         timeoutMs: 5000,
         runner: async ({ executable, args }) => {
           expect(executable).toBe("agy");
-          expect(args).toEqual(["-p", "--output-format", "json", "--disable-slash-commands"]);
+          expect(args).toEqual([
+            "-p",
+            "--output-format",
+            "json",
+            "--disable-slash-commands",
+            "--sandbox",
+            "--no-server",
+          ]);
           return {
             exitCode: 0,
             stderr: "",
@@ -164,7 +175,15 @@ describe("CLI Subscription AI Provider", () => {
         timeoutMs: 5000,
         runner: async ({ executable, args }) => {
           expect(executable).toBe("codex");
-          expect(args).toEqual(["exec", "--model", "gpt-5", "-"]);
+          expect(args).toEqual([
+            "exec",
+            "--sandbox",
+            "read-only",
+            "--skip-git-repo-check",
+            "--model",
+            "gpt-5",
+            "-",
+          ]);
           return {
             exitCode: 0,
             stderr: "",
@@ -175,6 +194,36 @@ describe("CLI Subscription AI Provider", () => {
       expect(codexRes.output.action).toBe("ignore");
     } finally {
       db.close();
+    }
+  });
+
+  it("P0.5 & P1 #11: remove segredos do env da CLI e resolve shim .cmd do Windows sem shell", () => {
+    const scrubbed = buildSafeCliEnv({
+      PATH: "/usr/bin",
+      HOME: "/home/user",
+      NEWROME_MASTER_KEY_B64: "SUPER_SECRET_KEY",
+      NEWROME_API_TOKEN: "SECRET_TOKEN",
+      OPENAI_API_KEY: "sk-leak",
+    });
+    expect(scrubbed["PATH"]).toBe("/usr/bin");
+    expect(scrubbed["HOME"]).toBe("/home/user");
+    expect(scrubbed["NEWROME_MASTER_KEY_B64"]).toBeUndefined();
+    expect(scrubbed["NEWROME_API_TOKEN"]).toBeUndefined();
+    expect(scrubbed["OPENAI_API_KEY"]).toBeUndefined();
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "newrome-win-shim-"));
+    try {
+      const targetJs = path.join(tmpDir, "cli.mjs");
+      const shimCmd = path.join(tmpDir, "claude.cmd");
+      fs.writeFileSync(targetJs, "console.log('ok');", "utf8");
+      fs.writeFileSync(shimCmd, '@ECHO off\r\n"%_prog%"  "%dp0%\\cli.mjs" %*\r\n', "utf8");
+
+      const resolved = resolveSpawnCommand(shimCmd, ["-p"], "win32");
+      expect(resolved.command).toBe(process.execPath);
+      expect(resolved.args[0]).toBe(targetJs);
+      expect(resolved.args[1]).toBe("-p");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

@@ -337,6 +337,13 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage, updated_at DESC);
     `,
   },
+  {
+    version: 8,
+    name: "008_pre_pilot_hardening",
+    sql: `
+      ALTER TABLE guidelines ADD COLUMN allow_auto_reply INTEGER NOT NULL DEFAULT 1;
+    `,
+  },
 ];
 
 function createPreMigrationBackup(

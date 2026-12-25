@@ -6,6 +6,7 @@ import type {
   DjenPublicationStatus,
   DjenSyncRequest,
   DjenSyncResult,
+  DjenSyncStatus,
 } from "@newrome/shared";
 import type { AIEngine } from "../ai/ai-engine.js";
 import type { DatabaseDriver } from "../db/driver.js";
@@ -63,6 +64,10 @@ interface ComunicaApiItem {
   texto?: string;
 }
 
+const DJEN_SYNC_STATE_KEY = "djen_last_sync";
+const DJEN_PAGE_SIZE = 50;
+const DJEN_MAX_PAGES = 10;
+
 export class DjenService {
   constructor(
     private readonly db: DatabaseDriver,
@@ -71,6 +76,51 @@ export class DjenService {
     private readonly aiEngine: AIEngine,
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
+
+  getSyncStatus(): DjenSyncStatus {
+    const row = this.db.get<{ value_json: string }>(
+      "SELECT value_json FROM configs WHERE key = ?",
+      DJEN_SYNC_STATE_KEY,
+    );
+    if (!row) {
+      return {
+        lastSyncAt: null,
+        lastOk: null,
+        lastMessage: null,
+        lastInserted: 0,
+        lastTruncated: false,
+      };
+    }
+    try {
+      const parsed = JSON.parse(row.value_json) as Partial<DjenSyncStatus>;
+      return {
+        lastSyncAt: parsed.lastSyncAt ?? null,
+        lastOk: typeof parsed.lastOk === "boolean" ? parsed.lastOk : null,
+        lastMessage: parsed.lastMessage ?? null,
+        lastInserted: Number(parsed.lastInserted ?? 0),
+        lastTruncated: Boolean(parsed.lastTruncated),
+      };
+    } catch {
+      return {
+        lastSyncAt: null,
+        lastOk: null,
+        lastMessage: null,
+        lastInserted: 0,
+        lastTruncated: false,
+      };
+    }
+  }
+
+  private saveSyncStatus(status: DjenSyncStatus): void {
+    const now = new Date().toISOString();
+    this.db.run(
+      `INSERT INTO configs (key, value_json, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+      DJEN_SYNC_STATE_KEY,
+      JSON.stringify(status),
+      now,
+    );
+  }
 
   listPublications(options?: {
     status?: DjenPublicationStatus;
@@ -119,7 +169,7 @@ export class DjenService {
     return this.getById(id);
   }
 
-  async syncByOab(req?: DjenSyncRequest): Promise<DjenSyncResult> {
+  async syncByOab(req?: DjenSyncRequest, now = new Date()): Promise<DjenSyncResult> {
     const general = this.settingsService.getSettings().general;
     const rawOab = (req?.oabNumber ?? general.oabNumber ?? "").replace(/\D+/g, "");
     const rawUf = (req?.oabState ?? general.oabState ?? "").trim().toUpperCase();
@@ -130,126 +180,181 @@ export class DjenService {
         fetched: 0,
         inserted: 0,
         linkedToCases: 0,
+        pagesFetched: 0,
+        truncated: false,
         message:
           "Informe o número da OAB e a UF (2 letras) em Configurações → Segurança e Backup para consultar o DJEN.",
       };
     }
 
-    const daysBack = req?.daysBack ?? 7;
-    const endDate = new Date();
+    const daysBack = Math.min(30, Math.max(1, req?.daysBack ?? 7));
+    const endDate = now;
     const startDate = new Date(endDate.getTime() - daysBack * 86_400_000);
-    const params = new URLSearchParams({
-      numeroOab: rawOab,
-      ufOab: rawUf,
-      dataDisponibilizacaoInicio: formatDateKey(startDate),
-      dataDisponibilizacaoFim: formatDateKey(endDate),
-      itensPorPagina: "50",
-    });
+    const startKey = formatDateKey(startDate);
+    const endKey = formatDateKey(endDate);
 
-    const url = `https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`;
+    let totalFetched = 0;
+    let inserted = 0;
+    let linkedToCases = 0;
+    let pagesFetched = 0;
+    let truncated = false;
+    const isoNow = now.toISOString();
 
     try {
-      const response = await this.fetchFn(url, {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(15_000),
+      for (let page = 1; page <= DJEN_MAX_PAGES; page += 1) {
+        const params = new URLSearchParams({
+          numeroOab: rawOab,
+          ufOab: rawUf,
+          dataDisponibilizacaoInicio: startKey,
+          dataDisponibilizacaoFim: endKey,
+          itensPorPagina: String(DJEN_PAGE_SIZE),
+          pagina: String(page),
+        });
+        const url = `https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`;
+
+        const response = await this.fetchFn(url, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(15_000),
+        });
+
+        if (!response.ok) {
+          const message = `API do DJEN/Comunica PJe retornou HTTP ${response.status} (página ${page}).`;
+          this.saveSyncStatus({
+            lastSyncAt: isoNow,
+            lastOk: false,
+            lastMessage: message,
+            lastInserted: inserted,
+            lastTruncated: false,
+          });
+          return {
+            ok: false,
+            fetched: totalFetched,
+            inserted,
+            linkedToCases,
+            pagesFetched,
+            truncated: false,
+            message,
+          };
+        }
+
+        const payload = (await response.json()) as { items?: ComunicaApiItem[] };
+        const items = Array.isArray(payload.items) ? payload.items : [];
+        pagesFetched += 1;
+        totalFetched += items.length;
+
+        for (const item of items) {
+          const rawText = (item.texto ?? "").trim();
+          if (!rawText) continue;
+
+          const contentHash = crypto
+            .createHash("sha256")
+            .update(`${rawOab}|${rawUf}|${item.data_disponibilizacao ?? ""}|${rawText}`)
+            .digest("hex")
+            .slice(0, 24);
+          const externalId = String(item.id ?? `sha256-${contentHash}`);
+
+          let normalizedCnj: string | null = null;
+          const cnjCandidate = item.numeroprocessocommascara ?? item.numero_processo;
+          if (cnjCandidate) {
+            try {
+              normalizedCnj = normalizeCnjNumber(cnjCandidate);
+            } catch {
+              normalizedCnj = null;
+            }
+          }
+
+          const matchedCase = normalizedCnj
+            ? this.db.get<{ id: string }>(
+                "SELECT id FROM legal_cases WHERE cnj_number = ? LIMIT 1",
+                normalizedCnj,
+              )
+            : undefined;
+          const caseId = matchedCase?.id ?? null;
+
+          const pubDate = (item.data_disponibilizacao ?? endKey).slice(0, 10);
+          const summaryPrefix = item.tipoComunicacao ? `[${item.tipoComunicacao}] ` : "";
+          const summary = `${summaryPrefix}${rawText.replace(/\s+/g, " ").slice(0, 220)}`;
+
+          const result = this.db.run(
+            `INSERT OR IGNORE INTO djen_publications
+             (id, external_id, cnj_number, case_id, court, publication_date, summary, raw_text, oab_number, oab_state, status, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`,
+            nanoid(),
+            externalId,
+            normalizedCnj,
+            caseId,
+            item.siglaTribunal ?? null,
+            pubDate,
+            summary,
+            rawText,
+            rawOab,
+            rawUf,
+            isoNow,
+          );
+
+          if (result.changes > 0) {
+            inserted += 1;
+            if (caseId) {
+              linkedToCases += 1;
+              this.caseService.updateCase(caseId, {
+                lastMovementText: summary,
+                lastMovementAt: pubDate,
+              });
+            }
+          }
+        }
+
+        if (items.length < DJEN_PAGE_SIZE) {
+          break;
+        }
+        if (page === DJEN_MAX_PAGES) {
+          truncated = true;
+        }
+      }
+
+      const truncWarning = truncated
+        ? " Atenção: limite de 500 publicações atingido — confira diretamente no portal PJe."
+        : "";
+      const message =
+        inserted > 0
+          ? `${inserted} nova(s) publicação(ões) importada(s) do DJEN (${linkedToCases} vinculada(s) a casos).${truncWarning}`
+          : `Consulta DJEN concluída (${totalFetched} verificada(s), nenhuma publicação nova).${truncWarning}`;
+
+      this.saveSyncStatus({
+        lastSyncAt: isoNow,
+        lastOk: true,
+        lastMessage: message,
+        lastInserted: inserted,
+        lastTruncated: truncated,
       });
-
-      if (!response.ok) {
-        return {
-          ok: false,
-          fetched: 0,
-          inserted: 0,
-          linkedToCases: 0,
-          message: `API do DJEN/Comunica PJe retornou HTTP ${response.status}.`,
-        };
-      }
-
-      const payload = (await response.json()) as { items?: ComunicaApiItem[] };
-      const items = Array.isArray(payload.items) ? payload.items : [];
-      let inserted = 0;
-      let linkedToCases = 0;
-      const now = new Date().toISOString();
-
-      for (const item of items) {
-        const rawText = (item.texto ?? "").trim();
-        if (!rawText) continue;
-
-        const contentHash = crypto
-          .createHash("sha256")
-          .update(`${rawOab}|${rawUf}|${item.data_disponibilizacao ?? ""}|${rawText}`)
-          .digest("hex")
-          .slice(0, 24);
-        const externalId = String(item.id ?? `sha256-${contentHash}`);
-
-        let normalizedCnj: string | null = null;
-        const cnjCandidate = item.numeroprocessocommascara ?? item.numero_processo;
-        if (cnjCandidate) {
-          try {
-            normalizedCnj = normalizeCnjNumber(cnjCandidate);
-          } catch {
-            normalizedCnj = null;
-          }
-        }
-
-        const matchedCase = normalizedCnj
-          ? this.db.get<{ id: string }>(
-              "SELECT id FROM legal_cases WHERE cnj_number = ? LIMIT 1",
-              normalizedCnj,
-            )
-          : undefined;
-        const caseId = matchedCase?.id ?? null;
-
-        const pubDate = (item.data_disponibilizacao ?? formatDateKey(endDate)).slice(0, 10);
-        const summaryPrefix = item.tipoComunicacao ? `[${item.tipoComunicacao}] ` : "";
-        const summary = `${summaryPrefix}${rawText.replace(/\s+/g, " ").slice(0, 220)}`;
-
-        const result = this.db.run(
-          `INSERT OR IGNORE INTO djen_publications
-           (id, external_id, cnj_number, case_id, court, publication_date, summary, raw_text, oab_number, oab_state, status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)`,
-          nanoid(),
-          externalId,
-          normalizedCnj,
-          caseId,
-          item.siglaTribunal ?? null,
-          pubDate,
-          summary,
-          rawText,
-          rawOab,
-          rawUf,
-          now,
-        );
-
-        if (result.changes > 0) {
-          inserted += 1;
-          if (caseId) {
-            linkedToCases += 1;
-            this.caseService.updateCase(caseId, {
-              lastMovementText: summary,
-              lastMovementAt: pubDate,
-            });
-          }
-        }
-      }
 
       return {
         ok: true,
-        fetched: items.length,
+        fetched: totalFetched,
         inserted,
         linkedToCases,
-        message:
-          inserted > 0
-            ? `${inserted} nova(s) publicação(ões) importada(s) do DJEN (${linkedToCases} vinculada(s) a casos).`
-            : `Consulta DJEN concluída (${items.length} verificada(s), nenhuma publicação nova).`,
+        pagesFetched,
+        truncated,
+        message,
       };
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.saveSyncStatus({
+        lastSyncAt: isoNow,
+        lastOk: false,
+        lastMessage: message,
+        lastInserted: inserted,
+        lastTruncated: false,
+      });
       return {
         ok: false,
-        fetched: 0,
-        inserted: 0,
-        linkedToCases: 0,
-        message: error instanceof Error ? error.message : String(error),
+        fetched: totalFetched,
+        inserted,
+        linkedToCases,
+        pagesFetched,
+        truncated: false,
+        message,
       };
     }
   }
@@ -295,7 +400,9 @@ export class DjenService {
 
   /**
    * Lightweight periodic check: syncs DJEN only if OAB+UF are configured and at least
-   * `intervalHours` have elapsed since the last automatic sync (persisted in `configs`).
+   * `intervalHours` have elapsed since the last successful sync. Dynamically computes
+   * lookback days from the last successful sync (+ 2 days overlap, clamped 3..30 days)
+   * so long holidays/weekends with the computer off never skip publications.
    */
   async syncIfDue(intervalHours = 12, now = new Date()): Promise<DjenSyncResult | null> {
     const general = this.settingsService.getSettings().general;
@@ -305,32 +412,20 @@ export class DjenService {
       return null;
     }
 
-    const row = this.db.get<{ value_json: string }>(
-      "SELECT value_json FROM configs WHERE key = 'djen_last_auto_sync'",
-    );
-    if (row) {
-      try {
-        const parsed = JSON.parse(row.value_json) as { at?: string };
-        if (parsed.at) {
-          const elapsedMs = now.getTime() - new Date(parsed.at).getTime();
-          if (Number.isFinite(elapsedMs) && elapsedMs < intervalHours * 3_600_000) {
-            return null;
-          }
+    const status = this.getSyncStatus();
+    let daysBack = 7;
+
+    if (status.lastSyncAt && status.lastOk) {
+      const elapsedMs = now.getTime() - new Date(status.lastSyncAt).getTime();
+      if (Number.isFinite(elapsedMs)) {
+        if (elapsedMs < intervalHours * 3_600_000) {
+          return null;
         }
-      } catch {
-        // ignore corrupted timestamp
+        const elapsedDays = Math.ceil(elapsedMs / 86_400_000);
+        daysBack = Math.min(30, Math.max(3, elapsedDays + 2));
       }
     }
 
-    const result = await this.syncByOab({ daysBack: 3 });
-    if (result.ok) {
-      this.db.run(
-        `INSERT INTO configs (key, value_json, updated_at) VALUES ('djen_last_auto_sync', ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
-        JSON.stringify({ at: now.toISOString(), inserted: result.inserted }),
-        now.toISOString(),
-      );
-    }
-    return result;
+    return this.syncByOab({ daysBack }, now);
   }
 }

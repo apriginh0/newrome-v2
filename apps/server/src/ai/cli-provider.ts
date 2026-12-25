@@ -28,7 +28,14 @@ export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
     subscriptionHint: "Conta Google / Google AI Pro / Ultra / Workspace",
     buildArgs: (model) => {
       const clean = model.trim();
-      const args = ["-p", "--output-format", "json", "--disable-slash-commands"];
+      const args = [
+        "-p",
+        "--output-format",
+        "json",
+        "--disable-slash-commands",
+        "--sandbox",
+        "--no-server",
+      ];
       if (clean && clean !== "default") {
         args.push("--model", clean);
       }
@@ -43,7 +50,8 @@ export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
     subscriptionHint: "Assinatura Claude Pro / Max",
     buildArgs: (model) => {
       const clean = model.trim();
-      const args = ["-p", "--output-format", "json"];
+      // Disable all agent tools & external MCP servers so untrusted client text cannot trigger tool calls
+      const args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config"];
       if (clean && clean !== "default") {
         args.push("--model", clean);
       }
@@ -58,7 +66,7 @@ export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
     subscriptionHint: "Assinatura ChatGPT Plus / Pro",
     buildArgs: (model) => {
       const clean = model.trim();
-      const args = ["exec"];
+      const args = ["exec", "--sandbox", "read-only", "--skip-git-repo-check"];
       if (clean && clean !== "default") {
         args.push("--model", clean);
       }
@@ -133,6 +141,83 @@ export function detectCliTools(
   }));
 }
 
+const ALLOWED_CLI_ENV_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "USERPROFILE",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_RUNTIME_DIR",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "SYSTEMROOT",
+  "WINDIR",
+  "COMSPEC",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+]);
+
+/**
+ * Builds a minimal scrubbed environment for CLI subprocesses so internal NewRome secrets
+ * (`NEWROME_MASTER_KEY_B64`, `NEWROME_API_TOKEN`, BYOK API keys) are NEVER inherited.
+ */
+export function buildSafeCliEnv(sourceEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const safe: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    if (typeof value !== "string") continue;
+    const upper = key.toUpperCase();
+    if (upper.startsWith("NEWROME_")) continue;
+    if (ALLOWED_CLI_ENV_KEYS.has(key) || ALLOWED_CLI_ENV_KEYS.has(upper)) {
+      safe[key] = value;
+    }
+  }
+  return safe;
+}
+
+/**
+ * On Windows, npm-installed CLIs are `.cmd` shims that fail under `spawn(..., { shell: false })`
+ * (Node CVE-2024-27980). Extracts the underlying `.js`/`.mjs`/`.cjs` entrypoint so we invoke
+ * `node.exe` directly while keeping `shell: false`.
+ */
+export function resolveSpawnCommand(
+  executable: string,
+  args: string[],
+  platform: NodeJS.Platform = process.platform,
+): { command: string; args: string[] } {
+  if (platform === "win32" && /\.(cmd|bat)$/i.test(executable)) {
+    try {
+      const shimContent = fs.readFileSync(executable, "utf8");
+      const match = /"%dp0%\\([^"]+\.(?:m?js|cjs))"/i.exec(shimContent);
+      if (match?.[1]) {
+        const scriptPath = path.resolve(path.dirname(executable), match[1]);
+        if (fs.existsSync(scriptPath)) {
+          return { command: process.execPath, args: [scriptPath, ...args] };
+        }
+      }
+    } catch {
+      // Fall through to executable as-is if shim cannot be parsed
+    }
+  }
+  return { command: executable, args };
+}
+
 export const defaultCliCommandRunner: CliCommandRunner = ({
   executable,
   args,
@@ -140,7 +225,19 @@ export const defaultCliCommandRunner: CliCommandRunner = ({
   timeoutMs,
 }) => {
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, args, {
+    const isolatedCwd = fs.mkdtempSync(path.join(os.tmpdir(), "newrome-cli-"));
+    const cleanupCwd = () => {
+      try {
+        fs.rmSync(isolatedCwd, { recursive: true, force: true });
+      } catch {
+        // ignore temp cleanup failure
+      }
+    };
+
+    const resolved = resolveSpawnCommand(executable, args);
+    const child = spawn(resolved.command, resolved.args, {
+      cwd: isolatedCwd,
+      env: buildSafeCliEnv(process.env),
       stdio: ["pipe", "pipe", "pipe"],
       shell: false,
       windowsHide: true,
@@ -154,6 +251,7 @@ export const defaultCliCommandRunner: CliCommandRunner = ({
       if (settled) return;
       settled = true;
       child.kill("SIGTERM");
+      cleanupCwd();
       reject(new Error(`CLI execution timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
@@ -164,6 +262,7 @@ export const defaultCliCommandRunner: CliCommandRunner = ({
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      cleanupCwd();
       reject(err);
     });
 
@@ -171,6 +270,7 @@ export const defaultCliCommandRunner: CliCommandRunner = ({
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      cleanupCwd();
       resolve({
         stdout: Buffer.concat(stdoutChunks).toString("utf8"),
         stderr: Buffer.concat(stderrChunks).toString("utf8"),

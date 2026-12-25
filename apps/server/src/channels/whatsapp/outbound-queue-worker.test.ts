@@ -27,16 +27,23 @@ describe("OutboundQueueWorker", () => {
 
     const sleepFn = vi.fn().mockResolvedValue(undefined);
     const sendWhatsApp = vi.fn().mockResolvedValue(undefined);
+    const sendEmail = vi.fn().mockResolvedValue(undefined);
     const now = 1_700_000_000_000;
     const worker = new OutboundQueueWorker(
       db,
       settings,
-      { sendWhatsApp, sendEmail: vi.fn().mockResolvedValue(undefined) },
+      { sendWhatsApp, sendEmail },
       { sleepFn, nowFn: () => now },
     );
 
     worker.enqueue({ channel: "whatsapp", recipient: "5511999998888", body: "Msg 1" });
     worker.enqueue({ channel: "whatsapp", recipient: "5511999998888", body: "Msg 2" });
+    worker.enqueue({
+      channel: "email",
+      recipient: "cliente@ex.com",
+      subject: "Retorno",
+      body: "E-mail atrás do WhatsApp",
+    });
 
     expect(await worker.processNext()).toBe(true);
     expect(sleepFn).toHaveBeenCalledWith(500);
@@ -45,14 +52,19 @@ describe("OutboundQueueWorker", () => {
       delayMs: 500,
     });
 
-    // Rate limit (1/min) blocks second message — AND persists across worker restart via SQLite!
+    // P1 #3: WhatsApp rate limit (1/min) does NOT block queued emails behind it!
+    expect(await worker.processNext()).toBe(true);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendWhatsApp).toHaveBeenCalledTimes(1);
+
+    // Next poll sees only rate-limited WhatsApp Msg 2 -> waits
     expect(await worker.processNext()).toBe(false);
     expect(sendWhatsApp).toHaveBeenCalledTimes(1);
 
     const restartedWorker = new OutboundQueueWorker(
       db,
       settings,
-      { sendWhatsApp, sendEmail: vi.fn().mockResolvedValue(undefined) },
+      { sendWhatsApp, sendEmail },
       { sleepFn, nowFn: () => now },
     );
     expect(restartedWorker.canSendWhatsAppNow()).toBe(false);
@@ -71,16 +83,17 @@ describe("OutboundQueueWorker", () => {
     expect(await worker.processNext()).toBe(false);
     expect(sendWhatsApp).toHaveBeenCalledTimes(1);
 
-    // Crash recovery resets stuck 'sending' items back to 'queued'
+    // P1 #4 (at-most-once): Crash recovery marks interrupted 'sending' items as 'failed' (never auto-resends)
     db.run(
       `INSERT INTO outbound_queue (id, channel, recipient, body, status, next_attempt_at, created_at)
        VALUES ('stuck-1', 'email', 'a@b.com', 'hello', 'sending', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
     );
     expect(worker.recoverStuckItems()).toBe(1);
-    const recovered = db.get<{ status: string }>(
-      "SELECT status FROM outbound_queue WHERE id = 'stuck-1'",
+    const recovered = db.get<{ status: string; last_error: string | null }>(
+      "SELECT status, last_error FROM outbound_queue WHERE id = 'stuck-1'",
     );
-    expect(recovered?.status).toBe("queued");
+    expect(recovered?.status).toBe("failed");
+    expect(recovered?.last_error).toMatch(/at-most-once/i);
 
     db.close();
   });

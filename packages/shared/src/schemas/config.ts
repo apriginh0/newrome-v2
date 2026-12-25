@@ -41,6 +41,8 @@ export const OperationSettingsSchema = z.object({
   autoReplyMinConfidence: z.number().min(0).max(1),
   copilotMinConfidence: z.number().min(0).max(1),
   panicPaused: z.boolean(),
+  botDisclosureEnabled: z.boolean().optional(),
+  botDisclosureText: z.string().max(240).optional(),
   businessHours: BusinessHoursSchema,
 });
 export type OperationSettings = z.infer<typeof OperationSettingsSchema>;

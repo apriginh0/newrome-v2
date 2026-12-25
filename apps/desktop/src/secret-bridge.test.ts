@@ -47,4 +47,30 @@ describe("loadOrCreateDesktopMasterKey", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("P0.3: nunca sobrescreve arquivo de chave mestra existente quando cofre falha ao decifrar", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "newrome-desktop-sec-lock-"));
+    const keyPath = path.join(dir, "master.key");
+    const originalCiphertext = Buffer.from("ENCRYPTED_BINARY_BLOB_FROM_KEYRING", "utf8");
+    fs.writeFileSync(keyPath, originalCiphertext, { mode: 0o600 });
+
+    const lockedStorage: SafeStorageLike = {
+      isEncryptionAvailable: () => true,
+      getSelectedStorageBackend: () => "gnome_libsecret",
+      encryptString: (plain) => Buffer.from(`NEW:${plain}`, "utf8"),
+      decryptString: () => {
+        throw new Error("Keyring is locked");
+      },
+    };
+
+    try {
+      expect(() => loadOrCreateDesktopMasterKey(keyPath, lockedStorage, "linux")).toThrow(
+        /could not be decrypted by the OS keyring/i,
+      );
+      // File bytes on disk MUST remain completely intact
+      expect(fs.readFileSync(keyPath).equals(originalCiphertext)).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

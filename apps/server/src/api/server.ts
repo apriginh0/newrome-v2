@@ -152,9 +152,15 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   };
 
   const app = Fastify({
+    trustProxy: process.env["NEWROME_TRUST_PROXY"] === "true",
     logger: options.logger
       ? {
           redact: [
+            "apiToken",
+            "apiKey",
+            "password",
+            "token",
+            "remoteTriggerPin",
             "req.headers.authorization",
             "req.headers['sec-websocket-protocol']",
             "*.apiToken",
@@ -294,8 +300,16 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     });
   });
 
+  // P1 #13: Paginate through ALL clients so CSV export never silently truncates at 500
   app.get("/api/clients/export-csv", async (_req, reply) => {
-    const csv = exportClientsCsv(clientService.list());
+    const allClients: ReturnType<typeof clientService.list> = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = clientService.list(undefined, { limit: pageSize, offset });
+      allClients.push(...page);
+      if (page.length < pageSize) break;
+    }
+    const csv = exportClientsCsv(allClients);
     return reply
       .header("Content-Type", "text/csv; charset=utf-8")
       .header("Content-Disposition", 'attachment; filename="newrome-clients.csv"')
@@ -376,8 +390,16 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     });
   });
 
+  // P1 #13: Paginate through ALL guidelines so CSV export never silently truncates at 500
   app.get("/api/guidelines/export-csv", async (_req, reply) => {
-    const csv = exportGuidelinesCsv(guidelineService.list());
+    const allGuidelines: ReturnType<typeof guidelineService.list> = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = guidelineService.list({ limit: pageSize, offset });
+      allGuidelines.push(...page);
+      if (page.length < pageSize) break;
+    }
+    const csv = exportGuidelinesCsv(allGuidelines);
     return reply
       .header("Content-Type", "text/csv; charset=utf-8")
       .header("Content-Disposition", 'attachment; filename="newrome-guidelines.csv"')

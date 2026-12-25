@@ -95,7 +95,7 @@ export async function createFullServer(
         orchestrator,
         options.fetchFn,
       );
-      const caseSyncService = new CaseSyncService(caseService);
+      const caseSyncService = new CaseSyncService(caseService, appCtx.settingsService);
       const djenService = new DjenService(
         appCtx.db,
         appCtx.settingsService,
@@ -316,9 +316,25 @@ export async function createFullServer(
     djenBootTimer.unref();
     const djenInterval = setInterval(runPeriodicDjen, 6 * 3_600_000);
     djenInterval.unref();
+
+    // LGPD: Run scheduled retention cleanup once per day when retentionDays > 0
+    const runPeriodicRetention = () => {
+      const retentionDays = ctx.settingsService.getSettings().security.retentionDays;
+      if (retentionDays > 0) {
+        try {
+          ctx.backupService.runRetentionCleanup(retentionDays);
+        } catch {
+          // ignore periodic retention failure
+        }
+      }
+    };
+    const retentionInterval = setInterval(runPeriodicRetention, 24 * 3_600_000);
+    retentionInterval.unref();
+
     stopHooks.push(() => {
       clearTimeout(djenBootTimer);
       clearInterval(djenInterval);
+      clearInterval(retentionInterval);
     });
   }
 

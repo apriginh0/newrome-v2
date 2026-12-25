@@ -76,8 +76,28 @@ describe("BackupService & Retention", () => {
     expect(fullImported.messages).toBe(1);
     expect(new ConversationService(db2).getMessages(c1.id)[0]?.body).toBe("Histórico preservado");
 
+    // P0.2: Standard backup (includeHistory=false) containing a Lead linked to a conversation
+    // MUST restore cleanly into a brand-new empty DB without FOREIGN KEY constraint errors.
+    db1.run(
+      `INSERT INTO leads (id, name, source, stage, urgency, conversation_id, created_at, updated_at)
+       VALUES ('lead-from-inbox', 'Lead Inbox', 'whatsapp', 'new', 'high', ?, '2026-12-24T00:00:00Z', '2026-12-24T00:00:00Z')`,
+      c1.id,
+    );
+    const stdEnvelopeWithLead = backup1.exportEncrypted("SenhaForte123!", false, false);
+    const db3 = new NodeSqliteDriver(":memory:");
+    runMigrations(db3);
+    const store3 = new SecretStore(db3, keyProvider);
+    const backup3 = new BackupService(db3, store3);
+    const restoredStd = backup3.importEncrypted("SenhaForte123!", stdEnvelopeWithLead);
+    expect(restoredStd.leads).toBe(1);
+    const leadRow = db3.get<{ conversation_id: string | null }>(
+      "SELECT conversation_id FROM leads WHERE id = 'lead-from-inbox'",
+    );
+    expect(leadRow?.conversation_id).toBeNull();
+
     db1.close();
     db2.close();
+    db3.close();
   });
 
   it("remove mensagens, conversas vazias, auditorias e dedup mais antigos que o prazo LGPD", () => {

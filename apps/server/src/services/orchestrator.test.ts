@@ -204,4 +204,134 @@ describe("OrchestratorService", () => {
     expect(sender).toHaveBeenCalledTimes(1);
     db.close();
   });
+
+  it("P0.4 & OAB 001/2024: aborta se pânico/handoff ocorrer durante a IA, respeita allowAutoReply=false e identifica robô", async () => {
+    const db = new NodeSqliteDriver(":memory:");
+    runMigrations(db);
+    const store = new SecretStore(
+      db,
+      new InjectedMasterKeyProvider(crypto.randomBytes(32).toString("base64"), "test"),
+    );
+    const settings = new SettingsService(db, store);
+    settings.updateSettings({
+      ai: { provider: "openai", model: "gpt-4o-mini", apiKey: "sk-test" },
+      operation: {
+        mode: "hybrid",
+        autoReplyMinConfidence: 0.85,
+        copilotMinConfidence: 0.5,
+        botDisclosureEnabled: true,
+        botDisclosureText: "🤖 Assistente virtual:",
+      },
+    });
+    const guidelines = new GuidelineService(db);
+    const restricted = guidelines.create({
+      title: "Honorários",
+      question: "Quanto custa?",
+      answer: "Consulte com o advogado.",
+      allowAutoReply: false,
+    });
+    const allowed = guidelines.create({
+      title: "Endereço",
+      question: "Onde ficam?",
+      answer: "Rua Central, 100.",
+      allowAutoReply: true,
+    });
+    const conversations = new ConversationService(db);
+    const sender = vi.fn().mockResolvedValue(undefined);
+
+    // 1. Race condition: panic activated WHILE AI is running -> MUST NOT send
+    const aiRace = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision: vi.fn().mockImplementation(async () => {
+        settings.setPanicPaused(true);
+        return {
+          output: {
+            action: "reply" as const,
+            confidence: 0.95,
+            matchedGuidelineIds: [allowed.id],
+            replyText: "Rua Central, 100.",
+            reason: "endereço",
+          },
+          inputTokens: 50,
+          outputTokens: 10,
+        };
+      }),
+    });
+    const orchRace = new OrchestratorService(db, settings, conversations, aiRace, () => {});
+    orchRace.setSender(sender);
+    const raceOut = await orchRace.handleInboundMessage({
+      channel: "whatsapp",
+      externalConversationId: "5511999991111",
+      externalMessageId: "race-1",
+      contactName: "Race",
+      contactAddress: "5511999991111@s.whatsapp.net",
+      text: "Onde ficam?",
+    });
+    expect(raceOut.status).toBe("panic_paused");
+    expect(sender).not.toHaveBeenCalled();
+
+    // 2. Guideline with allowAutoReply=false -> forced into Copilot draft even with 0.96 confidence
+    settings.setPanicPaused(false);
+    const aiRestricted = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision: vi.fn().mockResolvedValue({
+        output: {
+          action: "reply" as const,
+          confidence: 0.96,
+          matchedGuidelineIds: [restricted.id],
+          replyText: "Consulte com o advogado.",
+          reason: "honorários",
+        },
+        inputTokens: 50,
+        outputTokens: 10,
+      }),
+    });
+    const orchRestricted = new OrchestratorService(
+      db,
+      settings,
+      conversations,
+      aiRestricted,
+      () => {},
+    );
+    orchRestricted.setSender(sender);
+    const draftOut = await orchRestricted.handleInboundMessage({
+      channel: "whatsapp",
+      externalConversationId: "5511999992222",
+      externalMessageId: "rest-1",
+      contactName: "Cliente",
+      contactAddress: "5511999992222@s.whatsapp.net",
+      text: "Quanto custa?",
+    });
+    expect(draftOut.status).toBe("draft_created");
+    expect(sender).not.toHaveBeenCalled();
+
+    // 3. Guideline with allowAutoReply=true -> auto-replies WITH OAB 001/2024 virtual assistant disclosure
+    const aiAllowed = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision: vi.fn().mockResolvedValue({
+        output: {
+          action: "reply" as const,
+          confidence: 0.96,
+          matchedGuidelineIds: [allowed.id],
+          replyText: "Rua Central, 100.",
+          reason: "endereço",
+        },
+        inputTokens: 50,
+        outputTokens: 10,
+      }),
+    });
+    const orchAllowed = new OrchestratorService(db, settings, conversations, aiAllowed, () => {});
+    orchAllowed.setSender(sender);
+    const okOut = await orchAllowed.handleInboundMessage({
+      channel: "whatsapp",
+      externalConversationId: "5511999993333",
+      externalMessageId: "ok-1",
+      contactName: "Cliente OK",
+      contactAddress: "5511999993333@s.whatsapp.net",
+      text: "Onde ficam?",
+    });
+    expect(okOut.status).toBe("replied");
+    expect(okOut.replySent).toBe("🤖 Assistente virtual:\nRua Central, 100.");
+    db.close();
+  });
 });

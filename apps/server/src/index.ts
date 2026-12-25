@@ -14,11 +14,16 @@ export async function startServer() {
     { host, port, tokenProvided: Boolean(process.env["NEWROME_API_TOKEN"]) },
     "NewRome v2 server ready",
   );
+  // P2: Never emit raw API tokens into structured Pino logs; show ephemeral token ONLY on interactive TTY stderr
   if (!process.env["NEWROME_API_TOKEN"]) {
     ctx.app.log.warn(
-      { apiToken: ctx.securityPolicy.authToken },
-      "Generated ephemeral API token (set NEWROME_API_TOKEN for headless deployments)",
+      "Generated ephemeral API token (set NEWROME_API_TOKEN in environment for headless deployments)",
     );
+    if (process.stderr.isTTY) {
+      process.stderr.write(
+        `[NewRome] Ephemeral session token (interactive TTY only): ${ctx.securityPolicy.authToken}\n`,
+      );
+    }
   }
 
   const shutdown = async () => {

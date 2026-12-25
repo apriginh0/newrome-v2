@@ -55,4 +55,22 @@ describe("validateReply", () => {
     expect(leakedCnj.valid).toBe(false);
     expect(leakedCnj.violations).toContain("leaked_pii_placeholder:[PROCESSO_CNJ]");
   });
+
+  it("P1 #2: bloqueia domínios sem http, encurtadores, valores R$ e datas inventadas", () => {
+    const bareDomain = validateReply("Acesse www.golpe.com.br para pagar.", GUIDELINES);
+    expect(bareDomain.valid).toBe(false);
+    expect(bareDomain.violations.some((v) => v.startsWith("unauthorized_domain"))).toBe(true);
+
+    const shortener = validateReply("Clique em bit.ly/promocao-falsa agora.", GUIDELINES);
+    expect(shortener.valid).toBe(false);
+    expect(shortener.violations.some((v) => v.startsWith("unauthorized_domain"))).toBe(true);
+
+    const inventedMoney = validateReply("O valor da consulta é R$ 350,00.", GUIDELINES);
+    expect(inventedMoney.valid).toBe(false);
+    expect(inventedMoney.violations.some((v) => v.startsWith("unauthorized_amount"))).toBe(true);
+
+    const inventedDate = validateReply("Seu prazo vence em 31/12/2026.", GUIDELINES);
+    expect(inventedDate.valid).toBe(false);
+    expect(inventedDate.violations.some((v) => v.startsWith("unauthorized_date"))).toBe(true);
+  });
 });

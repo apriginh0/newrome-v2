@@ -32,7 +32,8 @@ export function estimateCostUsd(
   let pricing = MODEL_PRICING[lowerModel];
   if (!pricing) {
     const prefixMatch = Object.entries(MODEL_PRICING).find(([key]) => lowerModel.startsWith(key));
-    pricing = prefixMatch?.[1] ?? { inputPerMillionUsd: 0.25, outputPerMillionUsd: 1 };
+    // P1 #12: Conservative fallback for unknown paid models so dailyCostLimitUsd never grossly underestimates
+    pricing = prefixMatch?.[1] ?? { inputPerMillionUsd: 3, outputPerMillionUsd: 15 };
   }
 
   const inputCost = (Math.max(0, inputTokens) / 1_000_000) * pricing.inputPerMillionUsd;

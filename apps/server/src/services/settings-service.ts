@@ -49,6 +49,8 @@ export function createDefaultSettings(): PersistedSettings {
       autoReplyMinConfidence: 0.85,
       copilotMinConfidence: 0.5,
       panicPaused: false,
+      botDisclosureEnabled: true,
+      botDisclosureText: "🤖 Assistente virtual do escritório:",
       businessHours: {
         enabled: false,
         timezone: "America/Sao_Paulo",

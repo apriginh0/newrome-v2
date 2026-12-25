@@ -333,10 +333,10 @@ describe("Full-Pipeline E2E", () => {
       expect(mergedPrompt).toContain("Oi");
       expect(mergedPrompt).toContain("qual o horário?");
 
-      // Deliver auto-reply from outbound queue
+      // Deliver auto-reply from outbound queue (includes OAB 001/2024 virtual assistant disclosure)
       expect(await ctx.queueWorker.processNext()).toBe(true);
       expect(fakeWa.sendMessage).toHaveBeenCalledWith("5511988887777@s.whatsapp.net", {
-        text: "Atendemos de segunda a sexta, das 09h às 18h.",
+        text: "🤖 Assistente virtual do escritório:\nAtendemos de segunda a sexta, das 09h às 18h.",
       });
 
       // Human replies on phone (fromMe: true) -> pauses automation

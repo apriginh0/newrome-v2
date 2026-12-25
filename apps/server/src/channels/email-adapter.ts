@@ -103,6 +103,7 @@ export class EmailAdapter implements ChannelAdapter {
   private pollTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnectAttempts = 0;
+  private remotePinFailures: number[] = [];
 
   private readonly imapFactory: ImapFactory;
   private readonly smtpFactory: SmtpFactory;
@@ -321,20 +322,23 @@ export class EmailAdapter implements ChannelAdapter {
     if (!this.imap || this.polling) return 0;
     this.polling = true;
     let processedCount = 0;
-    const candidateSources: Buffer[] = [];
+    const candidateSources: Array<{ uid: number; source: Buffer }> = [];
+    let account!: string;
+    let currentValidity: number | null = null;
+    let lastUid = 0;
+    let skippedMaxUid = 0;
 
     try {
       const lock = await this.imap.getMailboxLock("INBOX");
       try {
         const settings = this.settingsService.getSettings().email;
-        const account = settings.address.trim().toLowerCase() || "default";
-        const currentValidity =
-          this.imap.mailbox && this.imap.mailbox.uidValidity !== undefined
-            ? Number(this.imap.mailbox.uidValidity)
-            : null;
+        account = settings.address.trim().toLowerCase() || "default";
+        if (this.imap.mailbox && this.imap.mailbox.uidValidity !== undefined) {
+          currentValidity = Number(this.imap.mailbox.uidValidity);
+        }
 
         const saved = this.getSyncState(account);
-        let lastUid = saved?.last_uid ?? 0;
+        lastUid = saved?.last_uid ?? 0;
         if (
           currentValidity !== null &&
           saved?.uid_validity !== null &&
@@ -345,9 +349,11 @@ export class EmailAdapter implements ChannelAdapter {
           lastUid = 0;
         }
 
+        // P1 #5: On initial sync (lastUid === 0) keep `seen: false` so old already-read emails are not reprocessed;
+        // once a cursor exists (lastUid > 0), query strictly by UID range so emails read on mobile aren't skipped.
         const searchQuery: Record<string, unknown> =
           lastUid > 0
-            ? { seen: false, uid: `${lastUid + 1}:*` }
+            ? { uid: `${lastUid + 1}:*` }
             : { seen: false, since: new Date(Date.now() - 86_400_000) };
 
         // CRITICAL: Always pass `{ uid: true }` so ImapFlow returns UIDs (never sequence numbers)
@@ -358,11 +364,8 @@ export class EmailAdapter implements ChannelAdapter {
           .filter((u) => u > lastUid)
           .sort((a, b) => a - b)
           .slice(0, MAX_EMAILS_PER_POLL);
-        let maxUidSeen = lastUid;
 
         for (const uid of uids) {
-          maxUidSeen = Math.max(maxUidSeen, uid);
-
           // Step 1: Lightweight envelope + headers + size fetch before downloading full RFC822 source
           const meta = (await this.imap.fetchOne(
             uid,
@@ -389,17 +392,22 @@ export class EmailAdapter implements ChannelAdapter {
             };
           } | null;
 
-          if (!meta) continue;
+          if (!meta) {
+            if (candidateSources.length === 0) skippedMaxUid = Math.max(skippedMaxUid, uid);
+            continue;
+          }
 
           const parsedHeaders = parseRawHeaderBuffer(meta.headers);
           const msgId = (meta.envelope?.messageId ?? parsedHeaders["message-id"] ?? "").trim();
 
           if (msgId && this.conversationService.hasProcessed("email", msgId)) {
+            if (candidateSources.length === 0) skippedMaxUid = Math.max(skippedMaxUid, uid);
             continue;
           }
 
           if (meta.size && meta.size > MAX_EMAIL_SOURCE_BYTES) {
             if (msgId) this.conversationService.markProcessed("email", msgId);
+            if (candidateSources.length === 0) skippedMaxUid = Math.max(skippedMaxUid, uid);
             continue;
           }
 
@@ -409,6 +417,7 @@ export class EmailAdapter implements ChannelAdapter {
             const preCheck = shouldIgnoreAutomatedEmail(parsedHeaders, envFrom);
             if (preCheck.ignore) {
               if (msgId) this.conversationService.markProcessed("email", msgId);
+              if (candidateSources.length === 0) skippedMaxUid = Math.max(skippedMaxUid, uid);
               continue;
             }
           }
@@ -419,20 +428,27 @@ export class EmailAdapter implements ChannelAdapter {
           } | null;
           if (!fetched?.source) continue;
 
-          candidateSources.push(fetched.source);
+          candidateSources.push({ uid, source: fetched.source });
         }
 
-        if (maxUidSeen > lastUid || currentValidity !== (saved?.uid_validity ?? null)) {
-          this.saveSyncState(account, currentValidity, maxUidSeen);
+        // Advance cursor only over leading skipped messages; candidate UIDs advance one-by-one after processing
+        if (skippedMaxUid > lastUid) {
+          this.saveSyncState(account, currentValidity, skippedMaxUid);
+          lastUid = skippedMaxUid;
         }
       } finally {
         // Always release IMAP mailbox lock BEFORE running slow LLM / orchestrator pipelines
         lock.release();
       }
 
-      for (const rawSource of candidateSources) {
-        const handled = await this.processRawEmail(rawSource);
+      for (const item of candidateSources) {
+        const handled = await this.processRawEmail(item.source);
         if (handled) processedCount += 1;
+        // P1 #5: Advance IMAP UID cursor only AFTER each message finishes processing
+        if (item.uid > lastUid) {
+          this.saveSyncState(account, currentValidity, item.uid);
+          lastUid = item.uid;
+        }
       }
     } finally {
       this.polling = false;
@@ -543,10 +559,21 @@ export class EmailAdapter implements ChannelAdapter {
       }
     };
 
+    const nowMs = Date.now();
+    this.remotePinFailures = this.remotePinFailures.filter((ts) => nowMs - ts < 15 * 60_000);
+    if (this.remotePinFailures.length >= 5) {
+      await reply(
+        "Remote trigger temporarily locked after 5 failed PIN attempts. Wait 15 minutes.",
+      );
+      return;
+    }
+
     if (!trigger.authorized || !trigger.triggerKey || !trigger.clientName) {
+      this.remotePinFailures.push(nowMs);
       await reply(`Remote trigger rejected: ${trigger.reason ?? "unauthorized"}`);
       return;
     }
+    this.remotePinFailures = [];
 
     const template = this.templateService.getByTriggerKey(trigger.triggerKey);
     if (!template) {

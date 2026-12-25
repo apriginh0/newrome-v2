@@ -4,8 +4,29 @@ import type {
   DatajudBatchSyncResult,
 } from "@newrome/shared";
 import { normalizeCnjNumber, type CaseService } from "./case-service.js";
+import type { SettingsService } from "./settings-service.js";
 
 const CNJ_REGEX = /\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b/;
+
+/**
+ * Formats a civil date `YYYY-MM-DD` in the office's configured IANA timezone so late-night
+ * browser clips in Brazil (UTC-3) never roll over to the next UTC day.
+ */
+export function formatOfficeCivilDate(date: Date, timeZone = "America/Sao_Paulo"): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+}
 
 export function extractCnjFromText(text: string): string | null {
   const match = CNJ_REGEX.exec(text);
@@ -18,7 +39,10 @@ export function extractCnjFromText(text: string): string | null {
 }
 
 export class CaseSyncService {
-  constructor(private readonly caseService: CaseService) {}
+  constructor(
+    private readonly caseService: CaseService,
+    private readonly settingsService?: SettingsService,
+  ) {}
 
   async syncAllActiveWithDatajud(maxCases = 25): Promise<DatajudBatchSyncResult> {
     const activeCases = this.caseService
@@ -73,7 +97,9 @@ export class CaseSyncService {
     let targetCase = existingCases.find((c) => c.cnjNumber === detectedCnj) ?? null;
     let caseCreated = false;
 
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const timeZone =
+      this.settingsService?.getSettings().operation.businessHours.timezone ?? "America/Sao_Paulo";
+    const todayKey = formatOfficeCivilDate(new Date(), timeZone);
 
     if (!targetCase) {
       if (input.createCaseIfMissing === false) {

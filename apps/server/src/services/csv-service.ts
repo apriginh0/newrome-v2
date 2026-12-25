@@ -2,8 +2,25 @@ import type { AIAuditLog, Client, CsvImportResult, Guideline } from "@newrome/sh
 import type { ClientService } from "./client-service.js";
 import type { GuidelineService } from "./guideline-service.js";
 
+const FORMULA_PREFIX_REGEX = /^[=+\-@\t\r]/;
+
+/**
+ * Neutralizes CSV Formula Injection (Excel / LibreOffice Calc) by prefixing cells that
+ * start with `=`, `+`, `-`, `@`, tab or CR with a single quote `'`.
+ */
+function neutralizeCsvFormula(str: string): string {
+  return FORMULA_PREFIX_REGEX.test(str) ? `'${str}` : str;
+}
+
+function stripFormulaNeutralizer(str: string): string {
+  return str.startsWith("'") && str.length > 1 && FORMULA_PREFIX_REGEX.test(str.slice(1))
+    ? str.slice(1)
+    : str;
+}
+
 function escapeCsvCell(value: string | number | boolean | null | undefined): string {
-  const str = value === null || value === undefined ? "" : String(value);
+  const raw = value === null || value === undefined ? "" : String(value);
+  const str = neutralizeCsvFormula(raw);
   if (/[",\r\n;]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -131,10 +148,10 @@ export function importClientsCsv(csvText: string, clientService: ClientService):
 
   for (let i = 1; i < rows.length; i++) {
     const cols = rows[i] ?? [];
-    const name = cols[nameIdx]?.trim() ?? "";
-    const email = emailIdx >= 0 ? (cols[emailIdx]?.trim() ?? "") : "";
-    const whatsapp = waIdx >= 0 ? (cols[waIdx]?.trim() ?? "") : "";
-    const notes = notesIdx >= 0 ? (cols[notesIdx]?.trim() ?? "") : "";
+    const name = stripFormulaNeutralizer(cols[nameIdx]?.trim() ?? "");
+    const email = emailIdx >= 0 ? stripFormulaNeutralizer(cols[emailIdx]?.trim() ?? "") : "";
+    const whatsapp = waIdx >= 0 ? stripFormulaNeutralizer(cols[waIdx]?.trim() ?? "") : "";
+    const notes = notesIdx >= 0 ? stripFormulaNeutralizer(cols[notesIdx]?.trim() ?? "") : "";
 
     if (!name) {
       skipped += 1;
@@ -208,10 +225,11 @@ export function importGuidelinesCsv(
 
   for (let i = 1; i < rows.length; i++) {
     const cols = rows[i] ?? [];
-    const title = titleIdx >= 0 ? (cols[titleIdx]?.trim() ?? "") : "";
-    const question = cols[questionIdx]?.trim() ?? "";
-    const answer = cols[answerIdx]?.trim() ?? "";
-    const category = categoryIdx >= 0 ? (cols[categoryIdx]?.trim() ?? "") : "";
+    const title = titleIdx >= 0 ? stripFormulaNeutralizer(cols[titleIdx]?.trim() ?? "") : "";
+    const question = stripFormulaNeutralizer(cols[questionIdx]?.trim() ?? "");
+    const answer = stripFormulaNeutralizer(cols[answerIdx]?.trim() ?? "");
+    const category =
+      categoryIdx >= 0 ? stripFormulaNeutralizer(cols[categoryIdx]?.trim() ?? "") : "";
     const enabledRaw = enabledIdx >= 0 ? (cols[enabledIdx]?.trim().toLowerCase() ?? "1") : "1";
     const enabled = !["0", "false", "nao", "no", "inativo"].includes(enabledRaw);
 

@@ -48,6 +48,10 @@ export function registerV22Routes(
 
   // --- DJEN / Comunica PJe (por OAB) ---
 
+  app.get("/api/djen/status", async () => {
+    return deps.djenService.getSyncStatus();
+  });
+
   app.get("/api/djen/publications", async (req) => {
     const query = req.query as { status?: string; limit?: string; offset?: string };
     const parsedStatus = query.status ? DjenPublicationStatusSchema.safeParse(query.status) : null;

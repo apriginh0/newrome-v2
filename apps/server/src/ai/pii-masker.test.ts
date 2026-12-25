@@ -28,4 +28,17 @@ describe("maskPii", () => {
     expect(res.maskedText).toBe("Meu CPF é [CPF] e meu protocolo é 52998224720.");
     expect(res.kinds).toContain("cpf");
   });
+
+  it("P1 #1: mascara CNJ 20 dígitos corridos, CPF com espaços e telefones sem pontuação", () => {
+    const res = maskPii(
+      "Processo 00012345620258260100, CPF 123 456 789 01, celular 11988887777 e outro 988887777.",
+    );
+    expect(res.maskedText).not.toContain("00012345620258260100");
+    expect(res.maskedText).not.toContain("123 456 789 01");
+    expect(res.maskedText).not.toContain("11988887777");
+    expect(res.maskedText).not.toContain("988887777");
+    expect(res.maskedText).toContain("[PROCESSO_CNJ]");
+    expect(res.maskedText).toContain("[CPF]");
+    expect(res.maskedText).toContain("[TELEFONE]");
+  });
 });

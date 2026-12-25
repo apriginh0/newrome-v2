@@ -23,7 +23,11 @@ const MAX_HISTORY_TURNS = 12;
 const MAX_TURN_CHARS = 4000;
 
 function sanitizeTurnContent(raw: string): string {
-  return raw.length > MAX_TURN_CHARS ? `${raw.slice(0, MAX_TURN_CHARS)}…` : raw;
+  // Neutralize prompt-boundary delimiters so untrusted client text cannot spoof end-of-message markers
+  const neutralized = raw.replace(/<<<[^>]{1,60}>>>/g, "[DELIMITADOR]");
+  return neutralized.length > MAX_TURN_CHARS
+    ? `${neutralized.slice(0, MAX_TURN_CHARS)}…`
+    : neutralized;
 }
 
 function wrapUntrustedUserMessage(text: string): string {
@@ -261,9 +265,10 @@ export class AIEngine {
 
     let piiMasked = false;
     const boundedHistory = (input.history ?? []).slice(-MAX_HISTORY_TURNS);
+    // P1 #1: Mask PII across ALL history turns (user AND assistant) before sending to cloud/CLI models
     const sanitizedHistory = boundedHistory.map((turn) => {
       const bounded = sanitizeTurnContent(turn.content);
-      if (!shouldMask || turn.role !== "user") {
+      if (!shouldMask) {
         return {
           ...turn,
           content: turn.role === "user" ? wrapUntrustedUserMessage(bounded) : bounded,
@@ -271,7 +276,10 @@ export class AIEngine {
       }
       const res = maskPii(bounded);
       if (res.replacementsCount > 0) piiMasked = true;
-      return { ...turn, content: wrapUntrustedUserMessage(res.maskedText) };
+      return {
+        ...turn,
+        content: turn.role === "user" ? wrapUntrustedUserMessage(res.maskedText) : res.maskedText,
+      };
     });
 
     let sanitizedMessage = sanitizeTurnContent(input.incomingMessage);

@@ -31,8 +31,23 @@ describe("CSV Import/Export & PlanCapabilities", () => {
 
     const exported = exportClientsCsv(clients.list());
     expect(exported).toContain("Ana Silva");
-    expect(exported).toContain("+5511988887777");
+    // P1 #14: Phone starting with '+' is formula-neutralized with leading quote for Excel safety
+    expect(exported).toContain("'+5511988887777");
     expect(exported).toContain('"Cliente VIP, contrato 2026"');
+
+    // Re-importing formula-neutralized CSV restores '+55...' phone cleanly & neutralizes '=CMD'
+    clients.create({ name: "=HYPERLINK(evil)", notes: "@SUM(1+1)" });
+    const formulaExport = exportClientsCsv(clients.list());
+    expect(formulaExport).toContain("'=HYPERLINK(evil)");
+    expect(formulaExport).toContain("'@SUM(1+1)");
+
+    const db2 = new NodeSqliteDriver(":memory:");
+    runMigrations(db2);
+    const clients2 = new ClientService(db2, () => "BR");
+    const reimport = importClientsCsv(exported, clients2);
+    expect(reimport.imported).toBe(1);
+    expect(clients2.list()[0]?.whatsapp).toBe("5511988887777");
+    db2.close();
     db.close();
   });
 

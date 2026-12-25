@@ -63,9 +63,24 @@ export const CaseReminderSchema = z.object({
 });
 export type CaseReminder = z.infer<typeof CaseReminderSchema>;
 
+const ISO_CIVIL_DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:T.*)?$/;
+
+function isValidCivilDateString(value: string): boolean {
+  if (!ISO_CIVIL_DATE_REGEX.test(value)) return false;
+  const datePart = value.slice(0, 10);
+  const [yStr, mStr, dStr] = datePart.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 export const CreateCaseReminderSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  dueAt: z.string().trim().min(4).max(60),
+  dueAt: z.string().trim().refine(isValidCivilDateString, {
+    message: "dueAt must be a valid ISO civil date in YYYY-MM-DD format",
+  }),
   kind: CaseReminderKindSchema.optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
 });

@@ -355,8 +355,37 @@ export class OrchestratorService {
       });
     }
 
+    // P0.4: Re-read panic & human handoff state AFTER async AI generation to close the race window
+    const latestSettings = this.settingsService.getSettings();
+    const postAiNow = new Date();
+    if (latestSettings.operation.panicPaused) {
+      return { status: "panic_paused", conversationId: conv.id, messageId: savedMsg.id };
+    }
+    if (this.conversationService.isHumanPaused(conv.id, postAiNow)) {
+      return { status: "human_paused", conversationId: conv.id, messageId: savedMsg.id };
+    }
+
     const { decision } = evalRes;
-    const mode = settings.operation.mode;
+    const mode = latestSettings.operation.mode;
+
+    const applyBotDisclosure = (rawReply: string): string => {
+      if (!latestSettings.operation.botDisclosureEnabled) return rawReply;
+      const prefix = (
+        latestSettings.operation.botDisclosureText ?? "🤖 Assistente virtual do escritório:"
+      ).trim();
+      if (!prefix || rawReply.startsWith(prefix)) return rawReply;
+      return `${prefix}\n${rawReply}`;
+    };
+
+    const areMatchedGuidelinesAutoAllowed = (matchedIds: readonly string[]): boolean => {
+      if (matchedIds.length === 0) return true;
+      const placeholders = matchedIds.map(() => "?").join(", ");
+      const disallowed = this.db.get<{ cnt: number }>(
+        `SELECT count(*) as cnt FROM guidelines WHERE id IN (${placeholders}) AND allow_auto_reply = 0`,
+        ...matchedIds,
+      );
+      return (disallowed?.cnt ?? 0) === 0;
+    };
 
     if (mode === "simulation") {
       if (decision.replyText) {
@@ -403,16 +432,19 @@ export class OrchestratorService {
     }
 
     if (mode === "autonomous") {
+      const autoAllowed = areMatchedGuidelinesAutoAllowed(decision.matchedGuidelineIds);
       if (
         decision.action === "reply" &&
-        decision.confidence >= settings.operation.autoReplyMinConfidence &&
-        !evalRes.guardrailBlocked
+        decision.confidence >= latestSettings.operation.autoReplyMinConfidence &&
+        !evalRes.guardrailBlocked &&
+        autoAllowed
       ) {
+        const finalBody = applyBotDisclosure(decision.replyText);
         await this.dispatchAndRecordOutbound({
           channel: msg.channel,
           recipient: msg.contactAddress,
           subject: replySubject,
-          body: decision.replyText,
+          body: finalBody,
           conversationId: conv.id,
           senderLabel: "bot",
           inReplyTo,
@@ -422,23 +454,42 @@ export class OrchestratorService {
           status: "replied",
           conversationId: conv.id,
           messageId: savedMsg.id,
-          replySent: decision.replyText,
+          replySent: finalBody,
         };
+      }
+      if (!autoAllowed && decision.action === "reply") {
+        const draft = this.createDraft({
+          conversationId: conv.id,
+          channel: msg.channel,
+          incomingMessageId: savedMsg.id,
+          subject: replySubject,
+          inReplyTo,
+          referencesHeader,
+          suggestedReply: decision.replyText,
+          confidence: decision.confidence,
+          action: decision.action,
+          reason: `${decision.reason} [Orientação restrita ao Copiloto]`,
+          matchedGuidelineIds: decision.matchedGuidelineIds,
+        });
+        return { status: "draft_created", conversationId: conv.id, messageId: savedMsg.id, draft };
       }
       return { status: "escalated", conversationId: conv.id, messageId: savedMsg.id };
     }
 
     // Hybrid mode
+    const autoAllowedHybrid = areMatchedGuidelinesAutoAllowed(decision.matchedGuidelineIds);
     if (
       decision.action === "reply" &&
-      decision.confidence >= settings.operation.autoReplyMinConfidence &&
-      !evalRes.guardrailBlocked
+      decision.confidence >= latestSettings.operation.autoReplyMinConfidence &&
+      !evalRes.guardrailBlocked &&
+      autoAllowedHybrid
     ) {
+      const finalBody = applyBotDisclosure(decision.replyText);
       await this.dispatchAndRecordOutbound({
         channel: msg.channel,
         recipient: msg.contactAddress,
         subject: replySubject,
-        body: decision.replyText,
+        body: finalBody,
         conversationId: conv.id,
         senderLabel: "bot",
         inReplyTo,
@@ -448,11 +499,11 @@ export class OrchestratorService {
         status: "replied",
         conversationId: conv.id,
         messageId: savedMsg.id,
-        replySent: decision.replyText,
+        replySent: finalBody,
       };
     }
 
-    if (decision.confidence >= settings.operation.copilotMinConfidence) {
+    if (decision.confidence >= latestSettings.operation.copilotMinConfidence) {
       const draft = this.createDraft({
         conversationId: conv.id,
         channel: msg.channel,
@@ -463,7 +514,9 @@ export class OrchestratorService {
         suggestedReply: decision.replyText,
         confidence: decision.confidence,
         action: decision.action,
-        reason: decision.reason,
+        reason: autoAllowedHybrid
+          ? decision.reason
+          : `${decision.reason} [Orientação restrita ao Copiloto]`,
         matchedGuidelineIds: decision.matchedGuidelineIds,
       });
       return { status: "draft_created", conversationId: conv.id, messageId: savedMsg.id, draft };
