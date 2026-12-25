@@ -21,6 +21,7 @@
 | v2.2.1     | Blindagem Pós-Auditoria (Ondas 1 e 2 + `unpdf` + Code-Splitting)      | Concluída | 119/119 passando |
 | v2.2.2     | Blindagem Pré-Piloto (P0.1–P0.5, P1/P2, OAB 001/2024 e Autonomia)     | Concluída | 124/124 passando |
 | v2.2.3     | Polimento Pós-Auditoria (CNPJ 2026+, Teto Fuso/Concorrente, CI, 50MB) | Concluída | 126/126 passando |
+| v2.2.4     | Telemetria Sanitizada do Piloto (Cloudflare Workers + D1, zero PII)   | Concluída | 129/129 passando |
 
 ---
 
@@ -29,7 +30,7 @@
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
   - Vite build com `React.lazy()` por rota: chunk principal **355 kB** — **zero avisos de tamanho de chunk**.
   - Bundle standalone `@newrome/server` incluindo `unpdf` aprovado no `bundle-smoke.test.ts` em `/tmp` sem `node_modules`.
-- `npm run test:coverage`: **42 arquivos, 126/126 testes passando** (thresholds mínimos ativos no Vitest: `60/50/52/62`)
+- `npm run test:coverage`: **43 arquivos, 129/129 testes passando** (thresholds mínimos ativos no Vitest: `60/50/52/62`)
   - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.26% Stmts | 55.77% Branch | 58.03% Funcs | 68.10% Lines**
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
   - `apps/server/src/db/driver.ts`: **100%**

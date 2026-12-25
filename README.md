@@ -7,10 +7,15 @@ Advogados iniciantes, autônomos e pequenos escritórios perdem horas respondend
 O **NewRome v2** é um assistente jurídico **simples, econômico e local-first** (Windows e Linux) que:
 
 - **Centraliza WhatsApp e E-mail** em uma Inbox única com fila anti-ban (limites por min/hora/dia e alerta de contato frio) e pausa automática quando o advogado responde pelo celular (_handoff_).
-- **Opera sob controle humano (Modo Copiloto):** a IA redige a resposta usando apenas orientações autorizadas do escritório, mascara dados sensíveis (CPF, CNPJ, CNJ, telefone) e aguarda aprovação em 1 clique — com **Botão de Pânico**, **Kill-Switch** (`AI_FEATURES_ENABLED`) e teto diário de gasto.
-- **Não prende você a um único fornecedor de IA:** funciona com **API Key (BYOK)** (OpenAI, Gemini, Claude, Groq, OpenRouter), **Ollama local offline** ou **Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex`) sem pagar por token extra.
-- **Organiza Casos (CNJ), Prazos e traduz "Juridiquês":** detecta o tribunal pelo número CNJ, sincroniza opcionalmente a última movimentação via API Pública gratuita do DataJud (CNJ), traduz o andamento técnico para linguagem clara e envia o rascunho direto para o Copiloto.
-- **Protege privacidade e LGPD:** tudo salvo localmente em SQLite com chaves criptografadas (`AES-256-GCM` / cofre do SO), backup pré-migração automático, dossiê individual exportável e expurgo sob demanda.
+- **Opera sob controle humano (Modo Copiloto):** a IA redige a resposta usando apenas orientações autorizadas do escritório, mascara dados sensíveis (CPF, CNPJ numérico e alfanumérico 2026+, CNJ, telefone, e-mail), suporta identificação como assistente virtual (OAB 001/2024) e aguarda aprovação em 1 clique — com **Botão de Pânico**, **Kill-Switch** (`AI_FEATURES_ENABLED`) e teto diário de gasto (no fuso do escritório, com reserva concorrente).
+- **Não prende você a um único fornecedor de IA:** funciona com **API Key (BYOK)** (OpenAI, Gemini, Claude, Groq, OpenRouter), **Ollama local offline** ou **Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex` no Desktop Local) sem pagar por token extra.
+- **Suíte Jurídica Leve (sem certificado digital A1/A3):**
+  - **Casos (CNJ), Prazos e Tradutor de "Juridiquês":** detecta o tribunal pelo número CNJ, sincroniza opcionalmente via API Pública do DataJud (CNJ), traduz o andamento técnico para linguagem clara e envia o rascunho direto para o Copiloto.
+  - **Radar DJEN / Comunica PJe (por OAB + UF):** varre publicações oficiais com paginação completa, deduplicação e tradução em 1 clique.
+  - **Extensão de Navegador (Manifest V3 — `apps/browser-extension/`):** captura pontual de despachos/andamentos em 1 clique via token dedicado revogável.
+  - **Documentos PDF + RAG Local (SQLite FTS5):** leitura real de PDFs forenses (`unpdf` com proteção anti-Zip-Bomb) e busca local no acervo do escritório.
+  - **CRM Jurídico (Kanban):** funil leve de triagem comercial integrado à Inbox com conversão em 1 clique para Cliente + Caso.
+- **Protege privacidade, LGPD e observabilidade:** tudo salvo localmente em SQLite com chaves criptografadas (`AES-256-GCM` / cofre do SO — recomenda-se BitLocker/LUKS no disco), backup criptografado de até 50 MB, snapshot pré-migração via `VACUUM INTO`, dossiê individual exportável, expurgo sob demanda e telemetria opcional 100% sanitizada (`apps/telemetry-worker/` em Cloudflare Workers + D1, desligada por padrão).
 
 > O projeto legado em Python/CustomTkinter permanece preservado em `../NewRome/`.
 
@@ -28,7 +33,7 @@ O **NewRome v2** é um assistente jurídico **simples, econômico e local-first*
 
 ## Setup Rápido
 
-**Pré-requisitos:** Node.js `>= 22` (com `node:sqlite` + FTS5 nativos) e `npm`.
+**Pré-requisitos:** Node.js `>= 22.13` (mínimo para `node:sqlite` + FTS5 nativos sem flags) e `npm`.
 
 ```bash
 npm run dev
@@ -80,7 +85,7 @@ node apps/server/bundle/server.mjs
 
 ## Qualidade, CI e Validação Headless
 
-O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) valida segredos rastreados, auditoria de dependências de produção, `npm run check` e `npm run test:coverage` em **Ubuntu + Windows** (Node 24).
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) valida arquivos sensíveis e padrões de credenciais vazadas, auditoria de dependências de produção, `npm run check` e `npm run test:coverage` (com pisos mínimos de cobertura ativos no Vitest) em **Ubuntu + Windows** (Node 24).
 
 ```bash
 npm run check          # Prettier + ESLint + TypeScript + Vitest (incl. E2E + bundle smoke) + Build

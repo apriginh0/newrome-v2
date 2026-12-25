@@ -6,6 +6,7 @@ import type { DatabaseDriver } from "../db/driver.js";
 import { ensureSecureDir, ensureSecureFile } from "../paths.js";
 
 export type LogLevel = "info" | "warn" | "error";
+export type LogListener = (entry: LogEntry) => void;
 
 export interface LogEntry {
   timestamp: string;
@@ -111,6 +112,7 @@ export class LogStore {
   private readonly maxFiles: number;
   private readonly ringBufferSize: number;
   private readonly buffer: LogEntry[] = [];
+  private readonly listeners = new Set<LogListener>();
 
   constructor(options: LogStoreOptions = {}) {
     this.filePath = options.filePath ?? null;
@@ -141,7 +143,22 @@ export class LogStore {
       this.appendToFile(entry);
     }
 
+    for (const listener of this.listeners) {
+      try {
+        listener(entry);
+      } catch {
+        // Never allow telemetry/log listeners to break runtime logging
+      }
+    }
+
     return entry;
+  }
+
+  onLog(listener: LogListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   info(scope: string, message: string, meta?: Record<string, unknown>): LogEntry {

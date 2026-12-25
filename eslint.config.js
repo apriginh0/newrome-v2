@@ -49,5 +49,15 @@ export default tseslint.config(
       globals: { ...globals.browser, chrome: "readonly" },
     },
   },
+  {
+    files: ["apps/telemetry-worker/**/*.js"],
+    languageOptions: {
+      globals: {
+        URL: "readonly",
+        Response: "readonly",
+        TextEncoder: "readonly",
+      },
+    },
+  },
   prettier,
 );

@@ -1,3 +1,4 @@
+import { APP_VERSION } from "@newrome/shared";
 import { AIEngine, type GenerateDecisionFn } from "./ai/ai-engine.js";
 import type { CliCommandRunner } from "./ai/cli-provider.js";
 import type { ModelFactory } from "./ai/provider-factory.js";
@@ -13,6 +14,7 @@ import { BaileysAdapter, type BaileysSocketFactory } from "./channels/whatsapp/b
 import { toWhatsappJid } from "./channels/whatsapp/jid-utils.js";
 import { formatMobileDraftNotification } from "./channels/whatsapp/mobile-approval.js";
 import { OutboundQueueWorker } from "./channels/whatsapp/outbound-queue-worker.js";
+import { TelemetryClient } from "./logging/telemetry-client.js";
 import { resolveAppPaths } from "./paths.js";
 import { CaseService } from "./services/case-service.js";
 import { CaseSyncService } from "./services/case-sync-service.js";
@@ -283,7 +285,40 @@ export async function createFullServer(
         queueWorker,
       };
 
+      const telemetryClient = new TelemetryClient({
+        endpointUrl: process.env["NEWROME_TELEMETRY_URL"],
+        ingestToken: process.env["NEWROME_TELEMETRY_TOKEN"],
+        appVersion: APP_VERSION,
+        db: appCtx.db,
+        fetchFn: options.fetchFn,
+      });
+      const unsubTelemetry = appCtx.logStore.onLog((entry) =>
+        telemetryClient.handleLogEntry(entry),
+      );
+      if (telemetryClient.enabled) {
+        telemetryClient.startHeartbeat(() => {
+          const settings = appCtx.settingsService.getSettings();
+          const backend = appCtx.secretStore.getBackendInfo();
+          return {
+            mode: settings.operation.mode,
+            panicPaused: settings.operation.panicPaused,
+            whatsappStatus: appCtx.channelStates.whatsapp.status,
+            emailStatus: appCtx.channelStates.email.status,
+            aiProvider: settings.ai.provider,
+            storageSecure: backend.secure,
+            uptimeSeconds: Math.round(process.uptime()),
+            memoryRssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
+            nodeVersion: process.version,
+            arch: process.arch,
+          };
+        });
+      }
+
       stopHooks = [
+        () => {
+          unsubTelemetry();
+          telemetryClient.stop();
+        },
         () => queueWorker.stop(),
         () => emailAdapter.stop(),
         () => whatsappAdapter.stop(),

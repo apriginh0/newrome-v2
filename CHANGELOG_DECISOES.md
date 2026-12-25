@@ -4,6 +4,14 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-25 — Telemetria Sanitizada do Piloto (`apps/telemetry-worker` + `TelemetryClient`)
+
+- **Problema:** Durante o piloto com advogados reais, depender apenas de relatos manuais esconde falhas silenciosas de rede, WhatsApp, IMAP ou DJEN.
+- **Decisão:** Criar um coletor serverless mínimo em **Cloudflare Workers + D1** (`apps/telemetry-worker/`) e o cliente `TelemetryClient` no `@newrome/server`, seguindo estritamente **Privacy-by-Whitelist**:
+  - 100% desligado quando `NEWROME_TELEMETRY_URL` não está configurada;
+  - Separação estrita de credenciais (`INGEST_TOKEN` apenas gravação, `ADMIN_TOKEN` apenas leitura/limpeza, nunca presente no app);
+  - Erros críticos enviados automaticamente com `maskPii` + `redactString` + deduplicação de 60s, e pulso diário anônimo (`installId` aleatório salvo em `configs`), jamais transmitindo mensagens, nomes de clientes, processos ou segredos.
+
 ## 2026-12-25 — Polimento Pós-Auditoria v2.2.3 (CNPJ 2026+, FinOps Concorrente/Fuso, Backup 50 MB, CI e Fronteira CLI vs. VPS)
 
 - **Contexto:** Segunda auditoria externa independente (`Dossie_de_ChatGPT—NewRomev2.md`, agora ignorado automaticamente por `*Dossie*.md` em `.gitignore` e `.prettierignore`) trouxe 6 refinamentos cirúrgicos antes do piloto em produção.

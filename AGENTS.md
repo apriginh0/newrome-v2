@@ -9,10 +9,11 @@ Diretrizes permanentes de engenharia, qualidade (QA), operação (SRE), design e
 Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos escritórios (foco em simplicidade, economia e privacidade _local-first_):
 
 - `packages/shared` (`@newrome/shared`): contratos Zod e tipos TypeScript compartilhados (fonte única de verdade entre servidor, web e desktop).
-- `apps/server` (`@newrome/server`): API HTTP Fastify + WebSocket `/ws`, persistência SQLite (`node:sqlite` via camada `DatabaseDriver`), `SecretStore` (AES-256-GCM), `LogStore` rotativo redigido, motor de IA agnóstico (`ai-engine.ts`, `cli-provider.ts`), canais plugáveis (`EmailAdapter`, `BaileysAdapter`), núcleo jurídico (`CaseService`, `DjenService`, `CaseSyncService`, `DocumentService` com `unpdf` + FTS5 RAG, `LeadService`).
+- `apps/server` (`@newrome/server`): API HTTP Fastify + WebSocket `/ws`, persistência SQLite (`node:sqlite` via camada `DatabaseDriver`), `SecretStore` (AES-256-GCM), `LogStore` rotativo redigido + `TelemetryClient` opcional (zero PII), motor de IA agnóstico (`ai-engine.ts`, `cli-provider.ts`), canais plugáveis (`EmailAdapter`, `BaileysAdapter`), núcleo jurídico (`CaseService`, `DjenService`, `CaseSyncService`, `DocumentService` com `unpdf` + FTS5 RAG, `LeadService`).
 - `apps/web` (`@newrome/web`): interface React + Tailwind + i18next (`pt` e `en`). É apenas a camada visual — não armazena dados de negócio localmente (exceto `sessionStorage` para token no modo Web/Headless).
 - `apps/desktop` (`@newrome/desktop`): shell Electron multiplataforma (Windows e Linux) que sobe o servidor em processo isolado (`utilityProcess`), integra `safeStorage`, aplica CSP estrita e expõe IPC mínima via `preload`.
 - `apps/browser-extension`: extensão leve Manifest V3 (zero dependências, permissões mínimas `activeTab`/`scripting`/`storage`) para enviar andamentos/despachos via `/api/cases/clip` com token dedicado revogável, sem tocar em certificados A1/A3.
+- `apps/telemetry-worker`: Worker serverless opcional (Cloudflare Workers + D1) que coleta exclusivamente eventos técnicos sanitizados (erros críticos e pulso diário anônimo), autenticado por `INGEST_TOKEN` (envio) e `ADMIN_TOKEN` (leitura).
 
 ### Persistência e Fronteiras de Confiança
 
@@ -46,14 +47,15 @@ Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos es
 - Validação estrita de `Host` e `Origin` (inclusive no handshake WS) + rate limiter contra força bruta (`HTTP 429`).
 - **Segredos e arquivos:** nunca gravar senhas, API keys ou tokens em texto puro no SQLite ou em logs; usar `SecretStore` (AES-256-GCM) com escrita atômica (`temp` + `0600` + `rename`) e permissões `0700`/`0600`. **Nunca sobrescrever arquivo de chave mestra existente** em falha de decifragem do cofre do SO (**Não reverter**).
 - **Banco íntegro e Portabilidade:** manter SQLite em modo `WAL`, `PRAGMA foreign_keys = ON`, `busy_timeout = 5000`, migrações idempotentes e **backup automático pré-migração via `VACUUM INTO`** sempre que houver migração pendente em arquivo real. **Todo dado novo deve entrar no backup criptografado, no expurgo LGPD e no dossiê de portabilidade com teste de restauração em banco limpo.**
+- **Telemetria (Privacy-by-Whitelist):** fica 100% desligada quando `NEWROME_TELEMETRY_URL` não está definida; quando ativa, envia apenas metadados técnicos sanitizados (`maskPii` + `redactString`) com `installId` aleatório — **nunca** mensagens, nomes de clientes, processos ou senhas. `ADMIN_TOKEN` nunca deve existir no app nem no `.env` de clientes.
 - **Electron (Módulo D):** manter `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP estrita, comparação exata de `URL.origin` em `will-navigate`, abertura externa restrita a `https:`/`mailto:`, `requestSingleInstanceLock()` e `deleteAppDataOnUninstall: false` no NSIS.
 
 ### Governança de IA (Módulo B)
 
-- Respeitar `AI_FEATURES_ENABLED` (kill-switch global), `maxOutputTokens` explícito, `timeoutMs`, teto financeiro diário configurável (`dailyCostLimitUsd`) e Botão de Pânico global.
+- Respeitar `AI_FEATURES_ENABLED` (kill-switch global), `maxOutputTokens` explícito, `timeoutMs`, teto financeiro diário configurável (`dailyCostLimitUsd`, calculado no fuso horário IANA do escritório com reserva concorrente `inFlightReservedUsd`) e Botão de Pânico global.
 - O LLM nunca executa ações externas (sem tool-calling de ação); todo texto vindo de cliente/e-mail/documento é entrada não confiável delimitada no prompt.
-- Manter mascaramento de PII antes de provedores em nuvem/CLI, validador pós-IA (bloqueando placeholders vazados `[CPF]`/`[CNPJ]` e URLs/telefones/e-mails não autorizados) e aviso explícito de revisão humana no Copiloto e no Tradutor de Juridiquês.
-- No provedor `cli`, manter whitelist estrita (`agy`, `claude`, `codex`), `shell: false`, entrada via `stdin`, **ambiente mínimo sem variáveis `NEWROME_*`/chaves de API**, diretório temporário vazio (`cwd`) e **ferramentas de agente desabilitadas** (`--tools ""` / `--sandbox`) (**Não reverter**).
+- Manter mascaramento de PII (incluindo CPF, CNPJ numérico e alfanumérico 2026+ IN RFB nº 2.229/2024, CNJ, telefone e e-mail) antes de provedores em nuvem/CLI, validador pós-IA (bloqueando placeholders vazados `[CPF]`/`[CNPJ]` e URLs/telefones/e-mails não autorizados) e aviso explícito de revisão humana no Copiloto e no Tradutor de Juridiquês.
+- No provedor `cli`, manter whitelist estrita (`agy`, `claude`, `codex`), `shell: false`, entrada via `stdin`, **ambiente mínimo sem variáveis `NEWROME_*`/chaves de API**, diretório temporário vazio (`cwd`) e **ferramentas de agente desabilitadas** (`--tools ""` / `--sandbox`) (**Não reverter**). Uso exclusivo no **Desktop Local** — nunca embutir/revender sessões CLI em VPS gerenciada comercial.
 - **Identificação OAB 001/2024 e autonomia gradual:** toda resposta automática do robô deve suportar identificação como assistente virtual (`botDisclosureEnabled`), e orientações restritas (`allowAutoReply = false`) devem sempre ir para aprovação no Copiloto.
 
 ### Canais, Anti-Ban & QA
@@ -73,7 +75,8 @@ Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos es
 
 ## 4. Áreas Sensíveis
 
-- **Servidor (`apps/server`):** `api/auth.ts`, `api/server.ts`, `api/v22-routes.ts`, `db/driver.ts`, `db/migrations.ts`, `security/secret-store.ts`, `ai/ai-engine.ts`, `ai/provider-factory.ts`, `ai/cli-provider.ts`, `ai/pii-masker.ts`, `ai/post-validator.ts`, `services/document-service.ts`, `services/djen-service.ts`, `services/client-service.ts`, `services/backup-service.ts`, `channels/email-adapter.ts`, `channels/whatsapp/baileys-adapter.ts`, `channels/whatsapp/outbound-queue-worker.ts`.
+- **Servidor (`apps/server`):** `api/auth.ts`, `api/server.ts`, `api/v22-routes.ts`, `db/driver.ts`, `db/migrations.ts`, `security/secret-store.ts`, `logging/log-store.ts`, `logging/telemetry-client.ts`, `ai/ai-engine.ts`, `ai/provider-factory.ts`, `ai/cli-provider.ts`, `ai/pii-masker.ts`, `ai/post-validator.ts`, `services/document-service.ts`, `services/djen-service.ts`, `services/client-service.ts`, `services/backup-service.ts`, `channels/email-adapter.ts`, `channels/whatsapp/baileys-adapter.ts`, `channels/whatsapp/outbound-queue-worker.ts`.
+- **Telemetria (`apps/telemetry-worker`):** `src/index.js`, `schema.sql`, `wrangler.toml`.
 - **Desktop (`apps/desktop`):** `src/main.ts`, `src/preload.ts`, `src/navigation-policy.ts`, `src/secret-bridge.ts`, `src/server-process.ts`, `electron-builder.yml`.
 - **Extensão (`apps/browser-extension`):** `manifest.json`, `popup.js`.
 - **Web (`apps/web`):** `src/lib/api.ts`, `src/App.tsx`, `src/components/ConfirmModal.tsx`, `src/pages/SettingsPage.tsx`, `src/pages/CasesPage.tsx`.
