@@ -39,6 +39,34 @@ export function isAiFeaturesEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return raw !== "false" && raw !== "0" && raw !== "off";
 }
 
+/**
+ * Computes the UTC ISO timestamp corresponding to 00:00:00 of the current civil day in the
+ * office's configured IANA timezone (e.g. `America/Sao_Paulo`), avoiding the 21:00 BRT UTC cutoff.
+ */
+export function getStartOfOfficeDayIso(timeZone = "America/Sao_Paulo", now = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const hour = get("hour") === 24 ? 0 : get("hour");
+    const elapsedLocalMs = ((hour * 60 + get("minute")) * 60 + get("second")) * 1000;
+    const midnightApprox = new Date(now.getTime() - elapsedLocalMs - now.getMilliseconds());
+    return midnightApprox.toISOString();
+  } catch {
+    return new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    ).toISOString();
+  }
+}
+
 export interface ConversationTurn {
   role: "user" | "assistant";
   content: string;
@@ -175,6 +203,7 @@ export class AIEngine {
   private readonly modelFactory: ModelFactory;
   private readonly generateDecision: GenerateDecisionFn;
   private readonly cliRunner?: CliCommandRunner;
+  private inFlightReservedUsd = 0;
 
   constructor(
     private readonly db: DatabaseDriver,
@@ -192,27 +221,63 @@ export class AIEngine {
   }
 
   getTodaySpentUsd(now = new Date()): number {
-    const startOfDayUtc = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-    ).toISOString();
+    const timeZone =
+      this.settingsService.getSettings().operation.businessHours.timezone || "America/Sao_Paulo";
+    const startOfDayIso = getStartOfOfficeDayIso(timeZone, now);
     const row = this.db.get<{ total: number }>(
       "SELECT coalesce(sum(estimated_cost_usd), 0) AS total FROM ai_audit_logs WHERE created_at >= ?",
-      startOfDayUtc,
+      startOfDayIso,
     );
     return Number((row?.total ?? 0).toFixed(6));
   }
 
-  private checkAiBudgetGuard(provider: AIProviderType, dailyLimitUsd: number): string | null {
+  /**
+   * Reserves an estimated in-flight spend slice synchronously before awaiting the provider
+   * so concurrent calls near the daily limit cannot slip past `dailyCostLimitUsd`.
+   */
+  private reserveAiBudget(
+    provider: AIProviderType,
+    model: string,
+    dailyLimitUsd: number,
+    estimatedInputChars: number,
+    maxOutputTokens: number,
+  ): { error: string | null; reservedUsd: number } {
     if (!isAiFeaturesEnabled()) {
-      return "AI features are disabled by AI_FEATURES_ENABLED kill-switch";
+      return {
+        error: "AI features are disabled by AI_FEATURES_ENABLED kill-switch",
+        reservedUsd: 0,
+      };
     }
     if (provider !== "ollama" && provider !== "cli" && dailyLimitUsd > 0) {
       const spent = this.getTodaySpentUsd();
-      if (spent >= dailyLimitUsd) {
-        return `Daily AI spend limit ($${dailyLimitUsd.toFixed(2)}) reached ($${spent.toFixed(4)} spent today)`;
+      const projected = spent + this.inFlightReservedUsd;
+      if (projected >= dailyLimitUsd) {
+        return {
+          error: `Daily AI spend limit ($${dailyLimitUsd.toFixed(2)}) reached ($${projected.toFixed(4)} spent/reserved today)`,
+          reservedUsd: 0,
+        };
       }
+      const estInputTokens = Math.max(200, Math.ceil(estimatedInputChars / 4));
+      const estCallCost = estimateCostUsd(provider, model, estInputTokens, maxOutputTokens);
+      if (projected + estCallCost > dailyLimitUsd && projected > 0) {
+        return {
+          error: `Daily AI spend limit ($${dailyLimitUsd.toFixed(2)}) would be exceeded by this call ($${projected.toFixed(4)} + ~$${estCallCost.toFixed(4)})`,
+          reservedUsd: 0,
+        };
+      }
+      this.inFlightReservedUsd = Number((this.inFlightReservedUsd + estCallCost).toFixed(8));
+      return { error: null, reservedUsd: estCallCost };
     }
-    return null;
+    return { error: null, reservedUsd: 0 };
+  }
+
+  private releaseAiBudget(reservedUsd: number): void {
+    if (reservedUsd > 0) {
+      this.inFlightReservedUsd = Math.max(
+        0,
+        Number((this.inFlightReservedUsd - reservedUsd).toFixed(8)),
+      );
+    }
   }
 
   async evaluate(input: AIEvaluateInput): Promise<AIEvaluateResult> {
@@ -223,7 +288,14 @@ export class AIEngine {
     const maxOutputTokens = settings.ai.maxOutputTokens ?? 1024;
     const dailyCostLimitUsd = settings.ai.dailyCostLimitUsd ?? 5;
 
-    const guardError = this.checkAiBudgetGuard(settings.ai.provider, dailyCostLimitUsd);
+    const { error: guardError, reservedUsd } = this.reserveAiBudget(
+      settings.ai.provider,
+      settings.ai.model,
+      dailyCostLimitUsd,
+      input.incomingMessage.length +
+        (input.history ?? []).reduce((sum, turn) => sum + turn.content.length, 0),
+      maxOutputTokens,
+    );
     if (guardError) {
       const fallbackDecision: AIDecision = {
         action: "escalate",
@@ -421,6 +493,8 @@ export class AIEngine {
         piiMasked,
         errorMessage: errMsg,
       };
+    } finally {
+      this.releaseAiBudget(reservedUsd);
     }
   }
 
@@ -491,9 +565,13 @@ export class AIEngine {
   ): Promise<string> {
     const settings = this.settingsService.getSettings();
     const sourceTag = options?.source ? `[${options.source.toUpperCase()}]` : "[PLAIN]";
-    const guardError = this.checkAiBudgetGuard(
+    const maxOutputTokens = settings.ai.maxOutputTokens ?? 1024;
+    const { error: guardError, reservedUsd } = this.reserveAiBudget(
       settings.ai.provider,
+      settings.ai.model,
       settings.ai.dailyCostLimitUsd ?? 5,
+      system.length + userPrompt.length,
+      maxOutputTokens,
     );
     if (guardError) {
       this.recordAudit({
@@ -617,6 +695,8 @@ export class AIEngine {
         });
       }
       throw error;
+    } finally {
+      this.releaseAiBudget(reservedUsd);
     }
   }
 

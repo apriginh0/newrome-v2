@@ -7,7 +7,10 @@ export interface PiiMaskResult {
 const CNJ_REGEX = /\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b/g;
 // 20-digit unformatted CNJ: NNNNNNN DD YYYY J TR OOOO (valid year 19xx/20xx and justice branch 1..9)
 const CNJ_COMPACT_REGEX = /\b\d{9}(?:19|20)\d{2}[1-9]\d{6}\b/g;
-const CNPJ_REGEX = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g;
+// Official RFB CNPJ formatted pattern supporting both classic numeric & 2026+ alphanumeric CNPJs (IN RFB 2.229/2024)
+const CNPJ_FORMATTED_REGEX =
+  /\b[A-Za-z0-9]{2}\.[A-Za-z0-9]{3}\.[A-Za-z0-9]{3}\/[A-Za-z0-9]{4}-\d{2}\b/g;
+const CNPJ_COMPACT_REGEX = /\b[A-Za-z0-9]{12}\d{2}\b/g;
 const CPF_FORMATTED_REGEX = /\b\d{3}[\s.]\d{3}[\s.]\d{3}[\s-]\d{2}\b/g;
 const ELEVEN_DIGITS_REGEX = /\b\d{11}\b/g;
 const PHONE_REGEX =
@@ -16,6 +19,34 @@ const PHONE_REGEX =
 const COMPACT_BR_PHONE_REGEX =
   /(?:\+55\d{10,11}|\b55(?:1[1-9]|2[12478]|3[1-578]|4[1-9]|5[13-5]|6[1-9]|7[13-579]|8[1-9]|9[1-9])[2-9]\d{7,8}\b|\b(?:1[1-9]|2[12478]|3[1-578]|4[1-9]|5[13-5]|6[1-9]|7[13-579]|8[1-9]|9[1-9])9\d{8}\b|\b9\d{4}[\s.-]?\d{4}\b)/g;
 const EMAIL_REGEX = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
+
+/**
+ * Validates both classic numeric CNPJs and 2026+ alphanumeric CNPJs using the official
+ * Receita Federal Modulo-11 algorithm (`charCode - 48`).
+ */
+export function isValidCnpj(raw: string): boolean {
+  const clean = raw.replace(/[.\-/]/g, "").toUpperCase();
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(clean)) return false;
+  if (/^([0-9A-Z])\1{13}$/.test(clean)) return false;
+
+  const weights1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  let sum1 = 0;
+  for (let i = 0; i < 12; i++) {
+    sum1 += (clean.charCodeAt(i) - 48) * weights1[i]!;
+  }
+  const rem1 = sum1 % 11;
+  const check1 = rem1 < 2 ? 0 : 11 - rem1;
+  if (check1 !== Number(clean[12])) return false;
+
+  const weights2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  let sum2 = 0;
+  for (let i = 0; i < 13; i++) {
+    sum2 += (clean.charCodeAt(i) - 48) * weights2[i]!;
+  }
+  const rem2 = sum2 % 11;
+  const check2 = rem2 < 2 ? 0 : 11 - rem2;
+  return check2 === Number(clean[13]);
+}
 
 export function isValidCpfDigits(digits: string): boolean {
   if (!/^\d{11}$/.test(digits)) return false;
@@ -54,9 +85,19 @@ export function maskPii(text: string): PiiMaskResult {
   // Order matters: more specific legal/tax identifiers first
   replace(CNJ_REGEX, "[PROCESSO_CNJ]", "cnj");
   replace(CNJ_COMPACT_REGEX, "[PROCESSO_CNJ]", "cnj");
-  replace(CNPJ_REGEX, "[CNPJ]", "cnpj");
+  replace(CNPJ_FORMATTED_REGEX, "[CNPJ]", "cnpj");
   replace(CPF_FORMATTED_REGEX, "[CPF]", "cpf");
   replace(EMAIL_REGEX, "[EMAIL]", "email");
+
+  // Unformatted 14-char numeric or alphanumeric CNPJs verified by official RFB Modulo-11 checksum
+  maskedText = maskedText.replace(CNPJ_COMPACT_REGEX, (match) => {
+    if (isValidCnpj(match)) {
+      replacementsCount += 1;
+      kinds.add("cnpj");
+      return "[CNPJ]";
+    }
+    return match;
+  });
 
   // Unformatted 11-digit Brazilian CPFs verified by checksum BEFORE generic 11-digit phones
   maskedText = maskedText.replace(ELEVEN_DIGITS_REGEX, (match) => {

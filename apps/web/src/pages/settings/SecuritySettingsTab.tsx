@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Puzzle, RefreshCw } from "lucide-react";
+import { Copy, Puzzle, RefreshCw, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings, EncryptedBackupEnvelope } from "@newrome/shared";
 import { useToast } from "../../components/ToastProvider";
@@ -256,6 +256,15 @@ export function SecuritySettingsTab({
         >
           {t("settings.runRetention")}
         </button>
+      </div>
+
+      <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
+        <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+          <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          <span>{t("settings.backupPortabilityTitle")}</span>
+        </div>
+        <p>{t("settings.backupPortabilityNote")}</p>
+        <p className="text-slate-500 dark:text-slate-400">{t("settings.diskEncryptionNote")}</p>
       </div>
 
       <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">

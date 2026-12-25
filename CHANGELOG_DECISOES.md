@@ -4,6 +4,15 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-25 — Polimento Pós-Auditoria v2.2.3 (CNPJ 2026+, FinOps Concorrente/Fuso, Backup 50 MB, CI e Fronteira CLI vs. VPS)
+
+- **Contexto:** Segunda auditoria externa independente (`Dossie_de_ChatGPT—NewRomev2.md`, agora ignorado automaticamente por `*Dossie*.md` em `.gitignore` e `.prettierignore`) trouxe 6 refinamentos cirúrgicos antes do piloto em produção.
+- **CNPJ Alfanumérico 2026+ (`pii-masker.ts`):** suporte ao novo formato da Receita Federal (IN RFB nº 2.229/2024, 12 caracteres `[0-9A-Z]` + 2 dígitos verificadores) com validação oficial Módulo 11 (`charCodeAt(0) - 48`), mascarando tanto CNPJs formatados quanto compactos de 14 caracteres sem falsos positivos.
+- **Teto diário de IA por fuso do escritório + reserva concorrente (`ai-engine.ts`):** `getStartOfOfficeDayIso()` calcula a meia-noite civil no fuso configurado do escritório (evitando o corte em UTC às 21h BRT), e `reserveAiBudget()` / `releaseAiBudget()` reservam em memória o custo estimado de chamadas em andamento (`inFlightReservedUsd`), impedindo que múltiplas mensagens simultâneas ultrapassem `dailyCostLimitUsd`.
+- **Requisitos de Runtime (`package.json`):** `engines.node` ajustado para `>=22.13.0` (mínimo real para `node:sqlite` sem flag experimental).
+- **Backup de 50 MB + Proteção de Disco (`server.ts`, `SecuritySettingsTab.tsx`):** `bodyLimit` de `POST /api/backup/import` ampliado de `10 MB` para `50 MB` (suportando históricos extensos em Base64) + aviso transparente na UI sobre portabilidade do backup (fila pendente e sessão QR excluídas por segurança) e recomendação de criptografia nativa de disco (BitLocker/LUKS) em vez de SQLCipher C++.
+- **CI e Regressão (`ci.yml`, `vitest.config.ts`, `PRODUCT_STRATEGY.md`):** varredura de conteúdo por padrões de credenciais vazadas (`sk-proj-`, `sk-ant-`, `AIza`, `ghp_`, chaves privadas) no CI; pisos mínimos de cobertura no Vitest (`60% Stmts / 50% Branch / 52% Funcs / 62% Lines`); e registro formal da fronteira contratual (**Assinaturas via CLI = uso pessoal no Desktop Local; VPS Gerenciada comercial = API comercial BYOK / cota inclusa / Ollama**).
+
 ## 2026-12-25 — Blindagem Pré-Piloto v2.2.2 (Auditoria Externa — P0.1 a P0.5 + P1/P2 + OAB 001/2024)
 
 - **Contexto:** Após auditoria externa independente do commit `c8adeed` (`Novo_Dossie_de_auditoria—NewRomev2.md`, ignorado no Git junto com `orientacao_final.md`), foram fechados todos os bloqueadores antes de entregar o piloto a um advogado autônomo.

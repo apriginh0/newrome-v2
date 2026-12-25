@@ -2,24 +2,25 @@
 
 ## Status Geral
 
-| Fase       | Descrição                                                            | Status    | Testes           |
-| ---------- | -------------------------------------------------------------------- | --------- | ---------------- |
-| Fase 1     | Base, Persistência, Segurança e API Autenticada                      | Concluída | 18/18 passando   |
-| Fase 2     | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria     | Concluída | 31/31 passando   |
-| Fase 3     | Canal E-mail e Gatilhos Seguros                                      | Concluída | 39/39 passando   |
-| Fase 4     | Canal WhatsApp via Baileys v7                                        | Concluída | 47/47 passando   |
-| Fase 5     | Interface Web Moderna (`@newrome/web`)                               | Concluída | 51/51 passando   |
-| Fase 6     | Shell Desktop Electron (`@newrome/desktop`) e Documentação           | Concluída | 55/55 passando   |
-| Sprint 1   | Blindagem de Produção (P0 + Segurança P1)                            | Concluída | 59/59 passando   |
-| Sprint 2   | UX Completa e Estética de Produto Comercial (P2)                     | Concluída | 65/65 passando   |
-| Sprint 3   | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)        | Concluída | 72/72 passando   |
-| v2.0-RC    | Plano Conjunto Engenharia + Design (Frentes A, B e C)                | Concluída | 82/82 passando   |
-| v2.0 GA    | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial      | Concluída | 93/93 passando   |
-| v2.1       | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor | Concluída | 100/100 passando |
-| Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)      | Concluída | 108/108 passando |
-| P3 + v2.2  | Modularização Settings + DJEN, Extensão MV3, Docs/RAG FTS5 e CRM     | Concluída | 115/115 passando |
-| v2.2.1     | Blindagem Pós-Auditoria (Ondas 1 e 2 + `unpdf` + Code-Splitting)     | Concluída | 119/119 passando |
-| v2.2.2     | Blindagem Pré-Piloto (P0.1–P0.5, P1/P2, OAB 001/2024 e Autonomia)    | Concluída | 124/124 passando |
+| Fase       | Descrição                                                             | Status    | Testes           |
+| ---------- | --------------------------------------------------------------------- | --------- | ---------------- |
+| Fase 1     | Base, Persistência, Segurança e API Autenticada                       | Concluída | 18/18 passando   |
+| Fase 2     | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria      | Concluída | 31/31 passando   |
+| Fase 3     | Canal E-mail e Gatilhos Seguros                                       | Concluída | 39/39 passando   |
+| Fase 4     | Canal WhatsApp via Baileys v7                                         | Concluída | 47/47 passando   |
+| Fase 5     | Interface Web Moderna (`@newrome/web`)                                | Concluída | 51/51 passando   |
+| Fase 6     | Shell Desktop Electron (`@newrome/desktop`) e Documentação            | Concluída | 55/55 passando   |
+| Sprint 1   | Blindagem de Produção (P0 + Segurança P1)                             | Concluída | 59/59 passando   |
+| Sprint 2   | UX Completa e Estética de Produto Comercial (P2)                      | Concluída | 65/65 passando   |
+| Sprint 3   | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)         | Concluída | 72/72 passando   |
+| v2.0-RC    | Plano Conjunto Engenharia + Design (Frentes A, B e C)                 | Concluída | 82/82 passando   |
+| v2.0 GA    | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial       | Concluída | 93/93 passando   |
+| v2.1       | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor  | Concluída | 100/100 passando |
+| Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)       | Concluída | 108/108 passando |
+| P3 + v2.2  | Modularização Settings + DJEN, Extensão MV3, Docs/RAG FTS5 e CRM      | Concluída | 115/115 passando |
+| v2.2.1     | Blindagem Pós-Auditoria (Ondas 1 e 2 + `unpdf` + Code-Splitting)      | Concluída | 119/119 passando |
+| v2.2.2     | Blindagem Pré-Piloto (P0.1–P0.5, P1/P2, OAB 001/2024 e Autonomia)     | Concluída | 124/124 passando |
+| v2.2.3     | Polimento Pós-Auditoria (CNPJ 2026+, Teto Fuso/Concorrente, CI, 50MB) | Concluída | 126/126 passando |
 
 ---
 
@@ -28,11 +29,11 @@
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
   - Vite build com `React.lazy()` por rota: chunk principal **355 kB** — **zero avisos de tamanho de chunk**.
   - Bundle standalone `@newrome/server` incluindo `unpdf` aprovado no `bundle-smoke.test.ts` em `/tmp` sem `node_modules`.
-- `npm run test:coverage`: **42 arquivos, 124/124 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.01% Stmts | 55.61% Branch | 57.81% Funcs | 67.87% Lines**
+- `npm run test:coverage`: **42 arquivos, 126/126 testes passando** (thresholds mínimos ativos no Vitest: `60/50/52/62`)
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.26% Stmts | 55.77% Branch | 58.03% Funcs | 68.10% Lines**
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
   - `apps/server/src/db/driver.ts`: **100%**
-  - `apps/server/src/ai/pii-masker.ts`: **97.95% Stmts / 100% Funcs / 100% Lines**
+  - `apps/server/src/ai/pii-masker.ts`: **97.43% Stmts / 100% Funcs / 100% Lines**
   - `apps/server/src/ai/post-validator.ts`: **96.66% Stmts / 100% Funcs / 96.61% Lines**
   - `apps/server/src/services/settings-service.ts`: **94.44% Stmts / 100% Funcs**
   - `packages/shared/src/schemas/v22.ts`: **95.23% Stmts / 100% Branch**
@@ -42,7 +43,7 @@
   - `apps/server/src/services/case-sync-service.ts`: **90.69% Stmts / 100% Funcs**
   - `apps/server/src/services/client-service.ts`: **90.25% Stmts / 100% Funcs / 92.46% Lines**
   - `apps/desktop/src/navigation-policy.ts`: **88.88% Stmts / 100% Branch**
-  - `apps/server/src/ai/ai-engine.ts`: **85.52% Stmts / 94.44% Funcs**
+  - `apps/server/src/ai/ai-engine.ts`: **87.00% Stmts / 95.65% Funcs / 87.20% Lines**
   - `apps/desktop/src/secret-bridge.ts`: **79.41% Stmts / 100% Funcs / 81.81% Lines**
   - `apps/server/src/api/auth.ts`: **79.77% Stmts / 100% Funcs**
 

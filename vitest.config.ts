@@ -8,6 +8,12 @@ export default defineConfig({
       reporter: ["text", "html"],
       include: ["packages/*/src/**", "apps/*/src/**"],
       exclude: ["**/*.test.{ts,tsx}", "**/test/**"],
+      thresholds: {
+        statements: 60,
+        branches: 50,
+        functions: 52,
+        lines: 62,
+      },
     },
   },
 });

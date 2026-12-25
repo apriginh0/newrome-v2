@@ -6,7 +6,7 @@ import { runMigrations } from "../db/migrations.js";
 import { InjectedMasterKeyProvider, SecretStore } from "../security/secret-store.js";
 import { GuidelineService } from "../services/guideline-service.js";
 import { SettingsService } from "../services/settings-service.js";
-import { AIEngine } from "./ai-engine.js";
+import { AIEngine, getStartOfOfficeDayIso } from "./ai-engine.js";
 
 function setup() {
   const db = new NodeSqliteDriver(":memory:");
@@ -260,6 +260,65 @@ describe("AIEngine", () => {
     expect(lastContent.startsWith("<<<MENSAGEM_CLIENTE>>>\n")).toBe(true);
     expect(lastContent.endsWith("\n<<<FIM_MENSAGEM_CLIENTE>>>")).toBe(true);
     expect(lastContent.length).toBeLessThan(4100);
+    db.close();
+  });
+
+  it("calcula início do dia no fuso do escritório e reserva orçamento em chamadas concorrentes", async () => {
+    // 2026-05-10 01:30 UTC == 2026-05-09 22:30 America/Sao_Paulo -> início do dia é 2026-05-09T03:00:00.000Z
+    expect(getStartOfOfficeDayIso("America/Sao_Paulo", new Date("2026-05-10T01:30:00.000Z"))).toBe(
+      "2026-05-09T03:00:00.000Z",
+    );
+
+    const { db, settings, guidelines } = setup();
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const generateDecision = vi.fn().mockImplementation(async () => {
+      await gate;
+      return {
+        output: {
+          action: "reply" as const,
+          confidence: 0.9,
+          matchedGuidelineIds: [],
+          replyText: "Atendemos das 9h às 18h.",
+          reason: "ok",
+        },
+        inputTokens: 200,
+        outputTokens: 50,
+      };
+    });
+
+    // gpt-4o-mini with maxOutputTokens=1024 estimates ~$0.00064 per call; limit $0.0008 allows 1 in-flight call, blocks 2nd
+    settings.updateSettings({
+      ai: { maxOutputTokens: 1024, dailyCostLimitUsd: 0.0008 },
+    });
+
+    const engine = new AIEngine(db, settings, guidelines, {
+      modelFactory: () => ({}) as LanguageModel,
+      generateDecision,
+    });
+
+    const p1 = engine.evaluate({
+      channel: "whatsapp",
+      conversationId: null,
+      incomingMessage: "Qual o horário?",
+    });
+    const p2 = engine.evaluate({
+      channel: "whatsapp",
+      conversationId: null,
+      incomingMessage: "Qual o horário?",
+    });
+
+    releaseFirst();
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(r1.ok).toBe(true);
+    expect(r2.ok).toBe(false);
+    expect(r2.decision.action).toBe("escalate");
+    expect(r2.errorMessage).toContain("Daily AI spend limit");
+    expect(generateDecision).toHaveBeenCalledTimes(1);
     db.close();
   });
 });

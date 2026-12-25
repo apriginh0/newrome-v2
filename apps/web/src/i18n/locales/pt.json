@@ -415,7 +415,10 @@
     "extensionCopiedToast": "Copiado para a área de transferência.",
     "extensionRotatedToast": "Novo token da extensão gerado (o anterior foi revogado).",
     "backupImportedToast": "Backup importado: {{clients}} clientes, {{guidelines}} orientações, {{templates}} templates, {{cases}} casos, {{documents}} documentos e {{leads}} leads.",
-    "retentionCleanedToast": "Limpeza LGPD concluída: {{messages}} mensagem(ns) e {{audits}} auditoria(s) removida(s)."
+    "retentionCleanedToast": "Limpeza LGPD concluída: {{messages}} mensagem(ns) e {{audits}} auditoria(s) removida(s).",
+    "backupPortabilityTitle": "Portabilidade do Backup e Proteção do Disco Local",
+    "backupPortabilityNote": "O backup criptografado (AES-256-GCM, até 50 MB) restaura clientes, orientações, templates, casos, prazos, documentos, leads, publicações DJEN e configurações. Por segurança, a fila de envio pendente e a sessão QR do WhatsApp não são exportadas — ao trocar de computador, basta parear o QR novamente.",
+    "diskEncryptionNote": "Privacidade em repouso: suas chaves/senhas ficam cifradas via cofre do SO (DPAPI/Keyring), enquanto o banco SQLite local mantém desempenho máximo sem dependências C++. Recomendamos manter a criptografia nativa de disco ativa (BitLocker no Windows ou LUKS no Linux) para proteção total caso o notebook seja perdido ou furtado."
   },
   "cases": {
     "title": "Casos e Prazos",

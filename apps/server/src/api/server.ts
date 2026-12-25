@@ -574,7 +574,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     );
   });
 
-  app.post("/api/backup/import", { bodyLimit: 10 * 1024 * 1024 }, async (req, reply) => {
+  app.post("/api/backup/import", { bodyLimit: 50 * 1024 * 1024 }, async (req, reply) => {
     const parsed = BackupImportRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });

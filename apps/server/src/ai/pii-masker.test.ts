@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidCpfDigits, maskPii } from "./pii-masker.js";
+import { isValidCnpj, isValidCpfDigits, maskPii } from "./pii-masker.js";
 
 describe("maskPii", () => {
   it("mascara CPF, CNPJ, número de processo CNJ, e-mail e telefone", () => {
@@ -40,5 +40,23 @@ describe("maskPii", () => {
     expect(res.maskedText).toContain("[PROCESSO_CNJ]");
     expect(res.maskedText).toContain("[CPF]");
     expect(res.maskedText).toContain("[TELEFONE]");
+  });
+
+  it("mascara CNPJ alfanumérico (Receita Federal 2026+) formatado e compacto com dígito verificador", () => {
+    // Vetores oficiais de validação (clássico + alfanumérico RFB IN 2.229/2024)
+    expect(isValidCnpj("11.222.333/0001-81")).toBe(true);
+    expect(isValidCnpj("12.ABC.345/01DE-35")).toBe(true);
+    expect(isValidCnpj("12ABC34501DE35")).toBe(true);
+    expect(isValidCnpj("12.ABC.345/01DE-99")).toBe(false);
+    expect(isValidCnpj("00000000000000")).toBe(false);
+
+    const res = maskPii(
+      "Empresas 00.000.000/E08G-12, 12.ABC.345/01DE-35 e compacta 12ABC34501DE35, mas não código INV12345678999.",
+    );
+    expect(res.maskedText).not.toContain("00.000.000/E08G-12");
+    expect(res.maskedText).not.toContain("12.ABC.345/01DE-35");
+    expect(res.maskedText).not.toContain("12ABC34501DE35");
+    expect(res.maskedText).toContain("INV12345678999");
+    expect(res.kinds).toContain("cnpj");
   });
 });

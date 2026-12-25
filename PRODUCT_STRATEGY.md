@@ -14,18 +14,23 @@ Nosso foco é claro:
 - **O que prometemos:** A ferramenta **mais simples, econômica e privada possível** para acelerar o atendimento ao cliente e a rotina jurídica essencial.
 - **Princípios inegociáveis:**
   1. **Simplicidade radical:** zero burocracia de ERP corporativo; o advogado configura em minutos.
-  2. **Privacidade local-first:** banco SQLite local no desktop gratuito, mascaramento de PII (CPF, CNPJ, CNJ, telefone) e controle humano via **Modo Copiloto**.
-  3. **Independência de IA e economia máxima:** o usuário escolhe livremente entre **API BYOK** (paga por uso direto ao provedor), **Ollama local** (grátis offline) ou **Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex` — aproveitando o pacote mensal já contratado no computador sem pagar por token extra).
+  2. **Privacidade local-first:** banco SQLite local no desktop gratuito (recomendando criptografia nativa de disco — BitLocker no Windows / LUKS no Linux — em vez de SQLCipher C++ para preservar portabilidade e performance), mascaramento de PII (CPF, CNPJ numérico e alfanumérico 2026+, CNJ, telefone) e controle humano via **Modo Copiloto**.
+  3. **Independência de IA e economia máxima:** no **Desktop Local**, o usuário escolhe livremente entre **API BYOK** (paga por uso direto ao provedor), **Ollama local** (grátis offline) ou **Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex` — aproveitando o pacote mensal já contratado no próprio computador).
 
 ---
 
 ## 2. Arquitetura Comercial em Camadas
 
-| Camada                                           | Público                                               | Infraestrutura                                                                                                   | Valor Central                                                                                                                    |
-| :----------------------------------------------- | :---------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------- |
-| **Plano Gratuito (Desktop Local)**               | Advogado iniciante / autônomo                         | Roda 100% na máquina do usuário (Windows/Linux + SQLite local). Custo ~R$ 0 de servidor.                         | Atendimento WhatsApp + E-mail, Copiloto, Casos & Prazos informados, Tradutor de Juridiquês, IA via BYOK / Ollama / CLI local.    |
-| **Plano Pago Base (VPS Gerenciada)**             | Pequeno escritório que precisa de disponibilidade 24h | VPS dedicada/gerenciada com CPU (custo baixo e ótima margem) + backups automáticos + acesso web/mobile 24h.      | Atendimento contínuo com PC desligado, recursos avançados (leitura de PDFs / RAG local, CRM Kanban, monitoramento DataJud/DJEN). |
-| **Horizonte Comercial (Equipe)** _(fora do MVP)_ | Escritórios em crescimento (2+ pessoas)               | Mesmo núcleo na VPS + camada multiusuário/RBAC (sócio, advogado, estagiário, secretária) e delegação de tarefas. | Registrado no horizonte para não travar a arquitetura, mas **não** entra no MVP para manter o produto enxuto.                    |
+| Camada                                           | Público                                               | Infraestrutura                                                                                                   | Valor Central                                                                                                                                                      |
+| :----------------------------------------------- | :---------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Plano Gratuito (Desktop Local)**               | Advogado iniciante / autônomo                         | Roda 100% na máquina do usuário (Windows/Linux + SQLite local). Custo ~R$ 0 de servidor.                         | Atendimento WhatsApp + E-mail, Copiloto, Casos & Prazos informados, Tradutor de Juridiquês, IA via BYOK / Ollama / CLI local.                                      |
+| **Plano Pago Base (VPS Gerenciada)**             | Pequeno escritório que precisa de disponibilidade 24h | VPS dedicada/gerenciada com CPU (custo baixo e ótima margem) + backups automáticos + acesso web/mobile 24h.      | Atendimento contínuo com PC desligado, recursos avançados (PDFs / RAG local, CRM Kanban, DataJud/DJEN) e **IA via API comercial (BYOK ou cota inclusa) / Ollama**. |
+| **Horizonte Comercial (Equipe)** _(fora do MVP)_ | Escritórios em crescimento (2+ pessoas)               | Mesmo núcleo na VPS + camada multiusuário/RBAC (sócio, advogado, estagiário, secretária) e delegação de tarefas. | Registrado no horizonte para não travar a arquitetura, mas **não** entra no MVP para manter o produto enxuto.                                                      |
+
+> **Fronteira Contratual de Provedores de IA (Desktop Local vs. VPS Gerenciada):**
+>
+> - **Assinatura via CLI (`agy` / `claude` / `codex`):** exclusiva para uso **pessoal no Desktop Local** instalado na máquina do próprio advogado, respeitando os Termos de Uso de assinaturas individuais.
+> - **VPS Gerenciada Comercial (Plano Pago):** nunca revende nem embute logins de assinatura pessoal de CLI em servidor comercial. Na VPS gerenciada, a IA opera de forma 100% aderente aos termos comerciais via: (a) **BYOK econômico** (chaves de API de baixo custo como Gemini Flash / GPT-4o-mini / DeepSeek), (b) **cota de API comercial inclusa na mensalidade** (gateway com teto por cliente usando chaves comerciais) ou (c) **Ollama / modelos open-weight locais na VPS**. Quem desejar usar sua própria VPS auto-hospedada pode rodar o modo headless sob sua própria conta e responsabilidade.
 
 ---
 

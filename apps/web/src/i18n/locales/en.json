@@ -415,7 +415,10 @@
     "extensionCopiedToast": "Copied to clipboard.",
     "extensionRotatedToast": "New extension token generated (previous token revoked).",
     "backupImportedToast": "Backup imported: {{clients}} clients, {{guidelines}} guidelines, {{templates}} templates, {{cases}} cases, {{documents}} documents and {{leads}} leads.",
-    "retentionCleanedToast": "LGPD retention cleanup done: {{messages}} message(s) and {{audits}} audit log(s) removed."
+    "retentionCleanedToast": "LGPD retention cleanup done: {{messages}} message(s) and {{audits}} audit log(s) removed.",
+    "backupPortabilityTitle": "Backup Portability & Local Disk Protection",
+    "backupPortabilityNote": "Encrypted backups (AES-256-GCM, up to 50 MB) restore clients, guidelines, templates, cases, reminders, documents, leads, DJEN publications and settings. For safety, pending outbound queues and the WhatsApp QR session are excluded — when migrating machines, simply re-scan the QR code.",
+    "diskEncryptionNote": "Encryption at rest: API keys and passwords are encrypted via OS secure storage (DPAPI/Keyring), while the local SQLite database stays fast with zero native C++ add-ons. We recommend keeping OS full-disk encryption enabled (BitLocker on Windows or LUKS on Linux) to protect client data if the machine is lost or stolen."
   },
   "cases": {
     "title": "Cases & Deadlines",
