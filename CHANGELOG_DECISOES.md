@@ -4,6 +4,14 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-25 — Portal Web Estático de Documentação do Piloto (`docs-site/`)
+
+- **Contexto:** Necessidade de uma página web de documentação organizada, rápida e didática para auxiliar advogados, secretárias e estagiárias durante os testes do piloto (`v2.3.0-pilot.2`), pronta para ser hospedada em qualquer serviço estático (Cloudflare Pages, GitHub Pages, Netlify, Vercel) sem acoplar build adicional ao app Desktop.
+- **Arquitetura zero-dependência e compatível com `file://` + Web (`docs-site/`):**
+  - Portal estático puro em HTML5 + CSS3 + JS modularizado (< 410 linhas por arquivo, respeitando `AGENTS.md`), usando `<script src="./data/...">` clássicos em vez de `fetch()` JSON para funcionar identicamente tanto publicado em `https://` quanto aberto offline via duplo clique (`file://`, sem bloqueio de CORS).
+  - Recursos interativos: busca instantânea sem acentos (atalho `/`), filtro por perfil (_Tudo_, _Primeiros Passos_, _Titular Nível 4_, _Equipe Níveis 1–3_), tema claro/escuro sincronizado com o sistema, impressão/PDF limpa (`@media print`), índice lateral com _scroll-spy_, cópia em 1 clique e FAQ expansível.
+  - Coberto por teste automatizado de DOM em `apps/web/src/docs-site.test.ts` (usando imports `?raw` do Vite sem poluir `apps/web` com `@types/node`).
+
 ## 2026-12-25 — v2.3.0-pilot.2 (Revisão Pré-Voo — 7 Correções de Dia 1/Dia 2)
 
 - **Empacotamento Windows/Linux (`apps/desktop/package.json`, `electron-builder.yml`, `release-pilot.yml`):** adicionados `description`, `author` com e-mail e `homepage` obrigatórios pelo empacotador Linux `.deb` (`FpmTarget`), além de `CSC_IDENTITY_AUTO_DISCOVERY: "false"` nos builds piloto sem certificado pago.

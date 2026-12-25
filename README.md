@@ -28,6 +28,7 @@ O **NewRome v2** é um assistente jurídico **simples, econômico e local-first*
 - [`PRODUCT_STRATEGY.md`](PRODUCT_STRATEGY.md) — posicionamento, planos (Desktop Free vs. VPS) e produtos satélites.
 - [`CHANGELOG_DECISOES.md`](CHANGELOG_DECISOES.md) — memória técnica das decisões arquiteturais.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — fluxos internos, segurança e adaptadores de canal.
+- [`docs-site/`](docs-site/index.html) — portal web estático de documentação e guia prático para os escritórios participantes do piloto.
 - [`.env.example`](.env.example) — contrato completo das variáveis de ambiente.
 
 ---

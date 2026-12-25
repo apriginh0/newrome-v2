@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NewRome v2 — Guia Oficial e Documentação do Piloto</title>
+    <meta
+      name="description"
+      content="Documentação oficial para usuários e equipes em teste do NewRome v2: instalação, primeiros passos, Copiloto, WhatsApp, E-mail, Casos, DJEN, Rede Local, Níveis de Permissão e segurança LGPD/OAB."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles-components.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
+
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <button
+            type="button"
+            id="mobile-menu-btn"
+            class="icon-btn mobile-only"
+            aria-label="Abrir sumário de navegação"
+            aria-expanded="false"
+          >
+            ☰
+          </button>
+          <a href="#top" class="brand-link">
+            <span class="brand-mark" aria-hidden="true">N</span>
+            <span>
+              <strong class="brand-title">NewRome v2</strong>
+              <span class="brand-sub">Central de Ajuda</span>
+            </span>
+          </a>
+          <span class="pilot-pill" title="Documentação viva da fase de testes controlados">
+            Piloto v2.3
+          </span>
+        </div>
+
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="doc-search"
+            placeholder="Buscar dúvida ou função (ex.: Copiloto, DJEN, Senha de App, Rede, Nível 1)..."
+            aria-label="Buscar na documentação"
+            autocomplete="off"
+          />
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        </div>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            id="print-btn"
+            class="ghost-btn desktop-only"
+            title="Imprimir ou salvar como PDF"
+          >
+            Salvar PDF
+          </button>
+          <button
+            type="button"
+            id="theme-toggle"
+            class="icon-btn"
+            aria-label="Alternar tema claro ou escuro"
+            title="Alternar tema claro/escuro"
+          >
+            ◐
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Pilot Evolution Banner -->
+    <div class="pilot-banner" role="region" aria-label="Aviso de versão piloto">
+      <div class="pilot-banner-inner">
+        <span class="pilot-dot" aria-hidden="true"></span>
+        <p>
+          <strong>Software e documentação em fase Piloto:</strong> este guia foi preparado para
+          apoiar os escritórios participantes dos testes iniciais. Telas, limites e fluxos podem
+          receber melhorias contínuas a partir do uso real da sua equipe.
+        </p>
+      </div>
+    </div>
+
+    <!-- Layout Wrapper -->
+    <div id="top" class="layout">
+      <!-- Sidebar Navigation -->
+      <aside id="sidebar" class="sidebar" aria-label="Sumário da documentação">
+        <div class="sidebar-header mobile-only">
+          <strong>Sumário do Guia</strong>
+          <button type="button" id="close-sidebar-btn" class="icon-btn" aria-label="Fechar menu">
+            ✕
+          </button>
+        </div>
+
+        <div class="filter-block">
+          <span class="sidebar-caption">Filtrar por perfil</span>
+          <div class="role-pills" role="tablist" aria-label="Filtrar tópicos por perfil">
+            <button type="button" class="role-pill active" data-role="all" role="tab">Tudo</button>
+            <button type="button" class="role-pill" data-role="quickstart" role="tab">
+              Início Rápido
+            </button>
+            <button type="button" class="role-pill" data-role="team" role="tab">
+              Rotina Equipe (Níveis 1–3)
+            </button>
+            <button type="button" class="role-pill" data-role="admin" role="tab">
+              Titular / Admin (Nível 4)
+            </button>
+          </div>
+        </div>
+
+        <nav class="toc-nav">
+          <span class="sidebar-caption">Capítulos</span>
+          <ul id="toc-list" class="toc-list"></ul>
+        </nav>
+
+        <div class="sidebar-footer">
+          <p>
+            Precisa reportar algo estranho? Vá em
+            <strong>Configurações → Diagnóstico → Exportar Diagnóstico</strong> (nenhuma mensagem de
+            cliente ou senha é incluída).
+          </p>
+        </div>
+      </aside>
+
+      <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+      <!-- Main Documentation Content -->
+      <main id="main-content" class="content">
+        <!-- Hero -->
+        <section class="hero-card">
+          <div class="hero-eyebrow">Manual Prático para Escritórios Participantes</div>
+          <h1>Atendimento jurídico ágil, privado e sob o seu controle.</h1>
+          <p class="hero-lead">
+            O <strong>NewRome v2</strong> centraliza WhatsApp e E-mail do escritório, organiza casos
+            e lembretes de prazo, monitora publicações oficiais no DJEN pela OAB, traduz andamentos
+            técnicos para linguagem humana e prepara respostas com IA sob supervisão da sua equipe —
+            mantendo os dados salvos localmente na máquina principal do escritório.
+          </p>
+
+          <div class="quick-cards">
+            <a href="#primeiros-passos" class="quick-card">
+              <span class="quick-step">1</span>
+              <div>
+                <strong>Começar em 10 min</strong>
+                <span>Ordem segura para configurar sem correr riscos no 1º dia.</span>
+              </div>
+            </a>
+            <a href="#copiloto-inbox" class="quick-card">
+              <span class="quick-step">2</span>
+              <div>
+                <strong>Rotina de Atendimento</strong>
+                <span>Como preparar rascunhos, aprovar respostas e pausar o robô.</span>
+              </div>
+            </a>
+            <a href="#equipe-rede" class="quick-card">
+              <span class="quick-step">3</span>
+              <div>
+                <strong>Equipe na Rede Local</strong>
+                <span>Acessos Nível 1 a 4, bloqueio no almoço e descanso do PC.</span>
+              </div>
+            </a>
+            <a href="#uso-seguro" class="quick-card">
+              <span class="quick-step">4</span>
+              <div>
+                <strong>Segurança, OAB e Anti-Ban</strong>
+                <span>Boas práticas no WhatsApp, Senha de App, LGPD e Backups.</span>
+              </div>
+            </a>
+          </div>
+        </section>
+
+        <!-- Search status bar -->
+        <div id="search-status" class="search-status" hidden>
+          <span id="search-status-text"></span>
+          <button type="button" id="clear-search-btn" class="link-btn">Limpar filtro</button>
+        </div>
+
+        <!-- Dynamic Sections Mount -->
+        <div id="sections-container" class="sections-container"></div>
+
+        <!-- FAQ Section -->
+        <section id="faq" class="doc-section" data-roles="all,quickstart,team,admin">
+          <div class="section-header-row">
+            <div>
+              <span class="section-kicker">Tira-Dúvidas Rápido</span>
+              <h2>11. Perguntas Frequentes (FAQ) e Solução de Problemas</h2>
+            </div>
+            <button type="button" id="toggle-all-faq" class="ghost-btn">Expandir todas</button>
+          </div>
+          <p class="section-intro">
+            Respostas diretas para as situações mais comuns da rotina entre o computador principal e
+            os navegadores da equipe.
+          </p>
+          <div id="faq-container" class="faq-list"></div>
+        </section>
+
+        <footer class="doc-footer">
+          <div>
+            <strong>NewRome v2</strong> · Documentação do Piloto (<code>v2.3.0-pilot.2</code>)
+          </div>
+          <div>
+            Local-First · Compatível com Windows e Linux · Conformidade LGPD &amp; Ética OAB
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <script src="./data/sections-intro.js"></script>
+    <script src="./data/sections-modules.js"></script>
+    <script src="./data/sections-team-security.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

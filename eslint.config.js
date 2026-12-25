@@ -59,5 +59,11 @@ export default tseslint.config(
       },
     },
   },
+  {
+    files: ["docs-site/**/*.js"],
+    languageOptions: {
+      globals: { ...globals.browser },
+    },
+  },
   prettier,
 );
