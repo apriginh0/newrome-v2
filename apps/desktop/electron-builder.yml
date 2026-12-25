@@ -22,9 +22,12 @@ nsis:
   allowToChangeInstallationDirectory: true
   deleteAppDataOnUninstall: false
 linux:
+  executableName: newrome
   target:
     - AppImage
     - deb
   icon: assets/icon.png
   category: Office
   maintainer: NewRome Team <support@newrome.app>
+deb:
+  packageName: newrome
