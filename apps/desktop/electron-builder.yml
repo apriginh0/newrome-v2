@@ -31,3 +31,4 @@ linux:
   maintainer: NewRome Team <support@newrome.app>
 deb:
   packageName: newrome
+  artifactName: newrome_${version}_${arch}.${ext}
