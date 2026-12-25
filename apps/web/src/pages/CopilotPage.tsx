@@ -11,7 +11,14 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Guideline, Message, PendingDraft, PendingDraftStatus } from "@newrome/shared";
+import {
+  hasPermissionLevel,
+  type Guideline,
+  type Message,
+  type PendingDraft,
+  type PendingDraftStatus,
+  type TeamUser,
+} from "@newrome/shared";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
@@ -30,16 +37,20 @@ function confidenceBadgeClass(draft: PendingDraft): string {
 export function CopilotPage({
   api,
   refreshTick = 0,
+  currentUser = null,
   onChanged,
   onOpenConversation,
 }: {
   api: ApiClient;
   refreshTick?: number;
+  currentUser?: TeamUser | null;
   onChanged: () => void;
   onOpenConversation?: (conversationId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
+  const canApproveAndSend =
+    !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_2");
   const [filter, setFilter] = useState<PendingDraftStatus>("pending");
   const [search, setSearch] = useState("");
   const [drafts, setDrafts] = useState<PendingDraft[]>([]);
@@ -108,6 +119,21 @@ export function CopilotPage({
       } catch {
         setContextCache((prev) => ({ ...prev, [draft.conversationId]: [] }));
       }
+    }
+  };
+
+  const handleSaveDraftEdit = async (id: string, text: string) => {
+    setError(null);
+    try {
+      await api.editDraft(id, text);
+      setEditingId(null);
+      await load();
+      onChanged();
+      toast.success(t("copilot.draftSavedToast"));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toast.error(msg);
     }
   };
 
@@ -306,7 +332,11 @@ export function CopilotPage({
                         onKeyDown={(e) => {
                           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                             e.preventDefault();
-                            void handleApprove(draft.id, editedText);
+                            if (canApproveAndSend) {
+                              void handleApprove(draft.id, editedText);
+                            } else {
+                              void handleSaveDraftEdit(draft.id, editedText);
+                            }
                           }
                         }}
                       />
@@ -372,13 +402,23 @@ export function CopilotPage({
                   <div className="flex flex-wrap gap-2">
                     {isEditing ? (
                       <>
+                        {canApproveAndSend && (
+                          <button
+                            type="button"
+                            onClick={() => void handleApprove(draft.id, editedText)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {t("common.send")}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => void handleApprove(draft.id, editedText)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          onClick={() => void handleSaveDraftEdit(draft.id, editedText)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
                         >
                           <Check className="h-3.5 w-3.5" />
-                          {t("common.send")}
+                          {t("copilot.saveDraft")}
                         </button>
                         <button
                           type="button"
@@ -390,33 +430,37 @@ export function CopilotPage({
                       </>
                     ) : (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => void handleApprove(draft.id)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          {t("copilot.approveSend")}
-                        </button>
+                        {canApproveAndSend && (
+                          <button
+                            type="button"
+                            onClick={() => void handleApprove(draft.id)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            {t("copilot.approveSend")}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
                             setEditingId(draft.id);
-                            setEditedText(draft.suggestedReply);
+                            setEditedText(draft.editedReply ?? draft.suggestedReply);
                           }}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
                         >
                           <Pencil className="h-3.5 w-3.5" />
-                          {t("copilot.editSend")}
+                          {canApproveAndSend ? t("copilot.editSend") : t("copilot.editOnly")}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleReject(draft.id)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                          {t("copilot.discard")}
-                        </button>
+                        {canApproveAndSend && (
+                          <button
+                            type="button"
+                            onClick={() => void handleReject(draft.id)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            {t("copilot.discard")}
+                          </button>
+                        )}
                       </>
                     )}
                   </div>

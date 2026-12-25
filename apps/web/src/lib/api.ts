@@ -83,6 +83,8 @@ export interface ServerStatus {
   pendingDraftsCount: number;
   teamMode?: boolean;
   currentUser?: TeamUser | null;
+  language?: AppSettings["general"]["language"];
+  theme?: AppSettings["general"]["theme"];
   security: AppSettings["security"];
   capabilities?: PlanCapabilities;
 }

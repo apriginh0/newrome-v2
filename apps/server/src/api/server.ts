@@ -253,6 +253,20 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     }
 
     if (userService.isTeamMode()) {
+      const isLoopbackIp =
+        clientIp === "127.0.0.1" || clientIp === "::1" || clientIp === "::ffff:127.0.0.1";
+      const isDesktopTrayPanic =
+        urlPath === "/api/panic" &&
+        req.method === "POST" &&
+        isLoopbackIp &&
+        Boolean(token && timingSafeTokenEqual(token, securityPolicy.authToken));
+      if (isDesktopTrayPanic) {
+        rateLimiter.reset(clientIp);
+        req.authUser = null;
+        req.authSessionId = null;
+        return;
+      }
+
       if (!token) {
         rateLimiter.recordFailure(clientIp);
         return reply.code(401).send({ error: "Unauthorized" });
@@ -325,6 +339,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     }
     const token = extractWsToken(req.headers.authorization, req.headers["sec-websocket-protocol"]);
     let sessionId: string | undefined;
+    let isAdmin = true;
     if (userService.isTeamMode()) {
       if (!token) {
         rateLimiter.recordFailure(clientIp);
@@ -342,15 +357,16 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
         return;
       }
       sessionId = validation.sessionId;
+      isAdmin = validation.user.permissionLevel === "level_4";
     } else if (!token || !timingSafeTokenEqual(token, securityPolicy.authToken)) {
       rateLimiter.recordFailure(clientIp);
       socket.close(1008, "Unauthorized");
       return;
     }
     rateLimiter.reset(clientIp);
-    wsHub.add(socket, sessionId);
+    wsHub.add(socket, { sessionId, isAdmin });
     const backend = secretStore.getBackendInfo();
-    if (!backend.secure && backend.warning) {
+    if (isAdmin && !backend.secure && backend.warning) {
       socket.send(
         JSON.stringify({
           type: "security:warning",
@@ -375,6 +391,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       aiFeaturesEnabled: isAiFeaturesEnabled(),
       teamMode: userService.isTeamMode(),
       currentUser: req.authUser ?? null,
+      language: settings.general.language,
+      theme: settings.general.theme,
       security: settings.security,
       capabilities: resolvePlanCapabilities(),
     };

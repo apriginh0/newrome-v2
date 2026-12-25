@@ -1,11 +1,22 @@
 import type { WsEvent } from "@newrome/shared";
 import type { WebSocket } from "@fastify/websocket";
 
-export class WsHub {
-  private readonly clients = new Map<WebSocket, { sessionId?: string }>();
+interface WsClientMeta {
+  sessionId?: string;
+  isAdmin: boolean;
+}
 
-  add(socket: WebSocket, sessionId?: string): void {
-    this.clients.set(socket, { sessionId });
+const ADMIN_ONLY_EVENTS = new Set<WsEvent["type"]>(["whatsapp:qr", "security:warning"]);
+
+export class WsHub {
+  private readonly clients = new Map<WebSocket, WsClientMeta>();
+
+  add(socket: WebSocket, meta?: string | { sessionId?: string; isAdmin?: boolean }): void {
+    const normalized: WsClientMeta =
+      typeof meta === "string"
+        ? { sessionId: meta, isAdmin: true }
+        : { sessionId: meta?.sessionId, isAdmin: meta?.isAdmin ?? true };
+    this.clients.set(socket, normalized);
     socket.on("close", () => {
       this.clients.delete(socket);
     });
@@ -38,7 +49,9 @@ export class WsHub {
 
   broadcast(event: WsEvent): void {
     const serialized = JSON.stringify(event);
-    for (const socket of this.clients.keys()) {
+    const adminOnly = ADMIN_ONLY_EVENTS.has(event.type);
+    for (const [socket, meta] of this.clients) {
+      if (adminOnly && !meta.isAdmin) continue;
       if (socket.readyState === socket.OPEN) {
         try {
           socket.send(serialized);

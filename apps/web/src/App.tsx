@@ -1,13 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Menu } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { AppSettings, WsEvent } from "@newrome/shared";
+import { hasPermissionLevel, type AppSettings, type WsEvent } from "@newrome/shared";
 import { PanicBanner, SecurityWarningBanner } from "./components/Banners";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Sidebar, type PageId } from "./components/Sidebar";
 import { CardSkeleton } from "./components/Skeleton";
-import { ToastProvider } from "./components/ToastProvider";
+import { ToastProvider, useToast } from "./components/ToastProvider";
 import { TokenGate } from "./components/TokenGate";
 import { ApiClient, fetchBootstrapStatus, type AuthConfig, type ServerStatus } from "./lib/api";
 
@@ -53,6 +53,7 @@ export function App() {
 
 function AppShell() {
   const { t, i18n } = useTranslation();
+  const toast = useToast();
   const [auth, setAuth] = useState<AuthConfig | null>(null);
   const [booting, setBooting] = useState(true);
   const [activePage, setActivePage] = useState<PageId>("dashboard");
@@ -137,29 +138,31 @@ function AppShell() {
     };
   }, []);
 
-  const refreshStatus = useCallback(async () => {
-    if (!api) return;
-    const next = await api.getStatus();
-    setStatus(next);
-    if (next.security.storageWarning) {
-      setSecurityWarning(next.security.storageWarning);
-    }
-  }, [api]);
+  const refreshStatus = useCallback(
+    async (backgroundPoll = true) => {
+      if (!api) return;
+      const next = await api.getStatus(backgroundPoll);
+      setStatus(next);
+      if (next.language) {
+        void i18n.changeLanguage(next.language);
+      }
+      if (next.theme) {
+        applyTheme(next.theme);
+      }
+      if (next.security.storageWarning) {
+        setSecurityWarning(next.security.storageWarning);
+      }
+    },
+    [api, i18n],
+  );
 
   useEffect(() => {
     if (!api) return;
-    void refreshStatus().catch(() => {
+    void refreshStatus(true).catch(() => {
       sessionStorage.removeItem(STORAGE_KEY);
       setAuth(null);
       setStatus(null);
     });
-    void api
-      .getSettings()
-      .then((s) => {
-        void i18n.changeLanguage(s.general.language);
-        applyTheme(s.general.theme);
-      })
-      .catch(() => {});
 
     const onWindowError = (event: ErrorEvent) => {
       if (typeof api.reportClientError === "function" && event.message) {
@@ -197,6 +200,26 @@ function AppShell() {
         setStatus(null);
       }
     });
+
+    // Proactive client-side idle lock in Team Mode (based strictly on real human input)
+    let lastHumanActivityMs = Date.now();
+    const touchHumanActivity = () => {
+      lastHumanActivityMs = Date.now();
+    };
+    window.addEventListener("pointerdown", touchHumanActivity, { passive: true });
+    window.addEventListener("keydown", touchHumanActivity, { passive: true });
+    const idleCheckTimer = window.setInterval(() => {
+      if (!status?.teamMode) return;
+      const idleMinutes = Math.max(5, status.security.sessionIdleMinutes ?? 30);
+      if (Date.now() - lastHumanActivityMs >= idleMinutes * 60_000) {
+        if (typeof api.logout === "function") {
+          void api.logout().catch(() => {});
+        }
+        sessionStorage.removeItem(STORAGE_KEY);
+        setAuth(null);
+        setStatus(null);
+      }
+    }, 30_000);
 
     const disconnect = api.connectWs(
       (event: WsEvent) => {
@@ -255,10 +278,13 @@ function AppShell() {
     return () => {
       window.removeEventListener("error", onWindowError);
       window.removeEventListener("unhandledrejection", onUnhandledRejection);
+      window.removeEventListener("pointerdown", touchHumanActivity);
+      window.removeEventListener("keydown", touchHumanActivity);
+      window.clearInterval(idleCheckTimer);
       unsubHidden?.();
       disconnect();
     };
-  }, [activePage, api, i18n, refreshStatus, status?.teamMode]);
+  }, [activePage, api, i18n, refreshStatus, status?.security.sessionIdleMinutes, status?.teamMode]);
 
   const handleConnect = async (nextAuth: AuthConfig) => {
     const testClient = new ApiClient(nextAuth);
@@ -355,10 +381,21 @@ function AppShell() {
           paused={status.panicPaused}
           mode={status.mode}
           channels={status.channels}
+          canPause={
+            !status.currentUser || hasPermissionLevel(status.currentUser.permissionLevel, "level_2")
+          }
+          canResume={
+            !status.currentUser || hasPermissionLevel(status.currentUser.permissionLevel, "level_3")
+          }
           onToggle={(paused) =>
-            void api.togglePanic(paused).then(() => {
-              void refreshStatus();
-            })
+            void api
+              .togglePanic(paused)
+              .then(() => {
+                void refreshStatus(false);
+              })
+              .catch((err: unknown) => {
+                toast.error(err instanceof Error ? err.message : String(err));
+              })
           }
         />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
@@ -378,7 +415,8 @@ function AppShell() {
                 <CopilotPage
                   api={api}
                   refreshTick={draftsTick}
-                  onChanged={() => void refreshStatus()}
+                  currentUser={status.currentUser}
+                  onChanged={() => void refreshStatus(false)}
                   onOpenConversation={(convId) => {
                     setFocusedConversationId(convId);
                     setActivePage("conversations");
@@ -411,9 +449,10 @@ function AppShell() {
                 <SettingsPage
                   api={api}
                   onDirtyChange={setSettingsDirty}
+                  onSessionUpgraded={handleConnect}
                   onSettingsChanged={(next) => {
                     applyTheme(next.general.theme);
-                    void refreshStatus();
+                    void refreshStatus(false);
                   }}
                 />
               )}

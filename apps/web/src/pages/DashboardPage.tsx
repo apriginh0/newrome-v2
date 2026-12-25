@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, CheckCircle2, Play, Send, ShieldAlert, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { AIAuditSummary, AppSettings, CaseReminder, DjenSyncStatus } from "@newrome/shared";
+import {
+  hasPermissionLevel,
+  type AIAuditSummary,
+  type AppSettings,
+  type CaseReminder,
+  type DjenSyncStatus,
+} from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { OnboardingCard } from "../components/OnboardingCard";
 import type { PageId } from "../components/Sidebar";
@@ -58,11 +64,14 @@ export function DashboardPage({
   const [chatMessages, setChatMessages] = useState<SimMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const isAdmin = !status.currentUser || status.currentUser.permissionLevel === "level_4";
+  const canUseTestChat =
+    !status.currentUser || hasPermissionLevel(status.currentUser.permissionLevel, "level_3");
 
   const loadDashboardData = useCallback(async () => {
     const [nextSummary, nextSettings, nextGuidelines, nextDjen, nextReminders] = await Promise.all([
       api.getAuditSummary().catch(() => null),
-      api.getSettings().catch(() => null),
+      isAdmin ? api.getSettings().catch(() => null) : Promise.resolve(null),
       api.listGuidelines().catch(() => []),
       typeof api.getDjenStatus === "function"
         ? api.getDjenStatus().catch(() => null)
@@ -76,7 +85,7 @@ export function DashboardPage({
     setGuidelinesCount(nextGuidelines.length);
     setDjenStatus(nextDjen);
     setUpcomingReminders(Array.isArray(nextReminders) ? nextReminders : []);
-  }, [api]);
+  }, [api, isAdmin]);
 
   useEffect(() => {
     void loadDashboardData();
@@ -163,15 +172,17 @@ export function DashboardPage({
         </span>
       </div>
 
-      <OnboardingCard
-        api={api}
-        settings={settings}
-        status={status}
-        guidelinesCount={guidelinesCount}
-        summary={summary}
-        onNavigate={onNavigate}
-        onSamplesLoaded={() => void loadDashboardData()}
-      />
+      {isAdmin && (
+        <OnboardingCard
+          api={api}
+          settings={settings}
+          status={status}
+          guidelinesCount={guidelinesCount}
+          summary={summary}
+          onNavigate={onNavigate}
+          onSamplesLoaded={() => void loadDashboardData()}
+        />
+      )}
 
       {/* Daily Trust Strip ("Posso confiar hoje?") */}
       {(() => {
@@ -262,52 +273,13 @@ export function DashboardPage({
               {status.channels.email.lastError}
             </p>
           )}
-          <button
-            type="button"
-            onClick={() => void handleToggleChannel("email")}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700"
-          >
-            {status.channels.email.status === "stopped" ? (
-              <>
-                <Play className="h-4 w-4" />
-                {t("dashboard.start")}
-              </>
-            ) : (
-              <>
-                <Square className="h-4 w-4" />
-                {t("dashboard.stop")}
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">{t("dashboard.whatsappChannel")}</h2>
-            <StatusBadge status={status.channels.whatsapp.status} />
-          </div>
-          <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{t("dashboard.dedicatedNumberWarning")}</span>
-          </div>
-          {status.channels.whatsapp.lastError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
-              {status.channels.whatsapp.lastError}
-            </p>
-          )}
-          {qrDataUrl && (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-              <img src={qrDataUrl} alt="WhatsApp QR Code" className="h-48 w-48 rounded-lg" />
-              <p className="text-xs text-slate-500">{t("dashboard.scanQr")}</p>
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2">
+          {isAdmin && (
             <button
               type="button"
-              onClick={() => void handleToggleChannel("whatsapp")}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+              onClick={() => void handleToggleChannel("email")}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700"
             >
-              {status.channels.whatsapp.status === "stopped" ? (
+              {status.channels.email.status === "stopped" ? (
                 <>
                   <Play className="h-4 w-4" />
                   {t("dashboard.start")}
@@ -319,87 +291,134 @@ export function DashboardPage({
                 </>
               )}
             </button>
-            {status.channels.whatsapp.status !== "stopped" && (
+          )}
+        </div>
+
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">{t("dashboard.whatsappChannel")}</h2>
+            <StatusBadge status={status.channels.whatsapp.status} />
+          </div>
+          {isAdmin && (
+            <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t("dashboard.dedicatedNumberWarning")}</span>
+            </div>
+          )}
+          {status.channels.whatsapp.lastError && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+              {status.channels.whatsapp.lastError}
+            </p>
+          )}
+          {isAdmin && qrDataUrl && (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+              <img src={qrDataUrl} alt="WhatsApp QR Code" className="h-48 w-48 rounded-lg" />
+              <p className="text-xs text-slate-500">{t("dashboard.scanQr")}</p>
+            </div>
+          )}
+          {isAdmin && (
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmLogout(true)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                onClick={() => void handleToggleChannel("whatsapp")}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
               >
-                {t("dashboard.logout")}
+                {status.channels.whatsapp.status === "stopped" ? (
+                  <>
+                    <Play className="h-4 w-4" />
+                    {t("dashboard.start")}
+                  </>
+                ) : (
+                  <>
+                    <Square className="h-4 w-4" />
+                    {t("dashboard.stop")}
+                  </>
+                )}
               </button>
-            )}
-          </div>
+              {status.channels.whatsapp.status !== "stopped" && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogout(true)}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  {t("dashboard.logout")}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Test Chat Simulator */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="mb-3 font-semibold">{t("dashboard.testChatTitle")}</h2>
-        <div className="mb-3 h-64 space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm dark:border-slate-800 dark:bg-slate-950/40">
-          {chatMessages.length === 0 ? (
-            <p className="text-slate-400">{t("common.empty")}</p>
-          ) : (
-            chatMessages.map((msg, idx) =>
-              msg.role === "user" ? (
-                <div
-                  key={idx}
-                  className="ml-auto max-w-[80%] rounded-2xl bg-brand-600 px-3.5 py-2 text-white"
-                >
-                  {msg.text}
-                </div>
-              ) : (
-                <div
-                  key={idx}
-                  className="mr-auto max-w-[88%] space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
-                >
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-semibold uppercase ${
-                        ACTION_BADGE_MAP[msg.action] ?? ACTION_BADGE_MAP["ignore"]
-                      }`}
-                    >
-                      {msg.action}
-                    </span>
-                    <span className="font-mono text-slate-500 tabular-nums">
-                      {t("copilot.confidence")}: {Math.round(msg.confidence * 100)}%
-                    </span>
-                    {msg.guardrailBlocked && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">
-                        <ShieldAlert className="h-3 w-3" />
-                        {t("audit.guardrail")}
-                      </span>
-                    )}
+      {canUseTestChat && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="mb-3 font-semibold">{t("dashboard.testChatTitle")}</h2>
+          <div className="mb-3 h-64 space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm dark:border-slate-800 dark:bg-slate-950/40">
+            {chatMessages.length === 0 ? (
+              <p className="text-slate-400">{t("common.empty")}</p>
+            ) : (
+              chatMessages.map((msg, idx) =>
+                msg.role === "user" ? (
+                  <div
+                    key={idx}
+                    className="ml-auto max-w-[80%] rounded-2xl bg-brand-600 px-3.5 py-2 text-white"
+                  >
+                    {msg.text}
                   </div>
-                  {msg.replyText && (
-                    <p className="whitespace-pre-wrap text-slate-900 dark:text-slate-100">
-                      {msg.replyText}
+                ) : (
+                  <div
+                    key={idx}
+                    className="mr-auto max-w-[88%] space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-semibold uppercase ${
+                          ACTION_BADGE_MAP[msg.action] ?? ACTION_BADGE_MAP["ignore"]
+                        }`}
+                      >
+                        {msg.action}
+                      </span>
+                      <span className="font-mono text-slate-500 tabular-nums">
+                        {t("copilot.confidence")}: {Math.round(msg.confidence * 100)}%
+                      </span>
+                      {msg.guardrailBlocked && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">
+                          <ShieldAlert className="h-3 w-3" />
+                          {t("audit.guardrail")}
+                        </span>
+                      )}
+                    </div>
+                    {msg.replyText && (
+                      <p className="whitespace-pre-wrap text-slate-900 dark:text-slate-100">
+                        {msg.replyText}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-500">
+                      <strong>{t("copilot.reason")}:</strong> {msg.reason}
                     </p>
-                  )}
-                  <p className="text-xs text-slate-500">
-                    <strong>{t("copilot.reason")}:</strong> {msg.reason}
-                  </p>
-                </div>
-              ),
-            )
-          )}
+                  </div>
+                ),
+              )
+            )}
+          </div>
+          <form onSubmit={handleChat} className="flex gap-2">
+            <input
+              className="flex-1 rounded-xl border border-slate-300 bg-transparent px-3.5 py-2 text-sm dark:border-slate-700"
+              placeholder={t("dashboard.testChatPlaceholder")}
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+              {t("dashboard.testChatAsk")}
+            </button>
+          </form>
         </div>
-        <form onSubmit={handleChat} className="flex gap-2">
-          <input
-            className="flex-1 rounded-xl border border-slate-300 bg-transparent px-3.5 py-2 text-sm dark:border-slate-700"
-            placeholder={t("dashboard.testChatPlaceholder")}
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
-          >
-            <Send className="h-4 w-4" />
-            {t("dashboard.testChatAsk")}
-          </button>
-        </form>
-      </div>
+      )}
 
       <ConfirmModal
         open={confirmLogout}

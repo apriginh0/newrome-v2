@@ -109,10 +109,13 @@ function createWindow(targetUrl: string, minimizeToTray: boolean): BrowserWindow
     }
   });
 
+  win.on("hide", () => {
+    win.webContents.send("newrome:window-hidden");
+  });
+
   win.on("close", (event) => {
     if (!isQuitting && minimizeToTray && tray) {
       event.preventDefault();
-      win.webContents.send("newrome:window-hidden");
       win.hide();
     }
   });
@@ -223,17 +226,15 @@ async function bootstrap(): Promise<void> {
 
   const serverInfo = await serverManager.start();
 
-  // Check initial LAN setting to enable prevent-app-suspension if LAN mode was previously enabled
+  // Check initial LAN setting via public bootstrap-status so powerSaveBlocker works on Day 2 even in Team Mode
   try {
-    const statusRes = await fetch(`${serverInfo.baseUrl}/api/status`, {
-      headers: { Authorization: `Bearer ${serverInfo.token}` },
-    });
-    if (statusRes.ok) {
-      const data = (await statusRes.json()) as { security?: { lanAccessEnabled?: boolean } };
-      syncPowerSaveBlocker(data.security?.lanAccessEnabled === true);
+    const bootRes = await fetch(`${serverInfo.baseUrl}/api/auth/bootstrap-status`);
+    if (bootRes.ok) {
+      const data = (await bootRes.json()) as { lanAccessEnabled?: boolean };
+      syncPowerSaveBlocker(data.lanAccessEnabled === true);
     }
   } catch {
-    // In team mode initial /api/status requires user login; LAN sync happens via set-lan-mode IPC
+    // ignore bootstrap check error
   }
 
   ipcMain.handle("newrome:get-server-config", () => ({

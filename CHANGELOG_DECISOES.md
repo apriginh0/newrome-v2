@@ -4,6 +4,15 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-25 — v2.3.0-pilot.2 (Revisão Pré-Voo — 7 Correções de Dia 1/Dia 2)
+
+- **Empacotamento Windows/Linux (`apps/desktop/package.json`, `electron-builder.yml`, `release-pilot.yml`):** adicionados `description`, `author` com e-mail e `homepage` obrigatórios pelo empacotador Linux `.deb` (`FpmTarget`), além de `CSC_IDENTITY_AUTO_DISCOVERY: "false"` nos builds piloto sem certificado pago.
+- **Boot seguro no Windows (`apps/server/src/index.ts`):** `isSameEntryFile()` normaliza com `path.resolve()` e compara case-insensitive em `win32`, evitando falha de inicialização por diferença `C:\` vs `c:\` ao rodar via `utilityProcess.fork`.
+- **Transição suave Solo → Equipe (`TeamSettingsTab.tsx`, `SettingsPage.tsx`, `App.tsx`):** ao criar o 1º usuário Administrador (`level_4`), realiza login automático transparente com as credenciais recém-criadas para evitar erro `401` imediato na mesma tela.
+- **Nível 1 (Estagiária) no Copiloto (`CopilotPage.tsx`):** adicionado botão **"Salvar Rascunho"** (`PATCH /api/drafts/:id`), ocultando _"Aprovar e Enviar"_ / _"Descartar"_ para `level_1` e preservando `draft.editedReply` ao reabrir edição.
+- **Dia 2 no Electron (`main.ts`, `team-routes.ts`, `server.ts`):** `/api/auth/bootstrap-status` retorna `lanAccessEnabled` para que `powerSaveBlocker` ligue no boot mesmo em Modo Equipe; `win.on("hide")` dispara bloqueio também ao clicar no ícone da bandeja; e o Botão de Pânico da bandeja física (`127.0.0.1` + token do processo pai) continua funcional em Modo Equipe.
+- **Inatividade real + Filtragem por nível (`App.tsx`, `ws-hub.ts`, `DashboardPage.tsx`, `Banners.tsx`):** `refreshStatus()` automático usa `X-Background-Poll: 1` (mensagens novas via WS não anulam o timeout de almoço), timer proativo de inatividade humana (`pointerdown`/`keydown`) na UI, eventos `whatsapp:qr`/`security:warning` restritos a sessões `level_4`/Solo no `WsHub`, `language`/`theme` incluídos em `/api/status` e controles restritos ocultos por nível no Dashboard e `PanicBanner`.
+
 ## 2026-12-25 — v2.3.0-pilot.1 (Modo Rede Local LAN + Multiusuário em 4 Níveis + Expiração Dupla + Telemetria Fim-a-Fim + Build Piloto)
 
 - **Modo Rede Local Segura (LAN) e Prevenção de Suspensão (`auth.ts`, `server.ts`, `index.ts`, `server-process.ts`, `main.ts`):**

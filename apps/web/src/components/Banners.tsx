@@ -15,11 +15,15 @@ export function PanicBanner({
   paused,
   mode,
   channels,
+  canPause = true,
+  canResume = true,
   onToggle,
 }: {
   paused: boolean;
   mode?: OperationMode;
   channels?: Record<"email" | "whatsapp", ChannelState>;
+  canPause?: boolean;
+  canResume?: boolean;
   onToggle: (next: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -31,13 +35,15 @@ export function PanicBanner({
           <AlertOctagon className="h-4 w-4 shrink-0" />
           {t("panic.activeTitle")}
         </span>
-        <button
-          type="button"
-          onClick={() => onToggle(false)}
-          className="rounded-lg bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
-        >
-          {t("panic.resumeBtn")}
-        </button>
+        {canResume && (
+          <button
+            type="button"
+            onClick={() => onToggle(false)}
+            className="rounded-lg bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+          >
+            {t("panic.resumeBtn")}
+          </button>
+        )}
       </div>
     );
   }
@@ -63,14 +69,16 @@ export function PanicBanner({
           </div>
         )}
       </div>
-      <button
-        type="button"
-        onClick={() => onToggle(true)}
-        className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-950"
-      >
-        <AlertOctagon className="h-3.5 w-3.5" />
-        {t("panic.pauseBtn")}
-      </button>
+      {canPause && (
+        <button
+          type="button"
+          onClick={() => onToggle(true)}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-950"
+        >
+          <AlertOctagon className="h-3.5 w-3.5" />
+          {t("panic.pauseBtn")}
+        </button>
+      )}
     </div>
   );
 }

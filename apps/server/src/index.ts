@@ -1,3 +1,4 @@
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFullServer } from "./runtime.js";
 
@@ -54,8 +55,16 @@ export async function startServer() {
   return ctx;
 }
 
-const isDirectExecution =
-  process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1];
+function isSameEntryFile(moduleUrl: string, argvEntry: string | undefined): boolean {
+  if (!argvEntry) return false;
+  const current = path.resolve(fileURLToPath(moduleUrl));
+  const invoked = path.resolve(argvEntry);
+  return process.platform === "win32"
+    ? current.toLowerCase() === invoked.toLowerCase()
+    : current === invoked;
+}
+
+const isDirectExecution = isSameEntryFile(import.meta.url, process.argv[1]);
 
 if (isDirectExecution) {
   startServer().catch((err) => {

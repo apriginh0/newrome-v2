@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.3.0-pilot.1";
+export const APP_VERSION = "2.3.0-pilot.2";
 
 export * from "./schemas/ai.js";
 export * from "./schemas/entities.js";

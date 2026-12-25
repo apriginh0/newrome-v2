@@ -23,6 +23,7 @@
 | v2.2.3     | Polimento Pós-Auditoria (CNPJ 2026+, Teto Fuso/Concorrente, CI, 50MB) | Concluída | 126/126 passando |
 | v2.2.4     | Telemetria Sanitizada do Piloto (Cloudflare Workers + D1, zero PII)   | Concluída | 129/129 passando |
 | v2.3-pilot | Modo LAN, Multiusuário 4 Níveis, Expiração Dupla, Telemetria e Build  | Concluída | 133/133 passando |
+| v2.3-p2    | Revisão Pré-Voo (7 Correções Dia 1/Dia 2: `.deb`, Windows boot, RBAC) | Concluída | 133/133 passando |
 
 ---
 
@@ -32,7 +33,7 @@
   - Vite build com `React.lazy()` por rota: chunk principal **355 kB** — **zero avisos de tamanho de chunk**.
   - Bundle standalone `@newrome/server` incluindo `unpdf` aprovado no `bundle-smoke.test.ts` em `/tmp` sem `node_modules`.
 - `npm run test:coverage`: **44 arquivos, 133/133 testes passando** (thresholds mínimos ativos no Vitest: `60/50/52/62`)
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **63.71% Stmts | 54.44% Branch | 55.90% Funcs | 65.49% Lines**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **63.42% Stmts | 54.43% Branch | 55.54% Funcs | 65.18% Lines**
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
   - `apps/server/src/db/driver.ts`: **100%**
   - `apps/server/src/ai/pii-masker.ts`: **97.43% Stmts / 100% Funcs / 100% Lines**

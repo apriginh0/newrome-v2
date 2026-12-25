@@ -168,7 +168,7 @@ describe("API RBAC (level_1..level_4), Backup de usuários e Telemetria fim-a-fi
     try {
       // Solo mode initially
       const boot1 = await ctx.app.inject({ method: "GET", url: "/api/auth/bootstrap-status" });
-      expect(boot1.json()).toEqual({ teamMode: false });
+      expect(boot1.json()).toEqual({ teamMode: false, lanAccessEnabled: false });
 
       // Create Admin (level_4) and 3 team levels via solo token before team mode activates
       const createAdmin = await ctx.app.inject({
@@ -185,9 +185,9 @@ describe("API RBAC (level_1..level_4), Backup de usuários e Telemetria fim-a-fi
       });
       expect(createAdmin.statusCode).toBe(201);
 
-      // Now teamMode is TRUE: solo-master-token must no longer work!
+      // Now teamMode is TRUE: solo-master-token must no longer work on normal endpoints!
       const boot2 = await ctx.app.inject({ method: "GET", url: "/api/auth/bootstrap-status" });
-      expect(boot2.json()).toEqual({ teamMode: true });
+      expect(boot2.json()).toEqual({ teamMode: true, lanAccessEnabled: false });
 
       const blockedSolo = await ctx.app.inject({
         method: "GET",
@@ -195,6 +195,22 @@ describe("API RBAC (level_1..level_4), Backup de usuários e Telemetria fim-a-fi
         headers: { authorization: "Bearer solo-master-token" },
       });
       expect(blockedSolo.statusCode).toBe(401);
+
+      // Electron Desktop System Tray emergency panic from loopback MUST still work in Team Mode
+      const trayPanicOn = await ctx.app.inject({
+        method: "POST",
+        url: "/api/panic",
+        headers: { authorization: "Bearer solo-master-token" },
+        payload: { paused: true },
+      });
+      expect(trayPanicOn.statusCode).toBe(200);
+      const trayPanicOff = await ctx.app.inject({
+        method: "POST",
+        url: "/api/panic",
+        headers: { authorization: "Bearer solo-master-token" },
+        payload: { paused: false },
+      });
+      expect(trayPanicOff.statusCode).toBe(200);
 
       // Login as Admin
       const loginAdmin = await ctx.app.inject({
@@ -377,6 +393,28 @@ describe("API RBAC (level_1..level_4), Backup de usuários e Telemetria fim-a-fi
       const logs = ctx.logStore.getRecent(5);
       expect(logs.some((l) => l.scope === "web:ui" && l.message.includes("[CPF]"))).toBe(true);
       expect(logs.some((l) => l.message.includes("123.456.789-01"))).toBe(false);
+
+      // WsHub must only deliver admin-only events (whatsapp:qr) to admin sockets
+      const adminSent: string[] = [];
+      const staffSent: string[] = [];
+      const makeFakeSocket = (sink: string[]) =>
+        ({
+          OPEN: 1,
+          readyState: 1,
+          send: (msg: string) => sink.push(msg),
+          on: () => {},
+          close: () => {},
+        }) as unknown as Parameters<typeof ctx.wsHub.add>[0];
+
+      ctx.wsHub.add(makeFakeSocket(adminSent), { sessionId: "s-adm", isAdmin: true });
+      ctx.wsHub.add(makeFakeSocket(staffSent), { sessionId: "s-stf", isAdmin: false });
+      ctx.wsHub.broadcast({
+        type: "whatsapp:qr",
+        payload: { dataUrl: "data:image/png;base64,abc" },
+        timestamp: new Date().toISOString(),
+      });
+      expect(adminSent.length).toBe(1);
+      expect(staffSent.length).toBe(0);
 
       // Backup export + restore users into clean DB
       const envelope = ctx.backupService.exportEncrypted("BackupSecret123", false, false);

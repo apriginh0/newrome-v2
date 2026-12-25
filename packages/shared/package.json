@@ -1,6 +1,6 @@
 {
   "name": "@newrome/shared",
-  "version": "2.3.0-pilot.1",
+  "version": "2.3.0-pilot.2",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",

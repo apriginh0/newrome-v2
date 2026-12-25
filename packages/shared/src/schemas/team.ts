@@ -69,6 +69,7 @@ export type LoginResponse = z.infer<typeof LoginResponseSchema>;
 
 export const AuthBootstrapStatusSchema = z.object({
   teamMode: z.boolean(),
+  lanAccessEnabled: z.boolean().optional(),
 });
 export type AuthBootstrapStatus = z.infer<typeof AuthBootstrapStatusSchema>;
 

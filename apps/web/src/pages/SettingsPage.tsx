@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AppSettings, CliToolStatus } from "@newrome/shared";
 import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
-import type { ApiClient, DiagnosticLogEntry } from "../lib/api";
+import type { ApiClient, AuthConfig, DiagnosticLogEntry } from "../lib/api";
 import type { AIPreset, EmailPreset } from "../lib/presets";
 import { AiSettingsTab } from "./settings/AiSettingsTab";
 import { DiagnosticsTab } from "./settings/DiagnosticsTab";
@@ -52,10 +52,12 @@ export function SettingsPage({
   api,
   onSettingsChanged,
   onDirtyChange,
+  onSessionUpgraded,
 }: {
   api: ApiClient;
   onSettingsChanged: (settings: AppSettings) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onSessionUpgraded?: (auth: AuthConfig) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -473,7 +475,12 @@ export function SettingsPage({
         )}
 
         {activeTab === "team" && (
-          <TeamSettingsTab api={api} settings={settings} setSettings={setSettings} />
+          <TeamSettingsTab
+            api={api}
+            settings={settings}
+            setSettings={setSettings}
+            onSessionUpgraded={onSessionUpgraded}
+          />
         )}
 
         {activeTab === "diagnostics" && (

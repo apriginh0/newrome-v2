@@ -3,17 +3,23 @@ import { Copy, KeyRound, Network, Shield, Trash2, UserPlus, Users } from "lucide
 import { useTranslation } from "react-i18next";
 import type { AppSettings, NetworkStatus, PermissionLevel, TeamUser } from "@newrome/shared";
 import { useToast } from "../../components/ToastProvider";
-import type { ApiClient } from "../../lib/api";
+import { loginWithPassword, type ApiClient, type AuthConfig } from "../../lib/api";
 
 interface TeamSettingsTabProps {
   api: ApiClient;
   settings: AppSettings;
   setSettings: (next: AppSettings) => void;
+  onSessionUpgraded?: (auth: AuthConfig) => Promise<void>;
 }
 
 const LEVELS: PermissionLevel[] = ["level_1", "level_2", "level_3", "level_4"];
 
-export function TeamSettingsTab({ api, settings, setSettings }: TeamSettingsTabProps) {
+export function TeamSettingsTab({
+  api,
+  settings,
+  setSettings,
+  onSessionUpgraded,
+}: TeamSettingsTabProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const [users, setUsers] = useState<TeamUser[]>([]);
@@ -55,18 +61,28 @@ export function TeamSettingsTab({ api, settings, setSettings }: TeamSettingsTabP
     if (creating) return;
     setCreating(true);
     try {
+      const wasSolo = users.length === 0;
+      const cleanUsername = username.trim().toLowerCase();
+      const rawPassword = password;
       await api.createUser({
-        username: username.trim().toLowerCase(),
+        username: cleanUsername,
         displayName: displayName.trim(),
         roleLabel: roleLabel.trim() || undefined,
         permissionLevel,
-        password,
+        password: rawPassword,
       });
       setUsername("");
       setDisplayName("");
       setRoleLabel("");
       setPassword("");
       toast.success(t("team.userCreatedToast"));
+      if (wasSolo && onSessionUpgraded) {
+        const baseUrl =
+          typeof api.getBaseUrl === "function" ? api.getBaseUrl() : window.location.origin;
+        const loginRes = await loginWithPassword(baseUrl, cleanUsername, rawPassword);
+        await onSessionUpgraded({ baseUrl, token: loginRes.token });
+        return;
+      }
       await loadData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -156,6 +172,12 @@ export function TeamSettingsTab({ api, settings, setSettings }: TeamSettingsTabP
             </span>
           </span>
         </label>
+
+        {settings.security.lanAccessEnabled && network && !network.lanAccessEnabled && (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+            {t("team.lanSavePending")}
+          </p>
+        )}
 
         {network && network.lanUrls.length > 0 && (
           <div className="space-y-2 rounded-xl border border-brand-200/70 bg-brand-50/40 p-3.5 text-xs dark:border-brand-900/60 dark:bg-brand-950/20">

@@ -16,9 +16,12 @@ export function registerTeamAndTelemetryRoutes(
 ): void {
   const { app, userService, settingsService, wsHub, logStore } = ctx;
 
-  // Public (Host/Origin protected): lets UI know whether to show Login or TokenGate
+  // Public (Host/Origin protected): lets UI & Desktop know team/LAN bootstrap state
   app.get("/api/auth/bootstrap-status", async () => {
-    return { teamMode: userService.isTeamMode() };
+    return {
+      teamMode: userService.isTeamMode(),
+      lanAccessEnabled: settingsService.getSettings().security.lanAccessEnabled === true,
+    };
   });
 
   // Public (Host/Origin + rate-limit protected): username + password login
