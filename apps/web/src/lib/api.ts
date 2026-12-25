@@ -456,6 +456,28 @@ export class ApiClient {
     });
   }
 
+  getBaseUrl(): string {
+    return this.auth.baseUrl;
+  }
+
+  getExtensionConfig(): Promise<{ clipEndpoint: string; token: string }> {
+    return this.request("/api/extension/config");
+  }
+
+  rotateExtensionToken(): Promise<{ clipEndpoint: string; token: string }> {
+    return this.request("/api/extension/token/rotate", { method: "POST" });
+  }
+
+  updateDjenPublicationStatus(
+    id: string,
+    status: "new" | "reviewed" | "drafted",
+  ): Promise<DjenPublication> {
+    return this.request(`/api/djen/publications/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+  }
+
   // Settings, Backup & Retention
   getSettings(): Promise<AppSettings> {
     return this.request("/api/settings");
@@ -483,6 +505,10 @@ export class ApiClient {
     evalCases: number;
     conversations?: number;
     messages?: number;
+    cases?: number;
+    documents?: number;
+    leads?: number;
+    djenPublications?: number;
   }> {
     return this.request("/api/backup/import", {
       method: "POST",

@@ -69,6 +69,10 @@ export function DocumentsPage({ api }: { api: ApiClient }) {
 
   const handleUpload = async () => {
     if (!title.trim() || saving) return;
+    if (selectedFile && selectedFile.size > 5 * 1024 * 1024) {
+      toast.error(t("documents.fileTooLarge"));
+      return;
+    }
     setSaving(true);
     try {
       const contentBase64 = selectedFile ? await fileToBase64(selectedFile) : undefined;
@@ -195,7 +199,15 @@ export function DocumentsPage({ api }: { api: ApiClient }) {
                   type="file"
                   accept=".pdf,.txt,.md,.csv,.json"
                   className="hidden"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (file && file.size > 5 * 1024 * 1024) {
+                      toast.error(t("documents.fileTooLarge"));
+                      e.target.value = "";
+                      return;
+                    }
+                    setSelectedFile(file);
+                  }}
                 />
               </label>
               <button
@@ -276,7 +288,7 @@ export function DocumentsPage({ api }: { api: ApiClient }) {
           <p className="text-xs text-slate-500">{t("common.aiReviewNotice")}</p>
 
           <select
-            aria-label="RAG Case Filter"
+            aria-label={t("documents.askFilterLabel")}
             className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
             value={askCaseId}
             onChange={(e) => setAskCaseId(e.target.value)}

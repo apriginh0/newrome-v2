@@ -18,38 +18,41 @@
 | v2.1       | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor | Concluída | 100/100 passando |
 | Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)      | Concluída | 108/108 passando |
 | P3 + v2.2  | Modularização Settings + DJEN, Extensão MV3, Docs/RAG FTS5 e CRM     | Concluída | 115/115 passando |
+| v2.2.1     | Blindagem Pós-Auditoria (Ondas 1 e 2 + `unpdf` + Code-Splitting)     | Concluída | 119/119 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-- `npm run test:coverage`: **42 arquivos, 115/115 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.01% Stmts | 54.01% Branch | 58.16% Funcs | 67.73% Lines**
-  - `apps/server/src/db`: **95.00% Stmts / 100% Funcs** (`driver.ts` 100%, `migrations.ts` 91.66%)
+  - Vite build com `React.lazy()` por rota: chunk principal reduzido de **505.25 kB** para **355.03 kB** (`112.41 kB` gzip) — **zero avisos de tamanho de chunk**.
+  - Bundle standalone `@newrome/server` incluindo `unpdf` aprovado no `bundle-smoke.test.ts` em `/tmp` sem `node_modules`.
+- `npm run test:coverage`: **42 arquivos, 119/119 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.19% Stmts | 54.98% Branch | 57.86% Funcs | 68.09% Lines**
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
-  - `apps/server/src/services/settings-service.ts`: **96.15% Stmts**
+  - `apps/server/src/db/driver.ts`: **100%**
   - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
   - `apps/server/src/ai/post-validator.ts`: **95.23% Stmts / 93.33% Branch**
+  - `apps/server/src/services/settings-service.ts`: **94.44% Stmts / 100% Funcs**
   - `packages/shared/src/schemas`: **93.40% Stmts** (`v22.ts` **95.00% Stmts / 100% Branch**)
   - `apps/server/src/services/conversation-service.ts`: **92.42% Stmts**
   - `apps/desktop/src/tray-support.ts`: **92.30% Stmts / 100% Funcs**
   - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
-  - `apps/server/src/ai/ai-engine.ts`: **90.62% Stmts / 91.20% Lines**
+  - `apps/server/src/services/case-sync-service.ts`: **90.69% Stmts / 100% Funcs / 90.24% Lines**
+  - `apps/server/src/services/client-service.ts`: **90.25% Stmts / 100% Funcs / 92.46% Lines**
   - `apps/server/src/services/guideline-service.ts`: **89.87% Stmts**
-  - `apps/server/src/services/client-service.ts`: **89.65% Stmts / 91.97% Lines**
   - `apps/desktop/src/navigation-policy.ts`: **88.88% Stmts / 100% Branch**
   - `apps/server/src/services/csv-service.ts`: **87.30% Stmts**
-  - `apps/server/src/services/backup-service.ts`: **83.54% Stmts / 100% Funcs**
+  - `apps/server/src/ai/ai-engine.ts`: **86.09% Stmts / 94.44% Funcs**
   - `apps/server/src/channels/email-filters.ts`: **83.14% Stmts**
+  - `apps/server/src/services/djen-service.ts`: **83.00% Stmts / 100% Funcs / 84.69% Lines**
   - `apps/server/src/security/secret-store.ts`: **82.19% Stmts / 94.11% Funcs**
   - `apps/server/src/services/case-service.ts`: **82.02% Stmts / 85.20% Lines**
-  - `apps/server/src/services/case-sync-service.ts`: **81.39% Stmts / 100% Funcs / 82.92% Lines**
-  - `apps/server/src/services/djen-service.ts`: **80.48% Stmts / 100% Funcs / 82.50% Lines**
-  - `apps/web/src/pages/cases/DjenSyncPanel.tsx`: **76.00% Stmts / 80.00% Funcs**
-  - `apps/web/src/lib/format.ts`: **75.67% Stmts / 85.71% Lines**
-  - `apps/server/src/services/document-service.ts`: **67.91% Stmts / 70.40% Lines**
-  - `apps/server/src/services/lead-service.ts`: **66.07% Stmts / 69.81% Lines**
+  - `apps/server/src/api/auth.ts`: **79.77% Stmts / 100% Funcs**
+  - `apps/web/src/pages/CrmPage.tsx`: **70.16% Stmts / 72.26% Lines**
+  - `apps/server/src/services/lead-service.ts`: **69.23% Stmts / 72.58% Lines**
+  - `apps/server/src/services/document-service.ts`: **68.21% Stmts / 70.21% Lines**
+  - `apps/web/src/pages/settings/DiagnosticsTab.tsx`: **66.66% Stmts**
 
 ---
 
@@ -254,3 +257,18 @@
 - **Interface Web v2.2 + i18n (`pt`/`en`) + Testes:**
   - Novas telas `CrmPage.tsx`, `DocumentsPage.tsx`, `cases/DjenSyncPanel.tsx` (em `CasesPage.tsx`), campos OAB/UF em `SecuritySettingsTab.tsx`, navegação em `Sidebar.tsx`/`App.tsx`, e suítes `v22-suite.test.ts` (backend + API) e `v22.test.tsx` (UI).
 - **Validação Final P3 + v2.2:** `npm run check` e `npm run test:coverage` com **exit code 0** (**42/42 arquivos, 115/115 testes**, **66.01% Stmts / 67.73% Lines**).
+
+---
+
+## v2.2.1 — Blindagem Pós-Auditoria Crítica (Ondas 1 e 2 + `unpdf`)
+
+- **Onda 1 — Segurança, Integridade, `unpdf` e FinOps de IA:**
+  - Instalada `unpdf` (`pdf.js` serverless puro JS) em `@newrome/server` para extração real de PDFs forenses (PJe, e-SAJ, Word/LibreOffice com CIDFonts/`ToUnicode CMap`), com fallback assíncrono anti-Zip-Bomb (`maxOutputLength: 10 MB`, teto acumulado `20 MB`) e `bodyLimit: 8 MB` em `POST /api/documents`.
+  - Extensão MV3 desbloqueada com segurança: `chrome-extension://` e `moz-extension://` permitidos apenas em `/api/cases/clip`, com **token dedicado revogável** (`GET /api/extension/config`, `POST /api/extension/token/rotate`) e card de cópia em `Segurança e Backup`.
+  - Fechado furo no teto financeiro e auditoria: `AIEngine.generatePlainText()` registra tokens/custo/tags (`[RAG]`/`[TRANSLATOR]`/`[DJEN]`) em `ai_audit_logs` e bloqueia placeholders PII vazados; `maxOutputTokens` e `dailyCostLimitUsd` expostos em `AiSettingsTab.tsx`.
+  - Adicionado `validateAiBaseUrl()` anti-SSRF (bloqueando `169.254.169.254`, `fe80::`, `metadata.google.internal` sempre e rede privada em modo hospedado/VPS).
+  - Backup pré-migração atualizado para `VACUUM INTO` (snapshot WAL-safe sem pico de RAM); LGPD (`deleteAndPurgeHistory` + `exportDossier`) e `BackupService` atualizados para abranger `case_documents` (+ FTS5), `legal_cases`, `case_reminders`, `leads` e `djen_publications`; conversão resiliente de leads com telefone informal.
+- **Onda 2 — Produto, UX, i18n, Acessibilidade e Bundle:**
+  - Agendador periódico leve de DJEN (`syncIfDue(12h)` em `runtime.ts`), hash `SHA-256` no fallback de `externalId`, e `DjenSyncPanel.tsx` com filtros (_Novas_/_Todas_), expansão completa e botão _"Marcar lida"_.
+  - Botão de 1 clique **"Criar Lead no CRM"** na Inbox (`ConversationsPage.tsx`), edição completa de Leads + trava contra duplo clique em `CrmPage.tsx`.
+  - Remoção de 100% dos textos fora do i18n (`pt`/`en`), suporte a `prefers-reduced-motion`, WAI-ARIA `role="tabpanel"` + setas de teclado em `SettingsPage.tsx`, `React.lazy()` por página em `App.tsx` (chunk principal `355 kB`), `AGENTS.md` atualizado e suíte ampliada para **119/119 testes** (**66.19% Stmts / 68.09% Lines**).

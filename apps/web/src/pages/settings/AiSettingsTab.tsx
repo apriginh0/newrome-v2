@@ -204,6 +204,44 @@ export function AiSettingsTab({
           )}
         </div>
 
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="block space-y-1 text-sm">
+            <span>{t("settings.maxOutputTokens")}</span>
+            <input
+              type="number"
+              min="128"
+              max="8192"
+              step="128"
+              className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+              value={settings.ai.maxOutputTokens ?? 1024}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  ai: { ...settings.ai, maxOutputTokens: Number(e.target.value) },
+                })
+              }
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span>{t("settings.dailyCostLimitUsd")}</span>
+            <input
+              type="number"
+              min="0"
+              max="1000"
+              step="0.5"
+              className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+              value={settings.ai.dailyCostLimitUsd ?? 5}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  ai: { ...settings.ai, dailyCostLimitUsd: Number(e.target.value) },
+                })
+              }
+            />
+            <span className="block text-xs text-slate-500">{t("settings.dailyCostHint")}</span>
+          </label>
+        </div>
+
         <label className="inline-flex items-center gap-2 text-sm">
           <input
             type="checkbox"

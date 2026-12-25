@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { Copy, Puzzle, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings, EncryptedBackupEnvelope } from "@newrome/shared";
 import { useToast } from "../../components/ToastProvider";
@@ -30,6 +32,43 @@ export function SecuritySettingsTab({
 }: SecuritySettingsTabProps) {
   const { t } = useTranslation();
   const toast = useToast();
+  const [extToken, setExtToken] = useState<string>("");
+  const [rotatingToken, setRotatingToken] = useState(false);
+
+  const serverBaseUrl =
+    typeof api.getBaseUrl === "function" ? api.getBaseUrl() : "http://127.0.0.1:3456";
+
+  useEffect(() => {
+    if (typeof api.getExtensionConfig !== "function") return;
+    void api
+      .getExtensionConfig()
+      .then((res) => setExtToken(res.token))
+      .catch(() => {});
+  }, [api]);
+
+  const copyText = async (value: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText(value);
+      toast.success(t("settings.extensionCopiedToast"));
+    } catch {
+      toast.info(value);
+    }
+  };
+
+  const handleRotateExtensionToken = async () => {
+    if (rotatingToken || typeof api.rotateExtensionToken !== "function") return;
+    setRotatingToken(true);
+    try {
+      const res = await api.rotateExtensionToken();
+      setExtToken(res.token);
+      toast.success(t("settings.extensionRotatedToast"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRotatingToken(false);
+    }
+  };
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
@@ -179,7 +218,14 @@ export function SecuritySettingsTab({
                 )
                 .then((res) =>
                   toast.success(
-                    `Imported ${res.clients} clients, ${res.guidelines} guidelines, ${res.templates} templates.`,
+                    t("settings.backupImportedToast", {
+                      clients: res.clients,
+                      guidelines: res.guidelines,
+                      templates: res.templates,
+                      cases: res.cases ?? 0,
+                      documents: res.documents ?? 0,
+                      leads: res.leads ?? 0,
+                    }),
                   ),
                 )
                 .catch((err: unknown) =>
@@ -194,7 +240,14 @@ export function SecuritySettingsTab({
           onClick={() =>
             void api
               .runRetention()
-              .then((r) => toast.success(`Cleaned ${r.deletedMessages} messages.`))
+              .then((r) =>
+                toast.success(
+                  t("settings.retentionCleanedToast", {
+                    messages: r.deletedMessages,
+                    audits: r.deletedAuditLogs,
+                  }),
+                ),
+              )
               .catch((err: unknown) =>
                 toast.error(err instanceof Error ? err.message : String(err)),
               )
@@ -203,6 +256,71 @@ export function SecuritySettingsTab({
         >
           {t("settings.runRetention")}
         </button>
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Puzzle className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+            <span>{t("settings.extensionSection")}</span>
+          </div>
+          <button
+            type="button"
+            disabled={rotatingToken}
+            onClick={() => void handleRotateExtensionToken()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            <RefreshCw className={`h-3 w-3 ${rotatingToken ? "animate-spin" : ""}`} />
+            {t("settings.extensionRotateToken")}
+          </button>
+        </div>
+        <p className="text-xs text-slate-500">{t("settings.extensionHint")}</p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1 text-xs">
+            <span className="font-medium text-slate-600 dark:text-slate-300">
+              {t("settings.extensionUrl")}
+            </span>
+            <div className="flex gap-1.5">
+              <input
+                readOnly
+                aria-label={t("settings.extensionUrl")}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                value={serverBaseUrl}
+              />
+              <button
+                type="button"
+                onClick={() => void copyText(serverBaseUrl)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t("settings.extensionCopyUrl")}
+              </button>
+            </div>
+          </div>
+          <div className="space-y-1 text-xs">
+            <span className="font-medium text-slate-600 dark:text-slate-300">
+              {t("settings.extensionToken")}
+            </span>
+            <div className="flex gap-1.5">
+              <input
+                readOnly
+                type="password"
+                aria-label={t("settings.extensionToken")}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                value={extToken}
+              />
+              <button
+                type="button"
+                disabled={!extToken}
+                onClick={() => void copyText(extToken)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t("settings.extensionCopyToken")}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

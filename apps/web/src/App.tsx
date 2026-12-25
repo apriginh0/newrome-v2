@@ -1,24 +1,42 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Menu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings, WsEvent } from "@newrome/shared";
 import { PanicBanner, SecurityWarningBanner } from "./components/Banners";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { Sidebar, type PageId } from "./components/Sidebar";
+import { CardSkeleton } from "./components/Skeleton";
 import { ToastProvider } from "./components/ToastProvider";
 import { TokenGate } from "./components/TokenGate";
 import { ApiClient, type AuthConfig, type ServerStatus } from "./lib/api";
-import { AuditPage } from "./pages/AuditPage";
-import { CasesPage } from "./pages/CasesPage";
-import { ClientsPage } from "./pages/ClientsPage";
-import { ConversationsPage } from "./pages/ConversationsPage";
-import { CopilotPage } from "./pages/CopilotPage";
-import { CrmPage } from "./pages/CrmPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { DocumentsPage } from "./pages/DocumentsPage";
-import { GuidelinesPage } from "./pages/GuidelinesPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { TemplatesPage } from "./pages/TemplatesPage";
+
+const AuditPage = lazy(() => import("./pages/AuditPage").then((m) => ({ default: m.AuditPage })));
+const CasesPage = lazy(() => import("./pages/CasesPage").then((m) => ({ default: m.CasesPage })));
+const ClientsPage = lazy(() =>
+  import("./pages/ClientsPage").then((m) => ({ default: m.ClientsPage })),
+);
+const ConversationsPage = lazy(() =>
+  import("./pages/ConversationsPage").then((m) => ({ default: m.ConversationsPage })),
+);
+const CopilotPage = lazy(() =>
+  import("./pages/CopilotPage").then((m) => ({ default: m.CopilotPage })),
+);
+const CrmPage = lazy(() => import("./pages/CrmPage").then((m) => ({ default: m.CrmPage })));
+const DashboardPage = lazy(() =>
+  import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
+);
+const DocumentsPage = lazy(() =>
+  import("./pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })),
+);
+const GuidelinesPage = lazy(() =>
+  import("./pages/GuidelinesPage").then((m) => ({ default: m.GuidelinesPage })),
+);
+const SettingsPage = lazy(() =>
+  import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+);
+const TemplatesPage = lazy(() =>
+  import("./pages/TemplatesPage").then((m) => ({ default: m.TemplatesPage })),
+);
 
 const STORAGE_KEY = "newrome_auth";
 
@@ -271,57 +289,61 @@ function AppShell() {
         />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="mx-auto max-w-6xl">
-            {activePage === "dashboard" && (
-              <DashboardPage
-                api={api}
-                status={status}
-                qrDataUrl={qrDataUrl}
-                auditTick={auditTick}
-                onNavigate={handleSelectPage}
-                onRefreshStatus={() => void refreshStatus()}
-              />
-            )}
-            {activePage === "copilot" && (
-              <CopilotPage
-                api={api}
-                refreshTick={draftsTick}
-                onChanged={() => void refreshStatus()}
-                onOpenConversation={(convId) => {
-                  setFocusedConversationId(convId);
-                  setActivePage("conversations");
-                }}
-              />
-            )}
-            {activePage === "audit" && <AuditPage api={api} refreshTick={auditTick} />}
-            {activePage === "conversations" && (
-              <ConversationsPage
-                api={api}
-                refreshTick={conversationsTick}
-                initialConversationId={focusedConversationId}
-              />
-            )}
-            {activePage === "cases" && (
-              <CasesPage
-                api={api}
-                onDraftCreated={() => void refreshStatus()}
-                onNavigate={handleSelectPage}
-              />
-            )}
-            {activePage === "crm" && <CrmPage api={api} />}
-            {activePage === "documents" && <DocumentsPage api={api} />}
-            {activePage === "guidelines" && <GuidelinesPage api={api} />}
-            {activePage === "templates" && <TemplatesPage api={api} refreshTick={dispatchesTick} />}
-            {activePage === "clients" && <ClientsPage api={api} />}
-            {activePage === "settings" && (
-              <SettingsPage
-                api={api}
-                onDirtyChange={setSettingsDirty}
-                onSettingsChanged={(next) => {
-                  applyTheme(next.general.theme);
-                  void refreshStatus();
-                }}
-              />
-            )}
+            <Suspense fallback={<CardSkeleton rows={4} />}>
+              {activePage === "dashboard" && (
+                <DashboardPage
+                  api={api}
+                  status={status}
+                  qrDataUrl={qrDataUrl}
+                  auditTick={auditTick}
+                  onNavigate={handleSelectPage}
+                  onRefreshStatus={() => void refreshStatus()}
+                />
+              )}
+              {activePage === "copilot" && (
+                <CopilotPage
+                  api={api}
+                  refreshTick={draftsTick}
+                  onChanged={() => void refreshStatus()}
+                  onOpenConversation={(convId) => {
+                    setFocusedConversationId(convId);
+                    setActivePage("conversations");
+                  }}
+                />
+              )}
+              {activePage === "audit" && <AuditPage api={api} refreshTick={auditTick} />}
+              {activePage === "conversations" && (
+                <ConversationsPage
+                  api={api}
+                  refreshTick={conversationsTick}
+                  initialConversationId={focusedConversationId}
+                />
+              )}
+              {activePage === "cases" && (
+                <CasesPage
+                  api={api}
+                  onDraftCreated={() => void refreshStatus()}
+                  onNavigate={handleSelectPage}
+                />
+              )}
+              {activePage === "crm" && <CrmPage api={api} />}
+              {activePage === "documents" && <DocumentsPage api={api} />}
+              {activePage === "guidelines" && <GuidelinesPage api={api} />}
+              {activePage === "templates" && (
+                <TemplatesPage api={api} refreshTick={dispatchesTick} />
+              )}
+              {activePage === "clients" && <ClientsPage api={api} />}
+              {activePage === "settings" && (
+                <SettingsPage
+                  api={api}
+                  onDirtyChange={setSettingsDirty}
+                  onSettingsChanged={(next) => {
+                    applyTheme(next.general.theme);
+                    void refreshStatus();
+                  }}
+                />
+              )}
+            </Suspense>
           </div>
         </main>
       </div>

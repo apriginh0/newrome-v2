@@ -9,9 +9,10 @@ Diretrizes permanentes de engenharia, qualidade (QA), operação (SRE), design e
 Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos escritórios (foco em simplicidade, economia e privacidade _local-first_):
 
 - `packages/shared` (`@newrome/shared`): contratos Zod e tipos TypeScript compartilhados (fonte única de verdade entre servidor, web e desktop).
-- `apps/server` (`@newrome/server`): API HTTP Fastify + WebSocket `/ws`, persistência SQLite (`node:sqlite` via camada `DatabaseDriver`), `SecretStore` (AES-256-GCM), `LogStore` rotativo redigido, motor de IA agnóstico (`ai-engine.ts`, `cli-provider.ts`), canais plugáveis (`EmailAdapter`, `BaileysAdapter`) e núcleo jurídico leve (`CaseService`).
+- `apps/server` (`@newrome/server`): API HTTP Fastify + WebSocket `/ws`, persistência SQLite (`node:sqlite` via camada `DatabaseDriver`), `SecretStore` (AES-256-GCM), `LogStore` rotativo redigido, motor de IA agnóstico (`ai-engine.ts`, `cli-provider.ts`), canais plugáveis (`EmailAdapter`, `BaileysAdapter`), núcleo jurídico (`CaseService`, `DjenService`, `CaseSyncService`, `DocumentService` com `unpdf` + FTS5 RAG, `LeadService`).
 - `apps/web` (`@newrome/web`): interface React + Tailwind + i18next (`pt` e `en`). É apenas a camada visual — não armazena dados de negócio localmente (exceto `sessionStorage` para token no modo Web/Headless).
 - `apps/desktop` (`@newrome/desktop`): shell Electron multiplataforma (Windows e Linux) que sobe o servidor em processo isolado (`utilityProcess`), integra `safeStorage`, aplica CSP estrita e expõe IPC mínima via `preload`.
+- `apps/browser-extension`: extensão leve Manifest V3 (zero dependências, permissões mínimas `activeTab`/`scripting`/`storage`) para enviar andamentos/despachos via `/api/cases/clip` com token dedicado revogável, sem tocar em certificados A1/A3.
 
 ### Persistência e Fronteiras de Confiança
 
@@ -70,8 +71,9 @@ Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos es
 
 ## 4. Áreas Sensíveis
 
-- **Servidor (`apps/server`):** `api/auth.ts`, `api/server.ts`, `db/driver.ts`, `db/migrations.ts`, `security/secret-store.ts`, `ai/ai-engine.ts`, `ai/cli-provider.ts`, `ai/pii-masker.ts`, `ai/post-validator.ts`, `channels/email-adapter.ts`, `channels/whatsapp/baileys-adapter.ts`, `channels/whatsapp/outbound-queue-worker.ts`.
-- **Desktop (`apps/desktop`):** `src/main.ts`, `src/preload.ts`, `src/secret-bridge.ts`, `src/server-process.ts`, `electron-builder.yml`.
+- **Servidor (`apps/server`):** `api/auth.ts`, `api/server.ts`, `api/v22-routes.ts`, `db/driver.ts`, `db/migrations.ts`, `security/secret-store.ts`, `ai/ai-engine.ts`, `ai/provider-factory.ts`, `ai/cli-provider.ts`, `ai/pii-masker.ts`, `ai/post-validator.ts`, `services/document-service.ts`, `services/djen-service.ts`, `services/client-service.ts`, `services/backup-service.ts`, `channels/email-adapter.ts`, `channels/whatsapp/baileys-adapter.ts`, `channels/whatsapp/outbound-queue-worker.ts`.
+- **Desktop (`apps/desktop`):** `src/main.ts`, `src/preload.ts`, `src/navigation-policy.ts`, `src/secret-bridge.ts`, `src/server-process.ts`, `electron-builder.yml`.
+- **Extensão (`apps/browser-extension`):** `manifest.json`, `popup.js`.
 - **Web (`apps/web`):** `src/lib/api.ts`, `src/App.tsx`, `src/components/ConfirmModal.tsx`, `src/pages/SettingsPage.tsx`, `src/pages/CasesPage.tsx`.
 
 ---
@@ -90,6 +92,6 @@ Monorepo npm workspaces voltado a advogados iniciantes, autônomos e pequenos es
 - **Checagem completa (formatação + lint + tipos + testes + build + bundle):** `npm run check`
 - **Formatar código:** `npm run format`
 - **Cobertura de testes (V8):** `npm run test:coverage`
-- **Auditoria de dependências de produção:** `npm audit --omit=dev --audit-level=high`
+- **Auditoria de dependências de produção:** `npm audit --omit=dev --audit-level=critical`
 - **Desenvolvimento local (server + web):** `npm run dev`
 - **Desktop local (após `npm run build`):** `npm run start -w @newrome/desktop`

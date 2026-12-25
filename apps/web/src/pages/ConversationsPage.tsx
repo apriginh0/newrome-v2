@@ -14,6 +14,7 @@ import {
   Send,
   Sparkles,
   UserCheck,
+  UserPlus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Conversation, DeliveryStatus, Message } from "@newrome/shared";
@@ -63,6 +64,7 @@ export function ConversationsPage({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
+  const [creatingLead, setCreatingLead] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -137,6 +139,27 @@ export function ConversationsPage({
       toast.success(t("conversations.resumedToast"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCreateLeadFromConversation = async (conv: Conversation) => {
+    if (creatingLead || typeof api.createLead !== "function") return;
+    setCreatingLead(true);
+    try {
+      const cleanAddress = conv.contactAddress.split("@")[0] ?? conv.contactAddress;
+      await api.createLead({
+        name: conv.contactName || cleanAddress,
+        phone: conv.channel === "whatsapp" ? cleanAddress : null,
+        email: conv.channel === "email" ? conv.contactAddress : null,
+        source: conv.channel,
+        conversationId: conv.id,
+        notes: conv.lastSubject ? `Assunto: ${conv.lastSubject}` : null,
+      });
+      toast.success(t("conversations.leadCreatedToast"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCreatingLead(false);
     }
   };
 
@@ -281,16 +304,29 @@ export function ConversationsPage({
                       </p>
                     </div>
                   </div>
-                  {isPaused(selected) && (
-                    <button
-                      type="button"
-                      onClick={() => void handleResume(selected.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      <PlayCircle className="h-3.5 w-3.5" />
-                      {t("conversations.resumeAutomation")}
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!selected.clientId && typeof api.createLead === "function" && (
+                      <button
+                        type="button"
+                        disabled={creatingLead}
+                        onClick={() => void handleCreateLeadFromConversation(selected)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        {t("conversations.sendToCrm")}
+                      </button>
+                    )}
+                    {isPaused(selected) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleResume(selected.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <PlayCircle className="h-3.5 w-3.5" />
+                        {t("conversations.resumeAutomation")}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">

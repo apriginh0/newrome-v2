@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { KanbanSquare, Plus, Trash2, UserCheck } from "lucide-react";
+import { KanbanSquare, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Lead, LeadSource, LeadStage, LeadUrgency } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -29,7 +29,9 @@ export function CrmPage({ api }: { api: ApiClient }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null);
 
   const [name, setName] = useState("");
@@ -59,6 +61,7 @@ export function CrmPage({ api }: { api: ApiClient }) {
   }, [load]);
 
   const resetForm = () => {
+    setEditingId(null);
     setName("");
     setPhone("");
     setEmail("");
@@ -70,12 +73,25 @@ export function CrmPage({ api }: { api: ApiClient }) {
     setShowForm(false);
   };
 
-  const handleCreate = async () => {
+  const startEdit = (lead: Lead) => {
+    setEditingId(lead.id);
+    setName(lead.name);
+    setPhone(lead.phone ?? "");
+    setEmail(lead.email ?? "");
+    setArea(lead.area ?? "");
+    setSource(lead.source);
+    setUrgency(lead.urgency);
+    setEstimatedValue(lead.estimatedValueBrl !== null ? String(lead.estimatedValueBrl) : "");
+    setNotes(lead.notes ?? "");
+    setShowForm(true);
+  };
+
+  const handleSave = async () => {
     if (!name.trim() || saving) return;
     setSaving(true);
     try {
       const parsedVal = estimatedValue.trim() ? Number(estimatedValue.replace(",", ".")) : null;
-      await api.createLead({
+      const payload = {
         name: name.trim(),
         phone: phone.trim() || null,
         email: email.trim() || null,
@@ -84,7 +100,12 @@ export function CrmPage({ api }: { api: ApiClient }) {
         urgency,
         estimatedValueBrl: parsedVal !== null && Number.isFinite(parsedVal) ? parsedVal : null,
         notes: notes.trim() || null,
-      });
+      };
+      if (editingId) {
+        await api.updateLead(editingId, payload);
+      } else {
+        await api.createLead(payload);
+      }
       resetForm();
       toast.success(t("crm.savedToast"));
       await load();
@@ -105,12 +126,16 @@ export function CrmPage({ api }: { api: ApiClient }) {
   };
 
   const handleConvert = async (lead: Lead) => {
+    if (convertingId) return;
+    setConvertingId(lead.id);
     try {
       await api.convertLead(lead.id, { createInitialCase: true });
       toast.success(t("crm.convertedToast"));
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConvertingId(null);
     }
   };
 
@@ -139,7 +164,14 @@ export function CrmPage({ api }: { api: ApiClient }) {
           />
           <button
             type="button"
-            onClick={() => setShowForm((v) => !v)}
+            onClick={() => {
+              if (showForm && editingId) {
+                resetForm();
+                setShowForm(true);
+              } else {
+                setShowForm((v) => !v);
+              }
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700"
           >
             <Plus className="h-4 w-4" />
@@ -163,7 +195,9 @@ export function CrmPage({ api }: { api: ApiClient }) {
 
       {showForm && (
         <section className="space-y-3 rounded-2xl border border-brand-200 bg-white p-5 shadow-2xs dark:border-brand-900/60 dark:bg-slate-900">
-          <h2 className="text-base font-semibold">{t("crm.newLead")}</h2>
+          <h2 className="text-base font-semibold">
+            {editingId ? t("crm.editLead") : t("crm.newLead")}
+          </h2>
           <div className="grid gap-3 md:grid-cols-3">
             <input
               placeholder={t("crm.name")}
@@ -228,7 +262,7 @@ export function CrmPage({ api }: { api: ApiClient }) {
             <button
               type="button"
               disabled={saving}
-              onClick={() => void handleCreate()}
+              onClick={() => void handleSave()}
               className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {t("common.save")}
@@ -300,7 +334,7 @@ export function CrmPage({ api }: { api: ApiClient }) {
                       )}
                       <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
                         <select
-                          aria-label={`Stage ${lead.name}`}
+                          aria-label={t("crm.stageSelectLabel", { name: lead.name })}
                           className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
                           value={lead.stage}
                           onChange={(e) => void handleMoveStage(lead, e.target.value as LeadStage)}
@@ -315,13 +349,22 @@ export function CrmPage({ api }: { api: ApiClient }) {
                           {!lead.clientId && lead.stage !== "lost" && (
                             <button
                               type="button"
+                              disabled={convertingId === lead.id}
                               onClick={() => void handleConvert(lead)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                             >
                               <UserCheck className="h-3 w-3" />
                               {t("crm.convertBtn")}
                             </button>
                           )}
+                          <button
+                            type="button"
+                            aria-label={t("common.edit")}
+                            onClick={() => startEdit(lead)}
+                            className="rounded-lg p-1 text-slate-400 hover:text-brand-600"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
                           <button
                             type="button"
                             aria-label={t("common.delete")}

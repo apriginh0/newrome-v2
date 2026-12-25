@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Newspaper, RefreshCw, Send } from "lucide-react";
+import { Check, Newspaper, RefreshCw, Send } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DjenPublication } from "@newrome/shared";
 import { useToast } from "../../components/ToastProvider";
@@ -16,9 +16,12 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const [publications, setPublications] = useState<DjenPublication[]>([]);
+  const [filterMode, setFilterMode] = useState<"all" | "new">("all");
+  const [expanded, setExpanded] = useState(false);
   const [syncingDjen, setSyncingDjen] = useState(false);
   const [syncingBatch, setSyncingBatch] = useState(false);
   const [translatingId, setTranslatingId] = useState<string | null>(null);
+  const [markingId, setMarkingId] = useState<string | null>(null);
 
   const loadPublications = useCallback(async () => {
     if (typeof api.listDjenPublications !== "function") return;
@@ -57,7 +60,11 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
     try {
       const res = await api.syncDatajudBatch();
       toast.info(
-        `DataJud: ${res.synced}/${res.totalEligible} consultado(s), ${res.updated} atualizado(s).`,
+        t("cases.datajudBatchToast", {
+          synced: res.synced,
+          total: res.totalEligible,
+          updated: res.updated,
+        }),
       );
       onChanged();
     } catch (err) {
@@ -84,14 +91,56 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
     }
   };
 
+  const handleMarkReviewed = async (pub: DjenPublication) => {
+    if (markingId || typeof api.updateDjenPublicationStatus !== "function") return;
+    setMarkingId(pub.id);
+    try {
+      await api.updateDjenPublicationStatus(pub.id, "reviewed");
+      await loadPublications();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
   const locale = i18n.language.startsWith("en") ? "en-US" : "pt-BR";
+  const filtered =
+    filterMode === "new" ? publications.filter((p) => p.status === "new") : publications;
+  const visible = expanded ? filtered : filtered.slice(0, 4);
 
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold">
+        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
           <Newspaper className="h-4 w-4 text-brand-600 dark:text-brand-400" />
           <span>{t("cases.djenTitle")}</span>
+          {publications.length > 0 && (
+            <div className="ml-1 flex gap-1 text-[11px] font-medium">
+              <button
+                type="button"
+                onClick={() => setFilterMode("all")}
+                className={`rounded-md px-2 py-0.5 ${
+                  filterMode === "all"
+                    ? "bg-brand-600 text-white"
+                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                }`}
+              >
+                {t("cases.djenFilterAll")} ({publications.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode("new")}
+                className={`rounded-md px-2 py-0.5 ${
+                  filterMode === "new"
+                    ? "bg-brand-600 text-white"
+                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                }`}
+              >
+                {t("cases.djenFilterNew")} ({publications.filter((p) => p.status === "new").length})
+              </button>
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -115,11 +164,11 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
         </div>
       </div>
 
-      {publications.length === 0 ? (
+      {filtered.length === 0 ? (
         <p className="text-xs text-slate-500">{t("cases.djenEmpty")}</p>
       ) : (
         <div className="space-y-2">
-          {publications.slice(0, 4).map((pub) => (
+          {visible.map((pub) => (
             <div
               key={pub.id}
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/40"
@@ -140,17 +189,41 @@ export function DjenSyncPanel({ api, onChanged, onDraftCreated }: DjenSyncPanelP
                   {pub.summary}
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={translatingId === pub.id}
-                onClick={() => void handleTranslatePub(pub)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-              >
-                <Send className="h-3 w-3" />
-                {t("cases.djenSendCopilot")}
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {pub.status === "new" && (
+                  <button
+                    type="button"
+                    disabled={markingId === pub.id}
+                    onClick={() => void handleMarkReviewed(pub)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1.5 text-[11px] font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    <Check className="h-3 w-3" />
+                    {t("cases.djenMarkReviewed")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={translatingId === pub.id}
+                  onClick={() => void handleTranslatePub(pub)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  <Send className="h-3 w-3" />
+                  {t("cases.djenSendCopilot")}
+                </button>
+              </div>
             </div>
           ))}
+          {filtered.length > 4 && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
+            >
+              {expanded
+                ? t("cases.djenShowLess")
+                : t("cases.djenShowMore", { count: filtered.length })}
+            </button>
+          )}
         </div>
       )}
     </section>

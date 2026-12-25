@@ -207,6 +207,8 @@
     "manualReplyHint": "Sending a manual reply pauses automation for this conversation during the configured handoff window.",
     "replyQueued": "Reply queued for delivery.",
     "resumedToast": "Automation resumed for this conversation.",
+    "sendToCrm": "Create CRM Lead",
+    "leadCreatedToast": "CRM lead created successfully!",
     "emptyDescription": "Incoming WhatsApp and Email messages will appear here in real time.",
     "backToList": "Back to conversations",
     "loadOlder": "Load older messages",
@@ -389,7 +391,21 @@
     "datajudApiKey": "DataJud Public API Key (CNJ — optional)",
     "datajudHint": "Free public API key from CNJ DataJud Wiki to sync latest court movements for CNJ case numbers.",
     "oabNumber": "Bar / OAB Number (for DJEN radar)",
-    "oabState": "OAB State (2-letter UF)"
+    "oabState": "OAB State (2-letter UF)",
+    "maxOutputTokens": "Max output tokens per AI call",
+    "dailyCostLimitUsd": "Daily AI spend cap (USD — 0 = unlimited)",
+    "dailyCostHint": "Protects pay-per-token API keys. Does not block local Ollama or CLI subscriptions.",
+    "extensionSection": "Browser Extension (1-Click Clipper)",
+    "extensionHint": "Paste the URL and dedicated token below into the Chrome/Edge extension popup to clip court updates without any digital certificate.",
+    "extensionUrl": "Local server URL",
+    "extensionToken": "Dedicated extension token",
+    "extensionCopyUrl": "Copy URL",
+    "extensionCopyToken": "Copy Token",
+    "extensionRotateToken": "Rotate token",
+    "extensionCopiedToast": "Copied to clipboard.",
+    "extensionRotatedToast": "New extension token generated (previous token revoked).",
+    "backupImportedToast": "Backup imported: {{clients}} clients, {{guidelines}} guidelines, {{templates}} templates, {{cases}} cases, {{documents}} documents and {{leads}} leads.",
+    "retentionCleanedToast": "LGPD retention cleanup done: {{messages}} message(s) and {{audits}} audit log(s) removed."
   },
   "cases": {
     "title": "Cases & Deadlines",
@@ -439,7 +455,13 @@
     "djenTitle": "DJEN / Comunica PJe Radar (by OAB)",
     "djenSync": "Check DJEN (OAB)",
     "djenEmpty": "No DJEN publications imported yet. Configure your OAB/UF in Settings and click Check DJEN.",
-    "djenSendCopilot": "Translate → Copilot"
+    "djenSendCopilot": "Translate → Copilot",
+    "djenFilterNew": "New",
+    "djenFilterAll": "All",
+    "djenMarkReviewed": "Mark read",
+    "djenShowMore": "Show all ({{count}})",
+    "djenShowLess": "Show fewer",
+    "datajudBatchToast": "DataJud: {{synced}}/{{total}} checked, {{updated}} updated."
   },
   "crm": {
     "title": "Legal CRM (Lead Triage)",
@@ -471,6 +493,7 @@
       "lost": "Lost"
     },
     "convertBtn": "Convert to Client",
+    "stageSelectLabel": "Stage for {{name}}",
     "convertedToast": "Lead converted to client (and initial case created)!",
     "savedToast": "Lead saved.",
     "deletedToast": "Lead deleted.",
@@ -497,6 +520,8 @@
     "emptyDescription": "Upload PDFs, contracts, reference briefs or notes to query locally with FTS5 + AI.",
     "askTitle": "Ask Local Library (FTS5 RAG)",
     "askPlaceholder": "E.g. What is the termination fee clause? Which arguments did we use in the defense?",
+    "askFilterLabel": "Filter query by case or office library",
+    "fileTooLarge": "File exceeds the maximum 5 MB limit.",
     "askBtn": "Ask",
     "sourcesTitle": "Cited local sources:"
   }

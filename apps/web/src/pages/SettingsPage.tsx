@@ -182,6 +182,8 @@ export function SettingsPage({
           model: settings.ai.model,
           baseUrl: settings.ai.baseUrl,
           cliTool: settings.ai.cliTool ?? "antigravity",
+          maxOutputTokens: settings.ai.maxOutputTokens ?? 1024,
+          dailyCostLimitUsd: settings.ai.dailyCostLimitUsd ?? 5,
           piiMaskingEnabled: settings.ai.piiMaskingEnabled,
           ...(apiKey ? { apiKey } : {}),
         },
@@ -354,16 +356,30 @@ export function SettingsPage({
         aria-label={t("settings.title")}
         className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
       >
-        {TABS.map((tab) => {
+        {TABS.map((tab, idx) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              id={`settings-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`settings-panel-${tab.id}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  const next = TABS[(idx + 1) % TABS.length];
+                  if (next) setActiveTab(next.id);
+                } else if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  const prev = TABS[(idx - 1 + TABS.length) % TABS.length];
+                  if (prev) setActiveTab(prev.id);
+                }
+              }}
               className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
                 active
                   ? "bg-brand-600 text-white shadow-2xs"
@@ -377,66 +393,72 @@ export function SettingsPage({
         })}
       </div>
 
-      {activeTab === "ai" && (
-        <AiSettingsTab
-          api={api}
-          settings={settings}
-          setSettings={setSettings}
-          apiKey={apiKey}
-          setApiKey={setApiKey}
-          cliTools={cliTools}
-          onApplyPreset={applyAiPreset}
-        />
-      )}
+      <div
+        role="tabpanel"
+        id={`settings-panel-${activeTab}`}
+        aria-labelledby={`settings-tab-${activeTab}`}
+      >
+        {activeTab === "ai" && (
+          <AiSettingsTab
+            api={api}
+            settings={settings}
+            setSettings={setSettings}
+            apiKey={apiKey}
+            setApiKey={setApiKey}
+            cliTools={cliTools}
+            onApplyPreset={applyAiPreset}
+          />
+        )}
 
-      {activeTab === "email" && (
-        <EmailSettingsTab
-          api={api}
-          settings={settings}
-          setSettings={setSettings}
-          emailPassword={emailPassword}
-          setEmailPassword={setEmailPassword}
-          remotePin={remotePin}
-          setRemotePin={setRemotePin}
-          emailBlocklistText={emailBlocklistText}
-          setEmailBlocklistText={setEmailBlocklistText}
-          selectedEmailPresetId={selectedEmailPresetId}
-          onApplyEmailPreset={applyEmailPreset}
-        />
-      )}
+        {activeTab === "email" && (
+          <EmailSettingsTab
+            api={api}
+            settings={settings}
+            setSettings={setSettings}
+            emailPassword={emailPassword}
+            setEmailPassword={setEmailPassword}
+            remotePin={remotePin}
+            setRemotePin={setRemotePin}
+            emailBlocklistText={emailBlocklistText}
+            setEmailBlocklistText={setEmailBlocklistText}
+            selectedEmailPresetId={selectedEmailPresetId}
+            onApplyEmailPreset={applyEmailPreset}
+          />
+        )}
 
-      {activeTab === "whatsapp" && (
-        <WhatsAppSettingsTab
-          settings={settings}
-          setSettings={setSettings}
-          waBlocklistText={waBlocklistText}
-          setWaBlocklistText={setWaBlocklistText}
-        />
-      )}
+        {activeTab === "whatsapp" && (
+          <WhatsAppSettingsTab
+            settings={settings}
+            setSettings={setSettings}
+            waBlocklistText={waBlocklistText}
+            setWaBlocklistText={setWaBlocklistText}
+          />
+        )}
 
-      {activeTab === "security" && (
-        <SecuritySettingsTab
-          api={api}
-          settings={settings}
-          setSettings={setSettings}
-          datajudApiKey={datajudApiKey}
-          setDatajudApiKey={setDatajudApiKey}
-          backupPassword={backupPassword}
-          setBackupPassword={setBackupPassword}
-          includeHistoryBackup={includeHistoryBackup}
-          setIncludeHistoryBackup={setIncludeHistoryBackup}
-          onExportBackup={() => void handleExportBackup()}
-        />
-      )}
+        {activeTab === "security" && (
+          <SecuritySettingsTab
+            api={api}
+            settings={settings}
+            setSettings={setSettings}
+            datajudApiKey={datajudApiKey}
+            setDatajudApiKey={setDatajudApiKey}
+            backupPassword={backupPassword}
+            setBackupPassword={setBackupPassword}
+            includeHistoryBackup={includeHistoryBackup}
+            setIncludeHistoryBackup={setIncludeHistoryBackup}
+            onExportBackup={() => void handleExportBackup()}
+          />
+        )}
 
-      {activeTab === "diagnostics" && (
-        <DiagnosticsTab
-          diagLogs={diagLogs}
-          loadingDiag={loadingDiag}
-          onRefresh={() => void loadDiagnosticLogs()}
-          onExportDiagnostics={() => void handleExportDiagnostics()}
-        />
-      )}
+        {activeTab === "diagnostics" && (
+          <DiagnosticsTab
+            diagLogs={diagLogs}
+            loadingDiag={loadingDiag}
+            onRefresh={() => void loadDiagnosticLogs()}
+            onExportDiagnostics={() => void handleExportDiagnostics()}
+          />
+        )}
+      </div>
 
       {isDirty && (
         <div

@@ -207,6 +207,8 @@
     "manualReplyHint": "Responder manualmente pausa a automação nesta conversa pelo tempo configurado.",
     "replyQueued": "Resposta adicionada à fila de envio.",
     "resumedToast": "Automação retomada para esta conversa.",
+    "sendToCrm": "Criar Lead no CRM",
+    "leadCreatedToast": "Lead criado no CRM com sucesso!",
     "emptyDescription": "Mensagens recebidas por WhatsApp e E-mail aparecerão aqui em tempo real.",
     "backToList": "Voltar às conversas",
     "loadOlder": "Carregar mensagens anteriores",
@@ -389,7 +391,21 @@
     "datajudApiKey": "Chave pública DataJud (CNJ — opcional)",
     "datajudHint": "Solicite gratuitamente na Wiki do DataJud (CNJ) para sincronizar últimas movimentações de processos CNJ.",
     "oabNumber": "Número da OAB (para radar DJEN)",
-    "oabState": "UF da OAB (ex.: SP, RJ, MG)"
+    "oabState": "UF da OAB (ex.: SP, RJ, MG)",
+    "maxOutputTokens": "Máx. tokens por resposta de IA",
+    "dailyCostLimitUsd": "Teto diário de gasto IA (USD — 0 = livre)",
+    "dailyCostHint": "Protege chaves de API pagas por token. Não bloqueia Ollama local nem assinatura via CLI.",
+    "extensionSection": "Extensão de Navegador (Clipper 1 clique)",
+    "extensionHint": "Cole a URL e o token dedicado abaixo no popup da extensão Chrome/Edge para capturar andamentos do PJe/e-SAJ sem certificado digital.",
+    "extensionUrl": "URL do servidor local",
+    "extensionToken": "Token dedicado da extensão",
+    "extensionCopyUrl": "Copiar URL",
+    "extensionCopyToken": "Copiar Token",
+    "extensionRotateToken": "Gerar novo token",
+    "extensionCopiedToast": "Copiado para a área de transferência.",
+    "extensionRotatedToast": "Novo token da extensão gerado (o anterior foi revogado).",
+    "backupImportedToast": "Backup importado: {{clients}} clientes, {{guidelines}} orientações, {{templates}} templates, {{cases}} casos, {{documents}} documentos e {{leads}} leads.",
+    "retentionCleanedToast": "Limpeza LGPD concluída: {{messages}} mensagem(ns) e {{audits}} auditoria(s) removida(s)."
   },
   "cases": {
     "title": "Casos e Prazos",
@@ -439,7 +455,13 @@
     "djenTitle": "Radar DJEN / Comunica PJe (por OAB)",
     "djenSync": "Consultar DJEN (OAB)",
     "djenEmpty": "Nenhuma publicação DJEN importada ainda. Configure sua OAB/UF em Configurações e clique em Consultar DJEN.",
-    "djenSendCopilot": "Traduzir → Copiloto"
+    "djenSendCopilot": "Traduzir → Copiloto",
+    "djenFilterNew": "Novas",
+    "djenFilterAll": "Todas",
+    "djenMarkReviewed": "Marcar lida",
+    "djenShowMore": "Ver todas ({{count}})",
+    "djenShowLess": "Mostrar menos",
+    "datajudBatchToast": "DataJud: {{synced}}/{{total}} consultado(s), {{updated}} atualizado(s)."
   },
   "crm": {
     "title": "CRM Jurídico (Triagem de Leads)",
@@ -471,6 +493,7 @@
       "lost": "Descartado"
     },
     "convertBtn": "Converter em Cliente",
+    "stageSelectLabel": "Estágio de {{name}}",
     "convertedToast": "Lead convertido em cliente (e caso inicial criado)!",
     "savedToast": "Lead salvo.",
     "deletedToast": "Lead excluído.",
@@ -497,6 +520,8 @@
     "emptyDescription": "Suba PDFs, contratos, peças de referência ou anotações para pesquisar com IA 100% local via FTS5.",
     "askTitle": "Perguntar ao Acervo Local (RAG FTS5)",
     "askPlaceholder": "Ex.: Qual a cláusula de multa no contrato? Quais argumentos usamos na contestação?",
+    "askFilterLabel": "Filtrar consulta por caso ou biblioteca geral",
+    "fileTooLarge": "O arquivo excede o limite máximo de 5 MB.",
     "askBtn": "Perguntar",
     "sourcesTitle": "Fontes locais citadas:"
   }
