@@ -17,33 +17,39 @@
 | v2.0 GA    | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial      | Concluída | 93/93 passando   |
 | v2.1       | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor | Concluída | 100/100 passando |
 | Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)      | Concluída | 108/108 passando |
+| P3 + v2.2  | Modularização Settings + DJEN, Extensão MV3, Docs/RAG FTS5 e CRM     | Concluída | 115/115 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-- `npm run test:coverage`: **40 arquivos, 108/108 testes passando**
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.64% Stmts | 55.97% Branch | 59.23% Funcs | 68.32% Lines**
+- `npm run test:coverage`: **42 arquivos, 115/115 testes passando**
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **66.01% Stmts | 54.01% Branch | 58.16% Funcs | 67.73% Lines**
   - `apps/server/src/db`: **95.00% Stmts / 100% Funcs** (`driver.ts` 100%, `migrations.ts` 91.66%)
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
   - `apps/server/src/services/settings-service.ts`: **96.15% Stmts**
   - `apps/server/src/ai/pii-masker.ts`: **95.55% Stmts / 100% Lines**
   - `apps/server/src/ai/post-validator.ts`: **95.23% Stmts / 93.33% Branch**
-  - `packages/shared/src/schemas`: **92.95% Stmts**
+  - `packages/shared/src/schemas`: **93.40% Stmts** (`v22.ts` **95.00% Stmts / 100% Branch**)
   - `apps/server/src/services/conversation-service.ts`: **92.42% Stmts**
   - `apps/desktop/src/tray-support.ts`: **92.30% Stmts / 100% Funcs**
   - `apps/server/src/logging/log-store.ts`: **90.90% Stmts / 93.33% Lines**
   - `apps/server/src/ai/ai-engine.ts`: **90.62% Stmts / 91.20% Lines**
-  - `apps/server/src/services/backup-service.ts`: **90.00% Stmts**
   - `apps/server/src/services/guideline-service.ts`: **89.87% Stmts**
   - `apps/server/src/services/client-service.ts`: **89.65% Stmts / 91.97% Lines**
   - `apps/desktop/src/navigation-policy.ts`: **88.88% Stmts / 100% Branch**
   - `apps/server/src/services/csv-service.ts`: **87.30% Stmts**
+  - `apps/server/src/services/backup-service.ts`: **83.54% Stmts / 100% Funcs**
   - `apps/server/src/channels/email-filters.ts`: **83.14% Stmts**
   - `apps/server/src/security/secret-store.ts`: **82.19% Stmts / 94.11% Funcs**
-  - `apps/server/src/services/case-service.ts`: **79.21% Stmts / 82.24% Lines**
+  - `apps/server/src/services/case-service.ts`: **82.02% Stmts / 85.20% Lines**
+  - `apps/server/src/services/case-sync-service.ts`: **81.39% Stmts / 100% Funcs / 82.92% Lines**
+  - `apps/server/src/services/djen-service.ts`: **80.48% Stmts / 100% Funcs / 82.50% Lines**
+  - `apps/web/src/pages/cases/DjenSyncPanel.tsx`: **76.00% Stmts / 80.00% Funcs**
   - `apps/web/src/lib/format.ts`: **75.67% Stmts / 85.71% Lines**
+  - `apps/server/src/services/document-service.ts`: **67.91% Stmts / 70.40% Lines**
+  - `apps/server/src/services/lead-service.ts`: **66.07% Stmts / 69.81% Lines**
 
 ---
 
@@ -227,3 +233,24 @@
   - Checagem de segredos rastreados no Git + `npm audit --omit=dev --audit-level=critical` em `.github/workflows/ci.yml`.
   - `README.md` reestruturado começando pelo problema resolvido, links para os documentos fundacionais e aviso transparente do Windows SmartScreen para a fase piloto.
 - **Validação Final Brownfield:** `npm run check` e `npm run test:coverage` com **exit code 0** (**40/40 arquivos, 108/108 testes**, **66.64% Stmts / 68.32% Lines**).
+
+---
+
+## P3 + v2.2 — Modularização de Configurações e Suíte Jurídica Sem Certificado Digital
+
+- **P3 — Fatiamento de `SettingsPage.tsx` (`b445693`):**
+  - Extraídas 5 abas independentes em `apps/web/src/pages/settings/` (`AiSettingsTab`, `EmailSettingsTab`, `WhatsAppSettingsTab`, `SecuritySettingsTab`, `DiagnosticsTab`), reduzindo `SettingsPage.tsx` de 1.553 para ~350 linhas.
+- **Contratos & Persistência (`06f4678`):**
+  - Contratos Zod v2.2 em `packages/shared/src/schemas/v22.ts` + campos `oabNumber` e `oabState` em `GeneralSettingsSchema` (`APP_VERSION = "2.2.0"`).
+  - Migração `007_v22_legal_suite`: tabelas `djen_publications`, `case_documents`, `case_documents_fts` (FTS5 BM25 com `unicode61 remove_diacritics 2`) e `leads`, todas integradas ao Backup Criptografado (`backup-service.ts`).
+- **Captura Inteligente de Tribunais Sem Certificado Digital (`06f4678`):**
+  - **DJEN / Comunica PJe por OAB + UF (`djen-service.ts`):** consulta à API pública do Comunica PJe, deduplicação por chave estável, vínculo automático com casos CNJ cadastrados e tradução em 1 clique para rascunho na Fila do Copiloto (`POST /api/djen/publications/:id/translate`).
+  - **DataJud em Lote & Web Clipper (`case-sync-service.ts`):** sincronização em lote dos casos ativos (`POST /api/cases/sync-datajud-batch`) e endpoint `POST /api/cases/clip` para captura pontual.
+  - **Extensão de Navegador Manifest V3 (`apps/browser-extension/`):** `manifest.json`, `popup.html`, `popup.js` e `README.md` com zero dependências externas, permissões mínimas (`activeTab`, `scripting`, `storage`, `localhost`/`127.0.0.1`) e zero acesso a certificados A1/A3.
+- **Documentos Locais & RAG FTS5 (`document-service.ts`):**
+  - Upload/importação segura de `.pdf`/`.txt`/`.md`/`.csv`/`.json` (validação contra _path traversal_, bloqueio de executáveis, limite de 5 MB, checagem `%PDF-` e extrator local com suporte a `FlateDecode`), indexação FTS5 e pergunta contextual (`POST /api/documents/ask`) com citações de fontes e respeito total às travas de IA (`AI_FEATURES_ENABLED`, teto diário, PII masking e suporte a `agy`/`claude`/`codex` CLI).
+- **CRM Jurídico / Funil Kanban (`lead-service.ts`):**
+  - CRUD completo com estágios (`new`, `triage`, `meeting`, `proposal`, `won`, `lost`), urgência, origem, valor estimado e conversão atômica em 1 clique para Cliente + Caso inicial (`POST /api/leads/:id/convert`).
+- **Interface Web v2.2 + i18n (`pt`/`en`) + Testes:**
+  - Novas telas `CrmPage.tsx`, `DocumentsPage.tsx`, `cases/DjenSyncPanel.tsx` (em `CasesPage.tsx`), campos OAB/UF em `SecuritySettingsTab.tsx`, navegação em `Sidebar.tsx`/`App.tsx`, e suítes `v22-suite.test.ts` (backend + API) e `v22.test.tsx` (UI).
+- **Validação Final P3 + v2.2:** `npm run check` e `npm run test:coverage` com **exit code 0** (**42/42 arquivos, 115/115 testes**, **66.01% Stmts / 67.73% Lines**).

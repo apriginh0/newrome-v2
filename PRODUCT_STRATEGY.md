@@ -56,13 +56,13 @@ Ferramentas altamente especializadas ou com custo de infraestrutura/dados própr
    - **IA por Assinatura via CLI oficial** (`agy` / Antigravity CLI, `claude`, `codex`) + detecção automática local, complementando BYOK e Ollama.
    - **Casos / Processos (CNJ) + Agenda de Prazos/Lembretes informados:** entidade leve vinculada ao cliente, detecção automática de tribunal/alias DataJud, consulta opcional ao DataJud (CNJ) e lembretes manuais (sem prometer cálculo jurídico automático de prazo fatal).
    - **Tradutor de "Juridiquês" no Copiloto:** transforma movimentações técnicas em explicações humanas prontas para aprovação e envio via WhatsApp/E-mail.
-2. **v2.2 (Próximo ciclo):**
+2. **v2.2 (Implementado):**
    - **Captura inteligente sem armazenar Certificado Digital:**
-     - **DJEN / Comunica PJe por OAB + UF:** varredura diária automática das publicações oficiais do advogado (sem senha ou token A1/A3), já gerando rascunhos traduzidos no Copiloto.
-     - **Sincronização em lote via DataJud (CNJ):** atualização periódica automática dos casos públicos cadastrados.
-     - **Extensão leve de navegador (1 clique):** atalho pontual (_"Enviar para o NewRome"_) para quando o advogado já estiver autenticado no PJe / e-SAJ / eproc (ex.: segredo de justiça ou PDF de decisão), sem o NewRome jamais armazenar certificados digitais nem manter robôs frágeis contra CAPTCHAs.
-   - Upload/leitura de PDFs + **RAG local** sobre materiais de referência do próprio advogado.
-   - **CRM / Kanban leve** de triagem comercial integrado ao WhatsApp.
+     - **DJEN / Comunica PJe por OAB + UF:** varredura das publicações oficiais do advogado (sem senha ou token A1/A3), com deduplicação, vínculo automático ao caso CNJ e tradução em 1 clique para rascunho no Copiloto.
+     - **Sincronização em lote via DataJud (CNJ):** atualização em lote dos casos públicos cadastrados (`POST /api/cases/sync-datajud-batch`).
+     - **Extensão leve de navegador (Manifest V3, 1 clique):** atalho pontual (_"Enviar para o NewRome"_) em `apps/browser-extension/` para quando o advogado já estiver autenticado no PJe / e-SAJ / eproc (ex.: segredo de justiça ou texto de decisão), sem o NewRome jamais armazenar certificados digitais nem manter robôs frágeis contra CAPTCHAs.
+   - Upload/leitura segura de PDFs e documentos + **RAG local via SQLite FTS5 BM25** (_Lazy Retrieval_) sobre o acervo do próprio advogado.
+   - **CRM / Kanban leve** de triagem comercial integrado com conversão atômica em 1 clique para Cliente + Caso inicial.
 3. **v2.3 (Próximo ciclo):**
    - **Gerador enxuto de Minutas** (peças de referência + contexto do caso → exportação `.docx`).
 4. **v2.4+ (Horizonte comercial / VPS):**

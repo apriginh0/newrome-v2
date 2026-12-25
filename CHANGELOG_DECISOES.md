@@ -4,6 +4,14 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-24 — Modularização P3 e Suíte Jurídica v2.2 (DJEN, Extensão MV3, Docs/RAG Local e CRM)
+
+- **Fatiamento do _god file_ `SettingsPage.tsx` (P3):** dividido de 1.553 linhas em 5 subcomponentes focados por domínio (`apps/web/src/pages/settings/{AiSettingsTab,EmailSettingsTab,WhatsAppSettingsTab,SecuritySettingsTab,DiagnosticsTab}.tsx`), mantendo o orquestrador em ~350 linhas e facilitando manutenção sem regressão.
+- **RAG Local via SQLite FTS5 BM25 (_Lazy Retrieval_) em vez de banco vetorial:** para manter o app 100% local, leve e sem dependências nativas/GPU pesadas, os documentos do escritório (`case_documents` + `case_documents_fts`, `unicode61 remove_diacritics 2`) são indexados nativamente no SQLite e os trechos mais relevantes entram no prompt apenas quando o advogado faz uma pergunta (`POST /api/documents/ask`), reaproveitando o motor de IA configurado (incluindo `agy`/`claude`/`codex` CLI, mascaramento de PII, `AI_FEATURES_ENABLED` e teto diário).
+- **Extração de PDF zero-dependência (`document-service.ts`):** validação estrita de nome (anti path-traversal), bloqueio de executáveis, limite de 5 MB, checagem de _magic bytes_ `%PDF-` e extração local de texto/streams `FlateDecode` via `node:zlib` (sem instalar parsers pesados nem abrir vetores de código nativo).
+- **Captura de Tribunais Sem Certificado Digital:** adicionados **DJEN / Comunica PJe por OAB + UF** (`djen-service.ts`), **DataJud em lote** (`case-sync-service.ts`) e **Extensão de Navegador Manifest V3** (`apps/browser-extension/`, zero dependências, permissões mínimas `activeTab`/`scripting`/`storage` + `localhost`/`127.0.0.1`), preservando a regra inegociável de nunca tocar em certificados A1/A3.
+- **CRM Jurídico Leve com Conversão Atômica (`lead-service.ts`):** funil Kanban de 6 estágios (`new → triage → meeting → proposal → won / lost`) com conversão em 1 clique (`POST /api/leads/:id/convert`) que cria Cliente (ou reutiliza existente) + Caso CNJ opcional e marca o lead como ganho de forma consistente.
+
 ## 2026-12-24 — Alinhamento Brownfield (Auditoria B1 + Ondas P0→P2)
 
 - **Contexto:** Auditoria somente leitura sobre o repositório `newrome-v2` segundo o Guia Universal (`orientacao_final.md` — Trilho Brownfield + Núcleo Base + Módulos D, B e A).
