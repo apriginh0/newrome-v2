@@ -54,7 +54,7 @@ describe("CLI Subscription AI Provider", () => {
       const fakeAgy = path.join(tmpDir, "agy");
       fs.writeFileSync(fakeAgy, "#!/bin/sh\necho ok\n", { mode: 0o755 });
 
-      const tools = detectCliTools(tmpDir, "linux");
+      const tools = detectCliTools(tmpDir, process.platform);
       const antigravity = tools.find((t) => t.id === "antigravity");
       const claude = tools.find((t) => t.id === "claude");
       expect(antigravity?.available).toBe(true);
