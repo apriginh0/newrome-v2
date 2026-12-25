@@ -88,6 +88,38 @@ export function SecuritySettingsTab({
         </label>
       </div>
 
+      <div className="grid gap-4 md:grid-cols-2">
+        <label className="block space-y-1 text-sm">
+          <span>{t("settings.oabNumber")}</span>
+          <input
+            placeholder="123456"
+            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700"
+            value={settings.general.oabNumber ?? ""}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                general: { ...settings.general, oabNumber: e.target.value },
+              })
+            }
+          />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span>{t("settings.oabState")}</span>
+          <input
+            maxLength={2}
+            placeholder="SP"
+            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 uppercase dark:border-slate-700"
+            value={settings.general.oabState ?? ""}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                general: { ...settings.general, oabState: e.target.value.toUpperCase() },
+              })
+            }
+          />
+        </label>
+      </div>
+
       <label className="block space-y-1 text-sm">
         <span>
           {t("settings.datajudApiKey")}{" "}

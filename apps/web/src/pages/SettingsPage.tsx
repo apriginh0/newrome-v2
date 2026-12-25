@@ -229,6 +229,8 @@ export function SettingsPage({
           language: settings.general.language,
           theme: settings.general.theme,
           defaultCountryCode: settings.general.defaultCountryCode.toUpperCase().slice(0, 2),
+          oabNumber: settings.general.oabNumber ?? "",
+          oabState: (settings.general.oabState ?? "").toUpperCase().slice(0, 2),
           ...(datajudApiKey ? { datajudApiKey } : {}),
         },
       });

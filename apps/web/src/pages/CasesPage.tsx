@@ -27,6 +27,7 @@ import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
 import { formatCivilDate, isCivilDateOverdue } from "../lib/format";
+import { DjenSyncPanel } from "./cases/DjenSyncPanel";
 
 interface CasesPageProps {
   api: ApiClient;
@@ -317,6 +318,9 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
           </button>
         </div>
       )}
+
+      {/* DJEN / OAB Radar + DataJud Batch Sync */}
+      <DjenSyncPanel api={api} onChanged={() => void loadAll()} onDraftCreated={onDraftCreated} />
 
       {/* Upcoming deadlines strip */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">

@@ -2,7 +2,9 @@ import {
   BookOpen,
   Briefcase,
   FileText,
+  FolderSearch,
   Inbox,
+  KanbanSquare,
   LayoutDashboard,
   LogOut,
   MessageSquareText,
@@ -20,6 +22,8 @@ export type PageId =
   | "audit"
   | "conversations"
   | "cases"
+  | "crm"
+  | "documents"
   | "guidelines"
   | "templates"
   | "clients"
@@ -41,6 +45,8 @@ const ITEMS: Array<{ id: PageId; icon: typeof LayoutDashboard; labelKey: string 
   { id: "audit", icon: ShieldAlert, labelKey: "nav.audit" },
   { id: "conversations", icon: Inbox, labelKey: "nav.conversations" },
   { id: "cases", icon: Briefcase, labelKey: "nav.cases" },
+  { id: "crm", icon: KanbanSquare, labelKey: "nav.crm" },
+  { id: "documents", icon: FolderSearch, labelKey: "nav.documents" },
   { id: "guidelines", icon: BookOpen, labelKey: "nav.guidelines" },
   { id: "templates", icon: FileText, labelKey: "nav.templates" },
   { id: "clients", icon: Users, labelKey: "nav.clients" },

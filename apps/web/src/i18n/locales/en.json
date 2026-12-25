@@ -9,6 +9,8 @@
     "audit": "Simulation & Audit",
     "conversations": "Conversations",
     "cases": "Cases & Deadlines",
+    "crm": "CRM / Leads",
+    "documents": "Documents & RAG",
     "guidelines": "Guidelines",
     "templates": "Templates",
     "clients": "Clients",
@@ -385,7 +387,9 @@
     "cliNotFound": "Not found",
     "cliLoginHint": "Login:",
     "datajudApiKey": "DataJud Public API Key (CNJ — optional)",
-    "datajudHint": "Free public API key from CNJ DataJud Wiki to sync latest court movements for CNJ case numbers."
+    "datajudHint": "Free public API key from CNJ DataJud Wiki to sync latest court movements for CNJ case numbers.",
+    "oabNumber": "Bar / OAB Number (for DJEN radar)",
+    "oabState": "OAB State (2-letter UF)"
   },
   "cases": {
     "title": "Cases & Deadlines",
@@ -430,6 +434,70 @@
       "task": "Task"
     },
     "addReminder": "Add reminder",
-    "reminderSaved": "Reminder added."
+    "reminderSaved": "Reminder added.",
+    "syncBatchDatajud": "Sync DataJud (All)",
+    "djenTitle": "DJEN / Comunica PJe Radar (by OAB)",
+    "djenSync": "Check DJEN (OAB)",
+    "djenEmpty": "No DJEN publications imported yet. Configure your OAB/UF in Settings and click Check DJEN.",
+    "djenSendCopilot": "Translate → Copilot"
+  },
+  "crm": {
+    "title": "Legal CRM (Lead Triage)",
+    "newLead": "New Lead",
+    "editLead": "Edit Lead",
+    "name": "Contact name",
+    "phone": "Phone / WhatsApp",
+    "email": "Email",
+    "area": "Practice area (e.g., Labor, Family)",
+    "estimatedValue": "Estimated value (BRL)",
+    "notes": "Triage notes",
+    "source": {
+      "whatsapp": "WhatsApp",
+      "email": "Email",
+      "manual": "Manual",
+      "referral": "Referral"
+    },
+    "urgency": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "stages": {
+      "new": "New",
+      "triage": "Triage",
+      "meeting": "Meeting",
+      "proposal": "Proposal",
+      "won": "Won",
+      "lost": "Lost"
+    },
+    "convertBtn": "Convert to Client",
+    "convertedToast": "Lead converted to client (and initial case created)!",
+    "savedToast": "Lead saved.",
+    "deletedToast": "Lead deleted.",
+    "deleteConfirmTitle": "Delete lead?",
+    "deleteConfirmMessage": "This lead will be permanently removed from the triage funnel.",
+    "emptyTitle": "No leads in funnel",
+    "emptyDescription": "Track prospective contacts from WhatsApp/Email from initial triage to closed engagement."
+  },
+  "documents": {
+    "title": "Documents & Local RAG",
+    "uploadSection": "Add PDF or Office Reference",
+    "docTitle": "Document / brief / reference title",
+    "caseScope": "Link to case (optional — blank = office library)",
+    "officeLibrary": "General office library",
+    "tagsPlaceholder": "Comma-separated tags (e.g., retainer, family)",
+    "textPlaceholder": "Paste notes/text or choose a .pdf, .txt, .md, .csv file below...",
+    "selectFile": "Select file (.pdf, .txt, .md, .csv)",
+    "uploadBtn": "Save & Index",
+    "savedToast": "Document indexed in local RAG!",
+    "deletedToast": "Document removed.",
+    "deleteConfirmTitle": "Delete document?",
+    "deleteConfirmMessage": "This document will be removed from the local search index.",
+    "emptyTitle": "No local documents yet",
+    "emptyDescription": "Upload PDFs, contracts, reference briefs or notes to query locally with FTS5 + AI.",
+    "askTitle": "Ask Local Library (FTS5 RAG)",
+    "askPlaceholder": "E.g. What is the termination fee clause? Which arguments did we use in the defense?",
+    "askBtn": "Ask",
+    "sourcesTitle": "Cited local sources:"
   }
 }

@@ -13,7 +13,9 @@ import { CasesPage } from "./pages/CasesPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { ConversationsPage } from "./pages/ConversationsPage";
 import { CopilotPage } from "./pages/CopilotPage";
+import { CrmPage } from "./pages/CrmPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DocumentsPage } from "./pages/DocumentsPage";
 import { GuidelinesPage } from "./pages/GuidelinesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
@@ -305,6 +307,8 @@ function AppShell() {
                 onNavigate={handleSelectPage}
               />
             )}
+            {activePage === "crm" && <CrmPage api={api} />}
+            {activePage === "documents" && <DocumentsPage api={api} />}
             {activePage === "guidelines" && <GuidelinesPage api={api} />}
             {activePage === "templates" && <TemplatesPage api={api} refreshTick={dispatchesTick} />}
             {activePage === "clients" && <ClientsPage api={api} />}

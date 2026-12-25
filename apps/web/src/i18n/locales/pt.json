@@ -9,6 +9,8 @@
     "audit": "Simulação e Auditoria",
     "conversations": "Conversas",
     "cases": "Casos e Prazos",
+    "crm": "CRM / Leads",
+    "documents": "Documentos e RAG",
     "guidelines": "Orientações",
     "templates": "Templates",
     "clients": "Clientes",
@@ -385,7 +387,9 @@
     "cliNotFound": "Não encontrada",
     "cliLoginHint": "Login:",
     "datajudApiKey": "Chave pública DataJud (CNJ — opcional)",
-    "datajudHint": "Solicite gratuitamente na Wiki do DataJud (CNJ) para sincronizar últimas movimentações de processos CNJ."
+    "datajudHint": "Solicite gratuitamente na Wiki do DataJud (CNJ) para sincronizar últimas movimentações de processos CNJ.",
+    "oabNumber": "Número da OAB (para radar DJEN)",
+    "oabState": "UF da OAB (ex.: SP, RJ, MG)"
   },
   "cases": {
     "title": "Casos e Prazos",
@@ -430,6 +434,70 @@
       "task": "Tarefa"
     },
     "addReminder": "Adicionar lembrete",
-    "reminderSaved": "Lembrete adicionado."
+    "reminderSaved": "Lembrete adicionado.",
+    "syncBatchDatajud": "Sincronizar DataJud (Todos)",
+    "djenTitle": "Radar DJEN / Comunica PJe (por OAB)",
+    "djenSync": "Consultar DJEN (OAB)",
+    "djenEmpty": "Nenhuma publicação DJEN importada ainda. Configure sua OAB/UF em Configurações e clique em Consultar DJEN.",
+    "djenSendCopilot": "Traduzir → Copiloto"
+  },
+  "crm": {
+    "title": "CRM Jurídico (Triagem de Leads)",
+    "newLead": "Novo Lead",
+    "editLead": "Editar Lead",
+    "name": "Nome do contato",
+    "phone": "Telefone / WhatsApp",
+    "email": "E-mail",
+    "area": "Área de interesse (ex.: Trabalhista, Família)",
+    "estimatedValue": "Valor estimado (R$)",
+    "notes": "Resumo da triagem / observações",
+    "source": {
+      "whatsapp": "WhatsApp",
+      "email": "E-mail",
+      "manual": "Manual",
+      "referral": "Indicação"
+    },
+    "urgency": {
+      "low": "Baixa",
+      "medium": "Média",
+      "high": "Alta"
+    },
+    "stages": {
+      "new": "Novo",
+      "triage": "Triagem",
+      "meeting": "Reunião",
+      "proposal": "Proposta",
+      "won": "Fechado",
+      "lost": "Descartado"
+    },
+    "convertBtn": "Converter em Cliente",
+    "convertedToast": "Lead convertido em cliente (e caso inicial criado)!",
+    "savedToast": "Lead salvo.",
+    "deletedToast": "Lead excluído.",
+    "deleteConfirmTitle": "Excluir lead?",
+    "deleteConfirmMessage": "Este lead será removido do funil de triagem.",
+    "emptyTitle": "Nenhum lead no funil",
+    "emptyDescription": "Registre contatos interessados do WhatsApp/E-mail para acompanhar da triagem até o fechamento."
+  },
+  "documents": {
+    "title": "Documentos e RAG Local",
+    "uploadSection": "Adicionar PDF ou Referência do Escritório",
+    "docTitle": "Título do documento / peça / referência",
+    "caseScope": "Vincular ao caso (opcional — vazio = biblioteca geral)",
+    "officeLibrary": "Biblioteca geral do escritório",
+    "tagsPlaceholder": "Tags separadas por vírgula (ex.: honorarios, familia)",
+    "textPlaceholder": "Cole anotações/texto ou selecione um arquivo .pdf, .txt, .md, .csv abaixo...",
+    "selectFile": "Selecionar arquivo (.pdf, .txt, .md, .csv)",
+    "uploadBtn": "Salvar e Indexar",
+    "savedToast": "Documento indexado no RAG local!",
+    "deletedToast": "Documento removido.",
+    "deleteConfirmTitle": "Excluir documento?",
+    "deleteConfirmMessage": "O documento será removido da base local de consulta.",
+    "emptyTitle": "Acervo local vazio",
+    "emptyDescription": "Suba PDFs, contratos, peças de referência ou anotações para pesquisar com IA 100% local via FTS5.",
+    "askTitle": "Perguntar ao Acervo Local (RAG FTS5)",
+    "askPlaceholder": "Ex.: Qual a cláusula de multa no contrato? Quais argumentos usamos na contestação?",
+    "askBtn": "Perguntar",
+    "sourcesTitle": "Fontes locais citadas:"
   }
 }

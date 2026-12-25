@@ -2,24 +2,38 @@ import type {
   AIAuditLog,
   AIAuditSummary,
   AppSettings,
+  AskDocumentsRequest,
+  AskDocumentsResponse,
+  CaseDocument,
   CaseReminder,
   ChannelState,
   CliToolId,
   CliToolStatus,
   Client,
   Conversation,
+  ConvertLeadRequest,
+  ConvertLeadResponse,
+  CreateCaseDocument,
   CreateCaseReminder,
   CreateClient,
   CreateGuideline,
   CreateGuidelineEvalCase,
+  CreateLead,
   CreateLegalCase,
   CreateTemplate,
   CsvImportResult,
+  DatajudBatchSyncResult,
   DatajudSyncResult,
+  DjenPublication,
+  DjenPublicationStatus,
+  DjenSyncRequest,
+  DjenSyncResult,
   EncryptedBackupEnvelope,
   Guideline,
   GuidelineEvalCase,
   GuidelineEvalResult,
+  Lead,
+  LeadStage,
   LegalCase,
   LegalCaseStatus,
   Message,
@@ -33,6 +47,7 @@ import type {
   UpdateCaseReminder,
   UpdateClient,
   UpdateGuideline,
+  UpdateLead,
   UpdateLegalCase,
   UpdateSettings,
   UpdateTemplate,
@@ -304,6 +319,74 @@ export class ApiClient {
   }
   deleteCaseReminder(id: string): Promise<{ deleted: boolean }> {
     return this.request(`/api/reminders/${id}`, { method: "DELETE" });
+  }
+  syncDatajudBatch(): Promise<DatajudBatchSyncResult> {
+    return this.request("/api/cases/sync-datajud-batch", { method: "POST" });
+  }
+
+  // DJEN / Comunica PJe
+  listDjenPublications(status?: DjenPublicationStatus): Promise<DjenPublication[]> {
+    const qs = status ? `?status=${status}` : "";
+    return this.request(`/api/djen/publications${qs}`);
+  }
+  syncDjen(payload?: DjenSyncRequest): Promise<DjenSyncResult> {
+    return this.request("/api/djen/sync", { method: "POST", body: JSON.stringify(payload ?? {}) });
+  }
+  translateDjenPublication(
+    id: string,
+    payload?: { createCopilotDraft?: boolean; channel?: "email" | "whatsapp" },
+  ): Promise<{ translatedText: string; draftId: string | null }> {
+    return this.request(`/api/djen/publications/${id}/translate`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
+  }
+
+  // Documents & Local RAG
+  listDocuments(params?: {
+    caseId?: string;
+    libraryOnly?: boolean;
+    search?: string;
+  }): Promise<CaseDocument[]> {
+    const qs = new URLSearchParams();
+    if (params?.caseId) qs.set("caseId", params.caseId);
+    if (params?.libraryOnly) qs.set("libraryOnly", "true");
+    if (params?.search?.trim()) qs.set("search", params.search.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/documents${suffix}`);
+  }
+  createDocument(data: CreateCaseDocument): Promise<CaseDocument> {
+    return this.request("/api/documents", { method: "POST", body: JSON.stringify(data) });
+  }
+  deleteDocument(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/documents/${id}`, { method: "DELETE" });
+  }
+  askDocuments(payload: AskDocumentsRequest): Promise<AskDocumentsResponse> {
+    return this.request("/api/documents/ask", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  // CRM / Leads Kanban
+  listLeads(params?: { stage?: LeadStage; search?: string }): Promise<Lead[]> {
+    const qs = new URLSearchParams();
+    if (params?.stage) qs.set("stage", params.stage);
+    if (params?.search?.trim()) qs.set("search", params.search.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/leads${suffix}`);
+  }
+  createLead(data: CreateLead): Promise<Lead> {
+    return this.request("/api/leads", { method: "POST", body: JSON.stringify(data) });
+  }
+  updateLead(id: string, data: UpdateLead): Promise<Lead> {
+    return this.request(`/api/leads/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+  deleteLead(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/leads/${id}`, { method: "DELETE" });
+  }
+  convertLead(id: string, data?: ConvertLeadRequest): Promise<ConvertLeadResponse> {
+    return this.request(`/api/leads/${id}/convert`, {
+      method: "POST",
+      body: JSON.stringify(data ?? {}),
+    });
   }
   listDrafts(status?: PendingDraft["status"]): Promise<PendingDraft[]> {
     const qs = status ? `?status=${status}` : "";
