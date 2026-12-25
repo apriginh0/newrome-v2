@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "NewRome Clipper (PJe / e-SAJ / eproc)",
+  "version": "2.2.0",
+  "description": "Envia o andamento ou texto selecionado da aba aberta no tribunal direto para o NewRome local — sem tocar no seu certificado digital.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Enviar para o NewRome"
+  }
+}

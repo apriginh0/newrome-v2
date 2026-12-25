@@ -43,5 +43,11 @@ export default tseslint.config(
       "react-hooks/exhaustive-deps": "warn",
     },
   },
+  {
+    files: ["apps/browser-extension/**/*.js"],
+    languageOptions: {
+      globals: { ...globals.browser, chrome: "readonly" },
+    },
+  },
   prettier,
 );

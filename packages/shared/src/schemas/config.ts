@@ -97,6 +97,8 @@ export const GeneralSettingsSchema = z.object({
   theme: z.enum(["light", "dark", "system"]),
   defaultCountryCode: z.string().length(2),
   hasDatajudApiKey: z.boolean().optional(),
+  oabNumber: z.string().max(30).optional(),
+  oabState: z.string().max(2).optional(),
 });
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
 

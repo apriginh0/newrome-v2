@@ -10,6 +10,8 @@ interface BackupPayload {
   guideline_eval_cases: Record<string, unknown>[];
   legal_cases?: Record<string, unknown>[];
   case_reminders?: Record<string, unknown>[];
+  case_documents?: Record<string, unknown>[];
+  leads?: Record<string, unknown>[];
   configs: Record<string, unknown>[];
   conversations?: Record<string, unknown>[];
   messages?: Record<string, unknown>[];
@@ -36,6 +38,8 @@ export class BackupService {
       guideline_eval_cases: this.db.all("SELECT * FROM guideline_eval_cases"),
       legal_cases: this.db.all("SELECT * FROM legal_cases"),
       case_reminders: this.db.all("SELECT * FROM case_reminders"),
+      case_documents: this.db.all("SELECT * FROM case_documents"),
+      leads: this.db.all("SELECT * FROM leads"),
       configs: this.db.all("SELECT * FROM configs WHERE key NOT LIKE 'secret:%'"),
     };
 
@@ -319,6 +323,74 @@ export class BackupService {
           (rem["completed_at"] as string | null) ?? null,
           String(rem["created_at"]),
           String(rem["updated_at"]),
+        );
+      }
+
+      for (const doc of payload.case_documents ?? []) {
+        this.db.run(
+          `INSERT INTO case_documents
+           (id, case_id, client_id, title, filename, mime_type, size_bytes, extracted_text, tags_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             extracted_text = excluded.extracted_text,
+             tags_json = excluded.tags_json,
+             updated_at = excluded.updated_at`,
+          String(doc["id"]),
+          (doc["case_id"] as string | null) ?? null,
+          (doc["client_id"] as string | null) ?? null,
+          String(doc["title"]),
+          String(doc["filename"]),
+          String(doc["mime_type"] ?? "text/plain"),
+          Number(doc["size_bytes"] ?? 0),
+          String(doc["extracted_text"] ?? ""),
+          String(doc["tags_json"] ?? "[]"),
+          String(doc["created_at"]),
+          String(doc["updated_at"]),
+        );
+      }
+
+      if ((payload.case_documents?.length ?? 0) > 0) {
+        const hasDocFts = this.db.get<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'case_documents_fts'",
+        );
+        if (hasDocFts) {
+          this.db.run("DELETE FROM case_documents_fts");
+          this.db.run(`
+            INSERT INTO case_documents_fts (document_id, title, extracted_text, tags)
+            SELECT id, title, extracted_text, tags_json FROM case_documents
+          `);
+        }
+      }
+
+      for (const lead of payload.leads ?? []) {
+        this.db.run(
+          `INSERT INTO leads
+           (id, name, phone, email, source, area, stage, urgency, estimated_value_brl, notes, conversation_id, client_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             stage = excluded.stage,
+             urgency = excluded.urgency,
+             notes = excluded.notes,
+             client_id = excluded.client_id,
+             updated_at = excluded.updated_at`,
+          String(lead["id"]),
+          String(lead["name"]),
+          (lead["phone"] as string | null) ?? null,
+          (lead["email"] as string | null) ?? null,
+          String(lead["source"] ?? "manual"),
+          (lead["area"] as string | null) ?? null,
+          String(lead["stage"] ?? "new"),
+          String(lead["urgency"] ?? "medium"),
+          lead["estimated_value_brl"] === null || lead["estimated_value_brl"] === undefined
+            ? null
+            : Number(lead["estimated_value_brl"]),
+          (lead["notes"] as string | null) ?? null,
+          (lead["conversation_id"] as string | null) ?? null,
+          (lead["client_id"] as string | null) ?? null,
+          String(lead["created_at"]),
+          String(lead["updated_at"]),
         );
       }
 

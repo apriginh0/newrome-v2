@@ -274,6 +274,69 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_case_reminders_due ON case_reminders(completed, due_at ASC);
     `,
   },
+  {
+    version: 7,
+    name: "007_v22_legal_suite",
+    sql: `
+      CREATE TABLE IF NOT EXISTS djen_publications (
+        id TEXT PRIMARY KEY,
+        external_id TEXT NOT NULL UNIQUE,
+        cnj_number TEXT,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE SET NULL,
+        court TEXT,
+        publication_date TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        raw_text TEXT NOT NULL,
+        oab_number TEXT NOT NULL,
+        oab_state TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('new', 'reviewed', 'drafted')) DEFAULT 'new',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_djen_pub_date ON djen_publications(publication_date DESC);
+      CREATE INDEX IF NOT EXISTS idx_djen_pub_status ON djen_publications(status, publication_date DESC);
+
+      CREATE TABLE IF NOT EXISTS case_documents (
+        id TEXT PRIMARY KEY,
+        case_id TEXT REFERENCES legal_cases(id) ON DELETE CASCADE,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        extracted_text TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_case_documents_case ON case_documents(case_id, created_at DESC);
+
+      CREATE VIRTUAL TABLE IF NOT EXISTS case_documents_fts USING fts5(
+        document_id UNINDEXED,
+        title,
+        extracted_text,
+        tags,
+        tokenize = 'unicode61 remove_diacritics 2'
+      );
+
+      CREATE TABLE IF NOT EXISTS leads (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        phone TEXT,
+        email TEXT,
+        source TEXT NOT NULL CHECK(source IN ('whatsapp', 'email', 'manual', 'referral')) DEFAULT 'manual',
+        area TEXT,
+        stage TEXT NOT NULL CHECK(stage IN ('new', 'triage', 'meeting', 'proposal', 'won', 'lost')) DEFAULT 'new',
+        urgency TEXT NOT NULL CHECK(urgency IN ('low', 'medium', 'high')) DEFAULT 'medium',
+        estimated_value_brl REAL,
+        notes TEXT,
+        conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_leads_stage ON leads(stage, updated_at DESC);
+    `,
+  },
 ];
 
 function createPreMigrationBackup(

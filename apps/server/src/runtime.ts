@@ -5,6 +5,7 @@ import { registerCasesRoutes } from "./api/cases-routes.js";
 import { registerPhase2Routes } from "./api/phase2-routes.js";
 import { registerPhase3Routes } from "./api/phase3-routes.js";
 import { registerPhase4Routes } from "./api/phase4-routes.js";
+import { registerV22Routes } from "./api/v22-routes.js";
 import { createApp, type AppContext, type CreateAppOptions } from "./api/server.js";
 import { EmailAdapter, type ImapFactory, type SmtpFactory } from "./channels/email-adapter.js";
 import { AudioTranscriber } from "./channels/whatsapp/audio-transcriber.js";
@@ -14,7 +15,11 @@ import { formatMobileDraftNotification } from "./channels/whatsapp/mobile-approv
 import { OutboundQueueWorker } from "./channels/whatsapp/outbound-queue-worker.js";
 import { resolveAppPaths } from "./paths.js";
 import { CaseService } from "./services/case-service.js";
+import { CaseSyncService } from "./services/case-sync-service.js";
+import { DjenService } from "./services/djen-service.js";
+import { DocumentService } from "./services/document-service.js";
 import { EvalService } from "./services/eval-service.js";
+import { LeadService } from "./services/lead-service.js";
 import { OrchestratorService } from "./services/orchestrator-service.js";
 import { TemplateDispatchService } from "./services/template-dispatch-service.js";
 
@@ -22,6 +27,7 @@ export interface FullServerOptions extends CreateAppOptions {
   modelFactory?: ModelFactory;
   generateDecision?: GenerateDecisionFn;
   cliRunner?: CliCommandRunner;
+  fetchFn?: typeof fetch;
   imapFactory?: ImapFactory;
   smtpFactory?: SmtpFactory;
   socketFactory?: BaileysSocketFactory;
@@ -34,6 +40,10 @@ export interface FullServerContext extends AppContext {
   evalService: EvalService;
   orchestrator: OrchestratorService;
   caseService: CaseService;
+  caseSyncService: CaseSyncService;
+  djenService: DjenService;
+  documentService: DocumentService;
+  leadService: LeadService;
   templateDispatchService: TemplateDispatchService;
   emailAdapter: EmailAdapter;
   whatsappAdapter: BaileysAdapter;
@@ -50,6 +60,10 @@ export async function createFullServer(
     evalService: EvalService;
     orchestrator: OrchestratorService;
     caseService: CaseService;
+    caseSyncService: CaseSyncService;
+    djenService: DjenService;
+    documentService: DocumentService;
+    leadService: LeadService;
     templateDispatchService: TemplateDispatchService;
     emailAdapter: EmailAdapter;
     whatsappAdapter: BaileysAdapter;
@@ -79,7 +93,18 @@ export async function createFullServer(
         aiEngine,
         appCtx.conversationService,
         orchestrator,
+        options.fetchFn,
       );
+      const caseSyncService = new CaseSyncService(caseService);
+      const djenService = new DjenService(
+        appCtx.db,
+        appCtx.settingsService,
+        caseService,
+        aiEngine,
+        options.fetchFn,
+      );
+      const documentService = new DocumentService(appCtx.db, aiEngine);
+      const leadService = new LeadService(appCtx.db, appCtx.clientService, caseService);
       const templateDispatchService = new TemplateDispatchService(
         appCtx.db,
         appCtx.templateService,
@@ -239,6 +264,7 @@ export async function createFullServer(
       registerPhase3Routes(appCtx, { emailAdapter, templateDispatchService });
       registerPhase4Routes(appCtx, { whatsappAdapter, orchestrator });
       registerCasesRoutes(appCtx, { caseService });
+      registerV22Routes(appCtx, { djenService, caseSyncService, documentService, leadService });
 
       options.registerExtraRoutes?.(appCtx);
 
@@ -247,6 +273,10 @@ export async function createFullServer(
         evalService,
         orchestrator,
         caseService,
+        caseSyncService,
+        djenService,
+        documentService,
+        leadService,
         templateDispatchService,
         emailAdapter,
         whatsappAdapter,

@@ -104,6 +104,8 @@ export function createDefaultSettings(): PersistedSettings {
       language: "pt",
       theme: "system",
       defaultCountryCode: "BR",
+      oabNumber: "",
+      oabState: "",
     },
   };
 }
