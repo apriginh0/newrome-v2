@@ -35,6 +35,7 @@ export interface TelemetryClientOptions {
   appVersion: string;
   db: DatabaseDriver;
   fetchFn?: typeof fetch;
+  isEnabled?: () => boolean;
   dedupWindowMs?: number;
   heartbeatIntervalMs?: number;
 }
@@ -57,6 +58,7 @@ export class TelemetryClient {
   private readonly appVersion: string;
   private readonly installId: string;
   private readonly fetchFn: typeof fetch;
+  private readonly isEnabledFn: () => boolean;
   private readonly dedupWindowMs: number;
   private readonly heartbeatIntervalMs: number;
   private readonly recentErrorKeys = new Map<string, number>();
@@ -70,12 +72,17 @@ export class TelemetryClient {
     this.ingestToken = trimmedToken || null;
     this.appVersion = options.appVersion;
     this.fetchFn = options.fetchFn ?? fetch;
+    this.isEnabledFn = options.isEnabled ?? (() => true);
     this.dedupWindowMs = options.dedupWindowMs ?? DEFAULT_DEDUP_WINDOW_MS;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
     this.installId = this.getOrCreateInstallId(options.db);
   }
 
   get enabled(): boolean {
+    return this.endpointUrl !== null && this.ingestToken !== null && this.isEnabledFn();
+  }
+
+  get configured(): boolean {
     return this.endpointUrl !== null && this.ingestToken !== null;
   }
 
@@ -150,10 +157,11 @@ export class TelemetryClient {
   }
 
   startHeartbeat(getSnapshot: () => TelemetryHeartbeatPayload, bootDelayMs = 60_000): void {
-    if (!this.enabled) return;
+    if (!this.configured) return;
     this.stop();
 
     const emit = () => {
+      if (!this.enabled) return;
       void this.send({
         installId: this.installId,
         appVersion: this.appVersion,
@@ -182,7 +190,7 @@ export class TelemetryClient {
   }
 
   async send(event: TelemetryEvent): Promise<boolean> {
-    if (!this.endpointUrl || !this.ingestToken) return false;
+    if (!this.enabled || !this.endpointUrl || !this.ingestToken) return false;
     try {
       const response = await this.fetchFn(this.endpointUrl, {
         method: "POST",

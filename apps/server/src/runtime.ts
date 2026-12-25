@@ -291,11 +291,12 @@ export async function createFullServer(
         appVersion: APP_VERSION,
         db: appCtx.db,
         fetchFn: options.fetchFn,
+        isEnabled: () => appCtx.settingsService.getSettings().security.telemetryEnabled !== false,
       });
       const unsubTelemetry = appCtx.logStore.onLog((entry) =>
         telemetryClient.handleLogEntry(entry),
       );
-      if (telemetryClient.enabled) {
+      if (telemetryClient.configured) {
         telemetryClient.startHeartbeat(() => {
           const settings = appCtx.settingsService.getSettings();
           const backend = appCtx.secretStore.getBackendInfo();

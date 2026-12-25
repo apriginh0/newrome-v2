@@ -100,4 +100,41 @@ describe("TelemetryClient", () => {
     expect(c2.getInstallId()).toBe(c1.getInstallId());
     db.close();
   });
+
+  it("respeita em tempo real quando o usuário desliga a telemetria nas configurações", async () => {
+    const db = setupDb();
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true });
+    let userAllowed = false;
+    const client = new TelemetryClient({
+      endpointUrl: "https://newrome-telemetry.example.workers.dev/v1/telemetry",
+      ingestToken: "tok_test_123",
+      appVersion: "2.2.4",
+      db,
+      fetchFn,
+      isEnabled: () => userAllowed,
+    });
+
+    expect(client.configured).toBe(true);
+    expect(client.enabled).toBe(false);
+    const blocked = await client.send({
+      installId: client.getInstallId(),
+      appVersion: "2.2.4",
+      os: "linux",
+      eventType: "heartbeat",
+    });
+    expect(blocked).toBe(false);
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    userAllowed = true;
+    expect(client.enabled).toBe(true);
+    const sent = await client.send({
+      installId: client.getInstallId(),
+      appVersion: "2.2.4",
+      os: "linux",
+      eventType: "heartbeat",
+    });
+    expect(sent).toBe(true);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    db.close();
+  });
 });

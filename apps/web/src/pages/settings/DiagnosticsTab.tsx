@@ -1,8 +1,11 @@
 import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { AppSettings } from "@newrome/shared";
 import type { DiagnosticLogEntry } from "../../lib/api";
 
 interface DiagnosticsTabProps {
+  settings: AppSettings;
+  setSettings: (next: AppSettings) => void;
   diagLogs: DiagnosticLogEntry[];
   loadingDiag: boolean;
   onRefresh: () => void;
@@ -10,6 +13,8 @@ interface DiagnosticsTabProps {
 }
 
 export function DiagnosticsTab({
+  settings,
+  setSettings,
   diagLogs,
   loadingDiag,
   onRefresh,
@@ -44,6 +49,31 @@ export function DiagnosticsTab({
           </button>
         </div>
       </div>
+
+      <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm dark:border-slate-800 dark:bg-slate-800/40">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={settings.security.telemetryEnabled !== false}
+          onChange={(e) =>
+            setSettings({
+              ...settings,
+              security: {
+                ...settings.security,
+                telemetryEnabled: e.target.checked,
+              },
+            })
+          }
+        />
+        <span className="space-y-0.5">
+          <span className="block font-medium text-slate-800 dark:text-slate-100">
+            {t("settings.telemetryEnabledLabel")}
+          </span>
+          <span className="block text-xs text-slate-500 dark:text-slate-400">
+            {t("settings.telemetryEnabledHint")}
+          </span>
+        </span>
+      </label>
 
       <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-xs text-slate-200 dark:border-slate-800">
         {diagLogs.length === 0 ? (

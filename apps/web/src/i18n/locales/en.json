@@ -367,6 +367,8 @@
     "defaultCountryCode": "Default phone country (ISO-2)",
     "diagnosticsSection": "Diagnostics & Support",
     "diagnosticsPrivacyNote": "Automatically redacted logs: no passwords, API keys, or client message contents are ever included in the diagnostic bundle.",
+    "telemetryEnabledLabel": "Send anonymous technical error & health reports (pilot telemetry)",
+    "telemetryEnabledHint": "When enabled (and configured in the environment), sends only app version, OS, sanitized technical errors and a daily anonymous heartbeat. Never includes messages, clients, cases or passwords.",
     "exportDiagnostics": "Export Diagnostics (.json)",
     "diagnosticsExported": "Diagnostic bundle exported.",
     "tabs": {

@@ -1,4 +1,5 @@
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_EVENTS_PER_INSTALL_PER_HOUR = 60;
 const VALID_EVENT_TYPES = new Set(["error", "heartbeat", "diagnostic"]);
 const encoder = new TextEncoder();
 
@@ -109,6 +110,17 @@ async function handleIngest(request, env) {
   const errorCode = clampString(body.errorCode, 64);
   const message = clampString(body.message, 500);
   const payloadJson = sanitizePayload(body.payload);
+
+  // Simple D1-backed per-installation hourly rate limit to protect free quota from error loops
+  const recent = await env.DB.prepare(
+    `SELECT count(*) AS cnt FROM telemetry_events
+     WHERE install_id = ? AND created_at >= datetime('now', '-1 hour')`,
+  )
+    .bind(installId)
+    .first();
+  if (Number(recent?.cnt ?? 0) >= MAX_EVENTS_PER_INSTALL_PER_HOUR) {
+    return jsonResponse({ error: "Rate limit exceeded" }, 429);
+  }
 
   await env.DB.prepare(
     `INSERT INTO telemetry_events

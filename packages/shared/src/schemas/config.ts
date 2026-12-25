@@ -88,6 +88,7 @@ export type WhatsAppSettings = z.infer<typeof WhatsAppSettingsSchema>;
 
 export const SecuritySettingsSchema = z.object({
   retentionDays: z.number().int().min(1).max(3650),
+  telemetryEnabled: z.boolean().optional(),
   storageBackend: z.string(),
   storageSecure: z.boolean(),
   storageWarning: z.string().nullable(),
@@ -133,6 +134,7 @@ export const UpdateSettingsSchema = z.object({
   security: z
     .object({
       retentionDays: z.number().int().min(1).max(3650).optional(),
+      telemetryEnabled: z.boolean().optional(),
     })
     .optional(),
   general: GeneralSettingsSchema.omit({ hasDatajudApiKey: true })

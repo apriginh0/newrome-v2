@@ -367,6 +367,8 @@
     "defaultCountryCode": "País padrão p/ telefones (ISO-2)",
     "diagnosticsSection": "Diagnóstico e Suporte",
     "diagnosticsPrivacyNote": "Logs redigidos automaticamente: nenhuma senha, chave de API ou conteúdo de mensagens de clientes é incluído no pacote de diagnóstico.",
+    "telemetryEnabledLabel": "Enviar relatórios técnicos anônimos de erro e saúde (telemetria do piloto)",
+    "telemetryEnabledHint": "Quando ativo (e configurado no ambiente), envia apenas versão, sistema operacional, erros técnicos sanitizados e pulso diário anônimo. Nunca inclui mensagens, clientes, processos ou senhas.",
     "exportDiagnostics": "Exportar Diagnóstico (.json)",
     "diagnosticsExported": "Pacote de diagnóstico exportado.",
     "tabs": {

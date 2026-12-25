@@ -229,7 +229,10 @@ export function SettingsPage({
           mobileApprovalEnabled: settings.whatsapp.mobileApprovalEnabled,
           ownerPhone: settings.whatsapp.ownerPhone,
         },
-        security: { retentionDays: settings.security.retentionDays },
+        security: {
+          retentionDays: settings.security.retentionDays,
+          telemetryEnabled: settings.security.telemetryEnabled !== false,
+        },
         general: {
           language: settings.general.language,
           theme: settings.general.theme,
@@ -455,6 +458,8 @@ export function SettingsPage({
 
         {activeTab === "diagnostics" && (
           <DiagnosticsTab
+            settings={settings}
+            setSettings={setSettings}
             diagLogs={diagLogs}
             loadingDiag={loadingDiag}
             onRefresh={() => void loadDiagnosticLogs()}

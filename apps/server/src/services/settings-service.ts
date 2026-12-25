@@ -16,7 +16,7 @@ export const SECRET_NAMES = {
 type PersistedSettings = Omit<AppSettings, "ai" | "email" | "security" | "general"> & {
   ai: Omit<AppSettings["ai"], "hasApiKey">;
   email: Omit<AppSettings["email"], "hasPassword" | "hasRemoteTriggerPin">;
-  security: { retentionDays: number };
+  security: { retentionDays: number; telemetryEnabled: boolean };
   general: Omit<AppSettings["general"], "hasDatajudApiKey">;
 };
 
@@ -103,6 +103,7 @@ export function createDefaultSettings(): PersistedSettings {
     },
     security: {
       retentionDays: 90,
+      telemetryEnabled: true,
     },
     general: {
       language: "pt",
@@ -183,6 +184,7 @@ export class SettingsService {
       whatsapp: persisted.whatsapp,
       security: {
         retentionDays: persisted.security.retentionDays,
+        telemetryEnabled: persisted.security.telemetryEnabled,
         storageBackend: backendInfo.backend,
         storageSecure: backendInfo.secure,
         storageWarning: backendInfo.warning,
