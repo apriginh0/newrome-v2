@@ -35,15 +35,18 @@ import {
 } from "../services/csv-service.js";
 import { GuidelineService } from "../services/guideline-service.js";
 import { resolvePlanCapabilities } from "../services/plan-capabilities.js";
-import { SettingsService } from "../services/settings-service.js";
+import { SECRET_NAMES, SettingsService } from "../services/settings-service.js";
 import { TemplateService } from "../services/template-service.js";
 import {
   AuthRateLimiter,
   createSecurityPolicy,
   extractBearerToken,
   extractWsToken,
+  generateAuthToken,
   isAllowedHost,
   isAllowedOrigin,
+  isAllowedOriginForPath,
+  isExtensionOrigin,
   timingSafeTokenEqual,
   type SecurityPolicy,
 } from "./auth.js";
@@ -171,7 +174,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
         cb(null, true);
         return;
       }
-      cb(null, isAllowedOrigin(origin, securityPolicy));
+      // Browser extension origins are permitted here so preflight OPTIONS can reach onRequest,
+      // which restricts extension origins strictly to `/api/cases/clip`.
+      cb(null, isAllowedOrigin(origin, securityPolicy) || isExtensionOrigin(origin));
     },
     credentials: false,
     allowedHeaders: ["Authorization", "Content-Type"],
@@ -181,14 +186,19 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   await app.register(fastifyWebsocket);
 
   app.addHook("onRequest", async (req, reply) => {
+    const urlPath = req.url.split("?")[0] ?? req.url;
     if (!isAllowedHost(req.headers.host, securityPolicy)) {
       return reply.code(403).send({ error: "Forbidden host" });
     }
-    if (!isAllowedOrigin(req.headers.origin, securityPolicy)) {
+    if (!isAllowedOriginForPath(req.headers.origin, urlPath, securityPolicy)) {
       return reply.code(403).send({ error: "Forbidden origin" });
     }
 
-    const urlPath = req.url.split("?")[0] ?? req.url;
+    // Allow CORS preflight OPTIONS without Bearer auth (origin & host already validated above)
+    if (req.method === "OPTIONS") {
+      return;
+    }
+
     if (urlPath === "/health" || urlPath === "/ws" || !urlPath.startsWith("/api/")) {
       return;
     }
@@ -200,7 +210,16 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     }
 
     const token = extractBearerToken(req.headers.authorization);
-    if (!token || !timingSafeTokenEqual(token, securityPolicy.authToken)) {
+    const clipToken =
+      urlPath === "/api/cases/clip"
+        ? settingsService.getSecret(SECRET_NAMES.extensionClipToken)
+        : null;
+    const isMainTokenValid = Boolean(
+      token && timingSafeTokenEqual(token, securityPolicy.authToken),
+    );
+    const isClipTokenValid = Boolean(token && clipToken && timingSafeTokenEqual(token, clipToken));
+
+    if (!isMainTokenValid && !isClipTokenValid) {
       rateLimiter.recordFailure(clientIp);
       return reply.code(401).send({ error: "Unauthorized" });
     }
@@ -450,7 +469,33 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
     }
-    return settingsService.updateSettings(parsed.data);
+    try {
+      return settingsService.updateSettings(parsed.data);
+    } catch (error) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
+  });
+
+  // Browser Extension dedicated revocable token (works in both Desktop dynamic-port & Headless modes)
+  app.get("/api/extension/config", async () => {
+    let clipToken = settingsService.getSecret(SECRET_NAMES.extensionClipToken);
+    if (!clipToken) {
+      clipToken = generateAuthToken();
+      secretStore.set(SECRET_NAMES.extensionClipToken, clipToken);
+    }
+    return {
+      clipEndpoint: "/api/cases/clip",
+      token: clipToken,
+    };
+  });
+
+  app.post("/api/extension/token/rotate", async () => {
+    const clipToken = generateAuthToken();
+    secretStore.set(SECRET_NAMES.extensionClipToken, clipToken);
+    return {
+      clipEndpoint: "/api/cases/clip",
+      token: clipToken,
+    };
   });
 
   // Conversations (read + resume)

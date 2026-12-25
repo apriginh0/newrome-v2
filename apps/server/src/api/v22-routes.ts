@@ -119,13 +119,14 @@ export function registerV22Routes(
     });
   });
 
-  app.post("/api/documents", async (req, reply) => {
+  // 8 MB HTTP bodyLimit accommodates up to 5 MB binary PDFs encoded as Base64 JSON (~6.7 MB)
+  app.post("/api/documents", { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     const parsed = CreateCaseDocumentSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
     }
     try {
-      return reply.code(201).send(deps.documentService.create(parsed.data));
+      return reply.code(201).send(await deps.documentService.create(parsed.data));
     } catch (error) {
       return reply.code(400).send({ error: (error as Error).message });
     }

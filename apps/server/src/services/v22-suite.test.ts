@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validateAiBaseUrl } from "../ai/provider-factory.js";
 import { createFullServer, type FullServerContext } from "../runtime.js";
 import { extractTextFromPdfBuffer, sanitizeDocumentFilename } from "./document-service.js";
 
@@ -95,7 +96,7 @@ describe("v2.2 Backend Suite — DJEN por OAB, DataJud Batch, Clipper, PDF/RAG L
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("valida nomes de arquivos contra path traversal, executáveis e magic bytes de PDF", () => {
+  it("valida nomes de arquivos contra path traversal, executáveis e magic bytes de PDF", async () => {
     expect(sanitizeDocumentFilename("../../pasta/peticao.pdf")).toEqual({
       safeName: "peticao.pdf",
       extension: ".pdf",
@@ -105,13 +106,13 @@ describe("v2.2 Backend Suite — DJEN por OAB, DataJud Batch, Clipper, PDF/RAG L
     expect(() => sanitizeDocumentFilename("foto.png")).toThrow(/Unsupported/);
 
     const fakePdf = Buffer.from("NOT_A_PDF_HEADER", "utf8");
-    expect(() => extractTextFromPdfBuffer(fakePdf)).toThrow(/magic bytes/);
+    await expect(extractTextFromPdfBuffer(fakePdf)).rejects.toThrow(/magic bytes/);
 
     const validMinimalPdf = Buffer.from(
       "%PDF-1.4\n1 0 obj\n<<>>\nstream\nBT (Clausula 4: multa de 10 por cento) Tj ET\nendstream\nendobj\n%%EOF",
       "latin1",
     );
-    expect(extractTextFromPdfBuffer(validMinimalPdf)).toContain(
+    expect(await extractTextFromPdfBuffer(validMinimalPdf)).toContain(
       "Clausula 4: multa de 10 por cento",
     );
   });
@@ -287,5 +288,155 @@ describe("v2.2 Backend Suite — DJEN por OAB, DataJud Batch, Clipper, PDF/RAG L
     expect(convBody.lead.stage).toBe("won");
     expect(convBody.clientId).toBeTruthy();
     expect(convBody.caseId).toBeTruthy();
+  });
+
+  it("permite chrome-extension:// e token dedicado apenas em /api/cases/clip e bloqueia em outras rotas", async () => {
+    const extCfgRes = await ctx.app.inject({
+      method: "GET",
+      url: "/api/extension/config",
+      headers,
+    });
+    expect(extCfgRes.statusCode).toBe(200);
+    const { token: clipToken } = extCfgRes.json() as { token: string };
+    expect(clipToken.length).toBeGreaterThanOrEqual(32);
+
+    const extOrigin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+
+    // Preflight OPTIONS on /api/cases/clip succeeds for extension origin
+    const preflightRes = await ctx.app.inject({
+      method: "OPTIONS",
+      url: "/api/cases/clip",
+      headers: {
+        host: "127.0.0.1:3456",
+        origin: extOrigin,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization,content-type",
+      },
+    });
+    expect(preflightRes.statusCode).toBe(204);
+
+    // POST /api/cases/clip with dedicated clipToken + chrome-extension:// origin succeeds
+    const clipRes = await ctx.app.inject({
+      method: "POST",
+      url: "/api/cases/clip",
+      headers: {
+        host: "127.0.0.1:3456",
+        origin: extOrigin,
+        authorization: `Bearer ${clipToken}`,
+      },
+      payload: {
+        movementText: "Despacho capturado via extensão com token dedicado.",
+        createCopilotDraft: false,
+      },
+    });
+    expect(clipRes.statusCode).toBe(200);
+
+    // Same extension origin is strictly 403 on other routes (e.g., /api/clients)
+    const blockedOriginRes = await ctx.app.inject({
+      method: "GET",
+      url: "/api/clients",
+      headers: {
+        host: "127.0.0.1:3456",
+        origin: extOrigin,
+        authorization: `Bearer ${token}`,
+      },
+    });
+    expect(blockedOriginRes.statusCode).toBe(403);
+
+    // Dedicated clipToken cannot access other API routes even with valid host/no origin
+    const blockedTokenRes = await ctx.app.inject({
+      method: "GET",
+      url: "/api/clients",
+      headers: {
+        host: "127.0.0.1:3456",
+        authorization: `Bearer ${clipToken}`,
+      },
+    });
+    expect(blockedTokenRes.statusCode).toBe(401);
+
+    // Token rotation invalidates old clip token
+    const rotateRes = await ctx.app.inject({
+      method: "POST",
+      url: "/api/extension/token/rotate",
+      headers,
+    });
+    expect(rotateRes.statusCode).toBe(200);
+    const { token: newClipToken } = rotateRes.json() as { token: string };
+    expect(newClipToken).not.toBe(clipToken);
+
+    const oldTokenClip = await ctx.app.inject({
+      method: "POST",
+      url: "/api/cases/clip",
+      headers: {
+        host: "127.0.0.1:3456",
+        origin: extOrigin,
+        authorization: `Bearer ${clipToken}`,
+      },
+      payload: { movementText: "Token antigo deve falhar." },
+    });
+    expect(oldTokenClip.statusCode).toBe(401);
+  });
+
+  it("audita chamadas generatePlainText (RAG), bloqueia SSRF metadata, expurga documentos na LGPD e converte lead com telefone informal", async () => {
+    // 1. Audit log was recorded for previous RAG/Translator calls
+    const logs = ctx.aiEngine.listAuditLogs(50);
+    expect(logs.some((l) => l.reason.startsWith("[RAG]"))).toBe(true);
+
+    // 2. SSRF protection blocks cloud metadata always and private IPs in hosted tier
+    expect(() => validateAiBaseUrl("http://169.254.169.254/latest/meta-data")).toThrow(
+      /Blocked link-local or cloud metadata/,
+    );
+    expect(() => validateAiBaseUrl("http://metadata.google.internal/computeMetadata/v1")).toThrow(
+      /Blocked link-local or cloud metadata/,
+    );
+    expect(() =>
+      validateAiBaseUrl("http://127.0.0.1:11434/v1", { NEWROME_PLAN_TIER: "pro" }),
+    ).toThrow(/Private\/loopback AI base URL/);
+    expect(
+      validateAiBaseUrl("http://127.0.0.1:11434/v1", { NEWROME_PLAN_TIER: "self_hosted" }),
+    ).toBe("http://127.0.0.1:11434/v1");
+
+    // 3. Lead with informal phone converts cleanly without 400 error
+    const informalLead = ctx.leadService.create({
+      name: "Marcos Informal",
+      phone: "falar com secretaria ramal 42",
+      notes: "Indicacao",
+    });
+    const converted = ctx.leadService.convertToClient(informalLead.id, {
+      createInitialCase: true,
+    });
+    const createdClient = ctx.clientService.getById(converted.clientId);
+    expect(createdClient?.notes).toContain("falar com secretaria ramal 42");
+
+    // 4. LGPD dossier & full purge also cover case_documents + case_documents_fts + legal_cases + leads
+    const doc = await ctx.documentService.create({
+      title: "Petição Confidencial Marcos",
+      filename: "peticao-marcos.txt",
+      caseId: converted.caseId,
+      clientId: converted.clientId,
+      contentText: "Texto altamente sigiloso do processo de Marcos.",
+      tags: ["sigilo"],
+    });
+    const dossier = ctx.clientService.exportDossier(converted.clientId);
+    expect(dossier?.caseDocuments.length).toBe(1);
+    expect(dossier?.leads.length).toBe(1);
+
+    const purged = ctx.clientService.deleteAndPurgeHistory(converted.clientId);
+    expect(purged.deleted).toBe(true);
+    expect(purged.purgedDocuments).toBe(1);
+    expect(purged.purgedCases).toBe(1);
+    expect(purged.purgedLeads).toBe(1);
+    expect(ctx.documentService.getById(doc.id)).toBeNull();
+    const ftsLeft = ctx.db.all<{ document_id: string }>(
+      "SELECT document_id FROM case_documents_fts WHERE document_id = ?",
+      doc.id,
+    );
+    expect(ftsLeft).toHaveLength(0);
+
+    // 5. Periodic DJEN syncIfDue respects interval window
+    const firstAuto = await ctx.djenService.syncIfDue(12, new Date("2026-12-24T12:00:00Z"));
+    expect(firstAuto?.ok).toBe(true);
+    const secondAutoTooSoon = await ctx.djenService.syncIfDue(12, new Date("2026-12-24T15:00:00Z"));
+    expect(secondAutoTooSoon).toBeNull();
   });
 });

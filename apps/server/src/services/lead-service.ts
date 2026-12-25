@@ -178,12 +178,41 @@ export class LeadService {
         if (existing) {
           clientId = existing.id;
         } else {
-          const createdClient = this.clientService.create({
-            name: lead.name,
-            email: lead.email ?? "",
-            whatsapp: lead.phone ?? undefined,
-            notes: lead.notes ?? undefined,
-          });
+          // CRM phone notes may contain informal text (e.g. "11 98888-7777 falar c/ Maria").
+          // Try normalized phone first; if invalid for WhatsApp E.164, preserve it in client notes
+          // instead of failing conversion with HTTP 400.
+          let createdClient;
+          try {
+            createdClient = this.clientService.create({
+              name: lead.name,
+              email: lead.email ?? "",
+              whatsapp: lead.phone ?? undefined,
+              notes: lead.notes ?? undefined,
+            });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (!lead.phone || !msg.includes("Invalid WhatsApp phone number")) {
+              throw err;
+            }
+            const digitsOnly = lead.phone.replace(/[^\d+]/g, "");
+            try {
+              createdClient = this.clientService.create({
+                name: lead.name,
+                email: lead.email ?? "",
+                whatsapp: digitsOnly || undefined,
+                notes: lead.notes ?? undefined,
+              });
+            } catch {
+              const fallbackNotes = [lead.notes, `Telefone anotado no CRM: ${lead.phone}`]
+                .filter(Boolean)
+                .join("\n");
+              createdClient = this.clientService.create({
+                name: lead.name,
+                email: lead.email ?? "",
+                notes: fallbackNotes,
+              });
+            }
+          }
           clientId = createdClient.id;
         }
       }

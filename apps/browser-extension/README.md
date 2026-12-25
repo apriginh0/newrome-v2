@@ -10,4 +10,5 @@ Atalho leve de 1 clique para enviar andamentos ou despachos diretamente da aba a
 1. Abra `chrome://extensions` (ou `edge://extensions`).
 2. Ative o **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação** e selecione a pasta `apps/browser-extension`.
-4. Ao abrir um processo no tribunal, clique no ícone da extensão, informe o token do servidor NewRome uma única vez e clique em **Enviar para o NewRome**.
+4. No NewRome v2, abra **Configurações → Segurança e Backup → Extensão de Navegador (1 clique)** para copiar a **URL do servidor** (porta atual, inclusive no modo Desktop) e o **Token dedicado da extensão** (revogável).
+5. Ao abrir um processo no tribunal, clique no ícone da extensão, cole a URL e o token dedicado uma única vez e clique em **Enviar para o NewRome**.

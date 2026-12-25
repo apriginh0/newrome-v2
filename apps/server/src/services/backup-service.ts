@@ -11,6 +11,7 @@ interface BackupPayload {
   legal_cases?: Record<string, unknown>[];
   case_reminders?: Record<string, unknown>[];
   case_documents?: Record<string, unknown>[];
+  djen_publications?: Record<string, unknown>[];
   leads?: Record<string, unknown>[];
   configs: Record<string, unknown>[];
   conversations?: Record<string, unknown>[];
@@ -39,6 +40,7 @@ export class BackupService {
       legal_cases: this.db.all("SELECT * FROM legal_cases"),
       case_reminders: this.db.all("SELECT * FROM case_reminders"),
       case_documents: this.db.all("SELECT * FROM case_documents"),
+      djen_publications: this.db.all("SELECT * FROM djen_publications"),
       leads: this.db.all("SELECT * FROM leads"),
       configs: this.db.all("SELECT * FROM configs WHERE key NOT LIKE 'secret:%'"),
     };
@@ -92,6 +94,10 @@ export class BackupService {
     evalCases: number;
     conversations: number;
     messages: number;
+    cases: number;
+    documents: number;
+    leads: number;
+    djenPublications: number;
   } {
     const salt = Buffer.from(envelope.saltB64, "base64");
     const iv = Buffer.from(envelope.ivB64, "base64");
@@ -356,11 +362,55 @@ export class BackupService {
         );
         if (hasDocFts) {
           this.db.run("DELETE FROM case_documents_fts");
-          this.db.run(`
-            INSERT INTO case_documents_fts (document_id, title, extracted_text, tags)
-            SELECT id, title, extracted_text, tags_json FROM case_documents
-          `);
+          const allDocs = this.db.all<{
+            id: string;
+            title: string;
+            extracted_text: string;
+            tags_json: string;
+          }>("SELECT id, title, extracted_text, tags_json FROM case_documents");
+          for (const d of allDocs) {
+            let tagText = "";
+            try {
+              const parsedTags = JSON.parse(d.tags_json) as unknown;
+              if (Array.isArray(parsedTags)) {
+                tagText = parsedTags.map(String).join(" ");
+              }
+            } catch {
+              tagText = "";
+            }
+            this.db.run(
+              `INSERT INTO case_documents_fts (document_id, title, extracted_text, tags)
+               VALUES (?, ?, ?, ?)`,
+              d.id,
+              d.title,
+              d.extracted_text,
+              tagText,
+            );
+          }
         }
+      }
+
+      for (const pub of payload.djen_publications ?? []) {
+        this.db.run(
+          `INSERT INTO djen_publications
+           (id, external_id, cnj_number, case_id, court, publication_date, summary, raw_text, oab_number, oab_state, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(external_id) DO UPDATE SET
+             case_id = COALESCE(excluded.case_id, djen_publications.case_id),
+             status = excluded.status`,
+          String(pub["id"]),
+          String(pub["external_id"]),
+          (pub["cnj_number"] as string | null) ?? null,
+          (pub["case_id"] as string | null) ?? null,
+          (pub["court"] as string | null) ?? null,
+          String(pub["publication_date"]),
+          String(pub["summary"]),
+          String(pub["raw_text"]),
+          String(pub["oab_number"]),
+          String(pub["oab_state"]),
+          String(pub["status"] ?? "new"),
+          String(pub["created_at"]),
+        );
       }
 
       for (const lead of payload.leads ?? []) {
@@ -408,6 +458,10 @@ export class BackupService {
       evalCases: payload.guideline_eval_cases?.length ?? 0,
       conversations: payload.conversations?.length ?? 0,
       messages: payload.messages?.length ?? 0,
+      cases: payload.legal_cases?.length ?? 0,
+      documents: payload.case_documents?.length ?? 0,
+      leads: payload.leads?.length ?? 0,
+      djenPublications: payload.djen_publications?.length ?? 0,
     };
   }
 

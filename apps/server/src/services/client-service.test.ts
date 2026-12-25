@@ -87,7 +87,14 @@ describe("ClientService", () => {
     expect(dossier?.conversations[0]?.messages).toHaveLength(1);
 
     const purged = service.deleteAndPurgeHistory(rs.id);
-    expect(purged).toEqual({ deleted: true, purgedConversations: 1, purgedMessages: 1 });
+    expect(purged).toEqual({
+      deleted: true,
+      purgedConversations: 1,
+      purgedMessages: 1,
+      purgedCases: 0,
+      purgedDocuments: 0,
+      purgedLeads: 0,
+    });
     expect(service.getById(rs.id)).toBeNull();
     expect(db.get("SELECT * FROM conversations WHERE id = 'conv-lgpd'")).toBeUndefined();
     expect(db.get("SELECT * FROM messages WHERE id = 'msg-lgpd'")).toBeUndefined();

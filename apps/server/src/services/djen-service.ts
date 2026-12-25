@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { nanoid } from "nanoid";
 import type {
   ChannelType,
@@ -174,10 +175,12 @@ export class DjenService {
         const rawText = (item.texto ?? "").trim();
         if (!rawText) continue;
 
-        const externalId = String(
-          item.id ??
-            `${rawOab}-${rawUf}-${item.data_disponibilizacao ?? ""}-${rawText.slice(0, 40)}`,
-        );
+        const contentHash = crypto
+          .createHash("sha256")
+          .update(`${rawOab}|${rawUf}|${item.data_disponibilizacao ?? ""}|${rawText}`)
+          .digest("hex")
+          .slice(0, 24);
+        const externalId = String(item.id ?? `sha256-${contentHash}`);
 
         let normalizedCnj: string | null = null;
         const cnjCandidate = item.numeroprocessocommascara ?? item.numero_processo;
@@ -279,6 +282,7 @@ export class DjenService {
       const aiText = await this.aiEngine.generatePlainText(
         system,
         `Publicação (${pub.court ?? "DJEN"} - ${pub.publicationDate}):\n${pub.rawText.slice(0, 3500)}`,
+        { source: "djen", checkPiiLeak: true },
       );
       translatedText = aiText.trim() || pub.summary;
     } catch {
@@ -287,5 +291,46 @@ export class DjenService {
 
     this.updateStatus(pub.id, "reviewed");
     return { translatedText, draftId: null };
+  }
+
+  /**
+   * Lightweight periodic check: syncs DJEN only if OAB+UF are configured and at least
+   * `intervalHours` have elapsed since the last automatic sync (persisted in `configs`).
+   */
+  async syncIfDue(intervalHours = 12, now = new Date()): Promise<DjenSyncResult | null> {
+    const general = this.settingsService.getSettings().general;
+    const rawOab = (general.oabNumber ?? "").replace(/\D+/g, "");
+    const rawUf = (general.oabState ?? "").trim().toUpperCase();
+    if (!rawOab || rawUf.length !== 2) {
+      return null;
+    }
+
+    const row = this.db.get<{ value_json: string }>(
+      "SELECT value_json FROM configs WHERE key = 'djen_last_auto_sync'",
+    );
+    if (row) {
+      try {
+        const parsed = JSON.parse(row.value_json) as { at?: string };
+        if (parsed.at) {
+          const elapsedMs = now.getTime() - new Date(parsed.at).getTime();
+          if (Number.isFinite(elapsedMs) && elapsedMs < intervalHours * 3_600_000) {
+            return null;
+          }
+        }
+      } catch {
+        // ignore corrupted timestamp
+      }
+    }
+
+    const result = await this.syncByOab({ daysBack: 3 });
+    if (result.ok) {
+      this.db.run(
+        `INSERT INTO configs (key, value_json, updated_at) VALUES ('djen_last_auto_sync', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+        JSON.stringify({ at: now.toISOString(), inserted: result.inserted }),
+        now.toISOString(),
+      );
+    }
+    return result;
   }
 }

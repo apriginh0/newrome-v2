@@ -1,6 +1,8 @@
 import path from "node:path";
+import { promisify } from "node:util";
 import zlib from "node:zlib";
 import { nanoid } from "nanoid";
+import { extractText as extractPdfTextWithUnpdf } from "unpdf";
 import type {
   AskDocumentsRequest,
   AskDocumentsResponse,
@@ -11,7 +13,12 @@ import type { AIEngine } from "../ai/ai-engine.js";
 import type { DatabaseDriver } from "../db/driver.js";
 import { buildSafeFtsQuery } from "./guideline-service.js";
 
+const inflateAsync = promisify(zlib.inflate);
+
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_SINGLE_STREAM_INFLATED_BYTES = 10 * 1024 * 1024; // 10 MB anti-decompression-bomb cap
+const MAX_TOTAL_INFLATED_BYTES = 20 * 1024 * 1024; // 20 MB cumulative cap per PDF
+const MAX_FALLBACK_STREAMS = 200;
 const ALLOWED_EXTENSIONS = new Set([".pdf", ".txt", ".md", ".csv", ".json"]);
 const FORBIDDEN_EXTENSIONS = new Set([
   ".exe",
@@ -128,34 +135,63 @@ function extractTextOperators(content: string): string[] {
 }
 
 /**
- * Lightweight zero-dependency PDF text extractor (handles plain & FlateDecode streams).
- * Validates `%PDF-` magic bytes first; scanned image-only PDFs gracefully fall back to manual notes.
+ * Hardened async fallback extractor for minimal/non-standard PDFs where pdf.js cannot build a
+ * cross-reference table. Protects against FlateDecode decompression bombs via `maxOutputLength`
+ * and cumulative byte/stream caps.
  */
-export function extractTextFromPdfBuffer(buffer: Buffer): string {
+async function extractTextFromPdfStreamsFallback(buffer: Buffer): Promise<string> {
+  const latin = buffer.toString("latin1");
+  const collected: string[] = [...extractTextOperators(latin)];
+
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let match: RegExpExecArray | null;
+  let streamCount = 0;
+  let totalInflatedBytes = 0;
+
+  while ((match = streamRegex.exec(latin)) !== null && streamCount < MAX_FALLBACK_STREAMS) {
+    const rawStream = match[1];
+    if (!rawStream) continue;
+    streamCount += 1;
+    const remainingBudget = MAX_TOTAL_INFLATED_BYTES - totalInflatedBytes;
+    if (remainingBudget <= 0) break;
+
+    const streamBuf = Buffer.from(rawStream, "latin1");
+    try {
+      const inflated = await inflateAsync(streamBuf, {
+        maxOutputLength: Math.min(MAX_SINGLE_STREAM_INFLATED_BYTES, remainingBudget),
+      });
+      totalInflatedBytes += inflated.length;
+      collected.push(...extractTextOperators(inflated.toString("latin1")));
+    } catch {
+      // stream may not be FlateDecode (e.g. JPEG image) or exceeded decompression cap — safely ignore
+    }
+  }
+
+  return collected.join(" ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Extracts text from PDF buffers using `unpdf` (serverless pdf.js — handles real court PDFs
+ * from PJe, e-SAJ, Word/LibreOffice including CIDFonts & ToUnicode CMaps), with a hardened
+ * async stream fallback for minimal PDFs. Validates `%PDF-` magic bytes first.
+ */
+export async function extractTextFromPdfBuffer(buffer: Buffer): Promise<string> {
   const header = buffer.subarray(0, 5).toString("ascii");
   if (header !== "%PDF-") {
     throw new Error("Invalid PDF file: missing %PDF- magic bytes");
   }
 
-  const latin = buffer.toString("latin1");
-  const collected: string[] = [...extractTextOperators(latin)];
-
-  // Attempt to inflate compressed FlateDecode streams
-  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
-  let match: RegExpExecArray | null;
-  while ((match = streamRegex.exec(latin)) !== null) {
-    const rawStream = match[1];
-    if (!rawStream) continue;
-    const streamBuf = Buffer.from(rawStream, "latin1");
-    try {
-      const inflated = zlib.inflateSync(streamBuf).toString("latin1");
-      collected.push(...extractTextOperators(inflated));
-    } catch {
-      // stream may not be FlateDecode (e.g. JPEG image) — safely ignore
+  try {
+    const res = await extractPdfTextWithUnpdf(new Uint8Array(buffer), { mergePages: true });
+    const text = res.text.replace(/\s+/g, " ").trim();
+    if (text) {
+      return text;
     }
+  } catch {
+    // Fall back to hardened stream scanner for minimal or slightly malformed PDFs
   }
 
-  return collected.join(" ").replace(/\s+/g, " ").trim();
+  return extractTextFromPdfStreamsFallback(buffer);
 }
 
 export class DocumentService {
@@ -220,7 +256,7 @@ export class DocumentService {
     return { ...mapDocument(row), extractedText: row.extracted_text };
   }
 
-  create(input: CreateCaseDocument): CaseDocument {
+  async create(input: CreateCaseDocument): Promise<CaseDocument> {
     const { safeName, extension } = sanitizeDocumentFilename(input.filename);
 
     let extractedText = (input.contentText ?? "").trim();
@@ -239,7 +275,7 @@ export class DocumentService {
       sizeBytes = buffer.length;
       if (extension === ".pdf") {
         mimeType = "application/pdf";
-        const fromPdf = extractTextFromPdfBuffer(buffer);
+        const fromPdf = await extractTextFromPdfBuffer(buffer);
         extractedText = [extractedText, fromPdf].filter(Boolean).join("\n\n").trim();
       } else {
         const decoded = buffer.toString("utf8").trim();
@@ -394,7 +430,7 @@ export class DocumentService {
     ].join("\n");
 
     try {
-      const answer = await this.aiEngine.generatePlainText(system, userPrompt);
+      const answer = await this.aiEngine.generatePlainText(system, userPrompt, { source: "rag" });
       if (!answer.trim()) throw new Error("Empty RAG answer");
       return { answer: answer.trim(), sources, usedFallback: false };
     } catch {

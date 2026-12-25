@@ -297,13 +297,29 @@ export async function createFullServer(
 
   if (options.autoStartChannels) {
     const currentSettings = ctx.settingsService.getSettings();
-    const handles: { emailAdapter: EmailAdapter; whatsappAdapter: BaileysAdapter } = runtimeHandles;
+    const handles: {
+      emailAdapter: EmailAdapter;
+      whatsappAdapter: BaileysAdapter;
+      djenService: DjenService;
+    } = runtimeHandles;
     if (currentSettings.email.enabled) {
       void handles.emailAdapter.start().catch(() => {});
     }
     if (currentSettings.whatsapp.enabled) {
       void handles.whatsappAdapter.start().catch(() => {});
     }
+    // Lightweight periodic DJEN sync (only runs if OAB+UF are configured and >= 12h elapsed)
+    const runPeriodicDjen = () => {
+      void handles.djenService.syncIfDue(12).catch(() => {});
+    };
+    const djenBootTimer = setTimeout(runPeriodicDjen, 30_000);
+    djenBootTimer.unref();
+    const djenInterval = setInterval(runPeriodicDjen, 6 * 3_600_000);
+    djenInterval.unref();
+    stopHooks.push(() => {
+      clearTimeout(djenBootTimer);
+      clearInterval(djenInterval);
+    });
   }
 
   const originalClose = ctx.close;

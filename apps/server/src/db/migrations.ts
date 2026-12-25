@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ensureSecureDir, writeFileAtomic } from "../paths.js";
+import { ensureSecureDir } from "../paths.js";
 import type { DatabaseDriver } from "./driver.js";
 
 export interface Migration {
@@ -354,17 +354,44 @@ function createPreMigrationBackup(
     return null;
   }
 
-  try {
-    db.exec("PRAGMA wal_checkpoint(PASSIVE);");
-  } catch {
-    // best-effort WAL flush before copying
-  }
-
   const targetDir = backupDir ?? path.join(path.dirname(dbFilePath), "backups");
   ensureSecureDir(targetDir);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const backupPath = path.join(targetDir, `pre-migration-v${targetVersion}-${stamp}.db`);
-  writeFileAtomic(backupPath, fs.readFileSync(dbFilePath), 0o600);
+  const tmpBackupPath = `${backupPath}.tmp`;
+
+  // Use SQLite native VACUUM INTO for a 100% consistent, WAL-safe snapshot without loading the DB into RAM.
+  try {
+    if (fs.existsSync(tmpBackupPath)) fs.unlinkSync(tmpBackupPath);
+    const escapedPath = tmpBackupPath.replace(/'/g, "''");
+    db.exec(`VACUUM INTO '${escapedPath}';`);
+    try {
+      fs.chmodSync(tmpBackupPath, 0o600);
+    } catch {
+      // chmod best-effort on Windows
+    }
+    fs.renameSync(tmpBackupPath, backupPath);
+  } catch {
+    if (fs.existsSync(tmpBackupPath)) {
+      try {
+        fs.unlinkSync(tmpBackupPath);
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {
+      // best-effort fallback
+    }
+    fs.copyFileSync(dbFilePath, tmpBackupPath);
+    try {
+      fs.chmodSync(tmpBackupPath, 0o600);
+    } catch {
+      // chmod best-effort on Windows
+    }
+    fs.renameSync(tmpBackupPath, backupPath);
+  }
 
   // Keep only the latest `maxBackups` pre-migration snapshots
   try {

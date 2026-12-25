@@ -63,6 +63,21 @@ export function isAllowedHost(hostHeader: string | undefined, policy: SecurityPo
   return policy.allowedHosts.has(hostname);
 }
 
+export function isExtensionOrigin(originHeader: string | undefined): boolean {
+  if (!originHeader) {
+    return false;
+  }
+  try {
+    const url = new URL(originHeader.trim());
+    return (
+      (url.protocol === "chrome-extension:" || url.protocol === "moz-extension:") &&
+      url.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function isAllowedOrigin(originHeader: string | undefined, policy: SecurityPolicy): boolean {
   if (!originHeader || originHeader === "null") {
     return originHeader === undefined;
@@ -80,6 +95,22 @@ export function isAllowedOrigin(originHeader: string | undefined, policy: Securi
   } catch {
     return false;
   }
+}
+
+/**
+ * Allows `chrome-extension://` and `moz-extension://` origins exclusively on the
+ * Bearer-authenticated browser clipper endpoint (`/api/cases/clip`), keeping all
+ * other routes strictly restricted to `allowedHosts` / `allowedOrigins`.
+ */
+export function isAllowedOriginForPath(
+  originHeader: string | undefined,
+  urlPath: string,
+  policy: SecurityPolicy,
+): boolean {
+  if (isAllowedOrigin(originHeader, policy)) {
+    return true;
+  }
+  return urlPath === "/api/cases/clip" && isExtensionOrigin(originHeader);
 }
 
 export function timingSafeTokenEqual(provided: string, expected: string): boolean {

@@ -256,16 +256,27 @@ export class ClientService {
 
   /**
    * LGPD Art. 18 right-to-erasure: permanently deletes the client along with all
-   * linked conversations, messages, pending drafts, queue entries, audit logs and dispatches.
+   * linked conversations, messages, pending drafts, queue entries, audit logs,
+   * dispatches, legal cases, case reminders, documents (including FTS5) and CRM leads.
    */
   deleteAndPurgeHistory(id: string): {
     deleted: boolean;
     purgedConversations: number;
     purgedMessages: number;
+    purgedCases: number;
+    purgedDocuments: number;
+    purgedLeads: number;
   } {
     const client = this.getById(id);
     if (!client) {
-      return { deleted: false, purgedConversations: 0, purgedMessages: 0 };
+      return {
+        deleted: false,
+        purgedConversations: 0,
+        purgedMessages: 0,
+        purgedCases: 0,
+        purgedDocuments: 0,
+        purgedLeads: 0,
+      };
     }
 
     return this.db.transaction(() => {
@@ -283,24 +294,53 @@ export class ClientService {
         this.db.run("DELETE FROM conversations WHERE id = ?", convId);
       }
 
+      // Purge linked documents (by client_id or via client's legal_cases) + FTS5 index
+      const docRows = this.db.all<{ id: string }>(
+        `SELECT id FROM case_documents
+         WHERE client_id = ?
+            OR case_id IN (SELECT id FROM legal_cases WHERE client_id = ?)`,
+        id,
+        id,
+      );
+      for (const doc of docRows) {
+        this.db.run("DELETE FROM case_documents_fts WHERE document_id = ?", doc.id);
+      }
+      const purgedDocuments = this.db.run(
+        `DELETE FROM case_documents
+         WHERE client_id = ?
+            OR case_id IN (SELECT id FROM legal_cases WHERE client_id = ?)`,
+        id,
+        id,
+      ).changes;
+
+      // Legal cases cascade-delete case_reminders and unlink djen_publications
+      const purgedCases = this.db.run("DELETE FROM legal_cases WHERE client_id = ?", id).changes;
+      const purgedLeads = this.db.run("DELETE FROM leads WHERE client_id = ?", id).changes;
+
       this.db.run("DELETE FROM template_dispatches WHERE client_id = ?", id);
       const removed = this.db.run("DELETE FROM clients WHERE id = ?", id).changes > 0;
       return {
         deleted: removed,
         purgedConversations: convIds.length,
         purgedMessages,
+        purgedCases,
+        purgedDocuments,
+        purgedLeads,
       };
     });
   }
 
   /**
-   * LGPD Art. 18 portability dossier: exports the client record, conversations, messages
-   * and template dispatch logs with zero internal secrets.
+   * LGPD Art. 18 portability dossier: exports the client record, legal cases, reminders,
+   * documents, leads, conversations, messages and template dispatch logs with zero internal secrets.
    */
   exportDossier(id: string): {
     exportedAt: string;
     client: Client;
     cases: Record<string, unknown>[];
+    caseReminders: Record<string, unknown>[];
+    caseDocuments: Record<string, unknown>[];
+    leads: Record<string, unknown>[];
     conversations: Array<{
       conversation: Record<string, unknown>;
       messages: Record<string, unknown>[];
@@ -336,10 +376,35 @@ export class ClientService {
       client.id,
     );
 
+    const caseReminders = this.db.all<Record<string, unknown>>(
+      `SELECT r.* FROM case_reminders r
+       JOIN legal_cases lc ON lc.id = r.case_id
+       WHERE lc.client_id = ?
+       ORDER BY r.due_at ASC`,
+      client.id,
+    );
+
+    const caseDocuments = this.db.all<Record<string, unknown>>(
+      `SELECT * FROM case_documents
+       WHERE client_id = ?
+          OR case_id IN (SELECT id FROM legal_cases WHERE client_id = ?)
+       ORDER BY created_at DESC`,
+      client.id,
+      client.id,
+    );
+
+    const leads = this.db.all<Record<string, unknown>>(
+      "SELECT * FROM leads WHERE client_id = ? ORDER BY updated_at DESC",
+      client.id,
+    );
+
     return {
       exportedAt: new Date().toISOString(),
       client,
       cases,
+      caseReminders,
+      caseDocuments,
+      leads,
       conversations,
       templateDispatches,
     };

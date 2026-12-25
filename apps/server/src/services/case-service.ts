@@ -600,7 +600,10 @@ export class CaseService {
     let usedFallback = false;
 
     try {
-      const aiText = await this.aiEngine.generatePlainText(system, userPrompt);
+      const aiText = await this.aiEngine.generatePlainText(system, userPrompt, {
+        source: "translator",
+        checkPiiLeak: true,
+      });
       if (!aiText.trim()) {
         throw new Error("Empty translation");
       }

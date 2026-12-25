@@ -476,44 +476,140 @@ export class AIEngine {
     }
   }
 
-  async generatePlainText(system: string, userPrompt: string): Promise<string> {
+  async generatePlainText(
+    system: string,
+    userPrompt: string,
+    options?: { source?: "rag" | "translator" | "djen"; checkPiiLeak?: boolean },
+  ): Promise<string> {
     const settings = this.settingsService.getSettings();
+    const sourceTag = options?.source ? `[${options.source.toUpperCase()}]` : "[PLAIN]";
     const guardError = this.checkAiBudgetGuard(
       settings.ai.provider,
       settings.ai.dailyCostLimitUsd ?? 5,
     );
     if (guardError) {
+      this.recordAudit({
+        conversationId: null,
+        channel: "test",
+        mode: settings.operation.mode,
+        provider: settings.ai.provider,
+        model: settings.ai.model,
+        action: "escalate",
+        confidence: 0,
+        reason: `${sourceTag} ${guardError}`,
+        inputTokens: 0,
+        outputTokens: 0,
+        estimatedCostUsd: 0,
+        guardrailBlocked: false,
+        guardrailReason: null,
+        piiMasked: false,
+        simulatedReply: null,
+      });
       throw new Error(guardError);
     }
     const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
     const shouldMask = settings.ai.piiMaskingEnabled && settings.ai.provider !== "ollama";
-    const safePrompt = shouldMask ? maskPii(userPrompt).maskedText : userPrompt;
+    const maskResult = shouldMask
+      ? maskPii(userPrompt)
+      : { maskedText: userPrompt, replacementsCount: 0 };
+    const safePrompt = maskResult.maskedText;
+    const piiMasked = maskResult.replacementsCount > 0;
 
-    if (settings.ai.provider === "cli") {
-      return runCliPlainText({
-        cliTool: settings.ai.cliTool ?? "antigravity",
+    try {
+      let text: string;
+      let inputTokens = 0;
+      let outputTokens = 0;
+
+      if (settings.ai.provider === "cli") {
+        text = await runCliPlainText({
+          cliTool: settings.ai.cliTool ?? "antigravity",
+          model: settings.ai.model,
+          system,
+          userPrompt: safePrompt,
+          timeoutMs: settings.ai.timeoutMs,
+          runner: this.cliRunner,
+        });
+      } else {
+        const model = this.modelFactory({
+          provider: settings.ai.provider,
+          model: settings.ai.model,
+          apiKey,
+          baseUrl: settings.ai.baseUrl,
+        });
+        const result = await generateText({
+          model,
+          system,
+          prompt: safePrompt,
+          maxOutputTokens: settings.ai.maxOutputTokens ?? 1024,
+          abortSignal: AbortSignal.timeout(settings.ai.timeoutMs),
+        });
+        text = result.text.trim();
+        inputTokens = result.usage?.inputTokens ?? 0;
+        outputTokens = result.usage?.outputTokens ?? 0;
+      }
+
+      const estimatedCostUsd = estimateCostUsd(
+        settings.ai.provider,
+        settings.ai.model,
+        inputTokens,
+        outputTokens,
+      );
+
+      let guardrailBlocked = false;
+      let guardrailReason: string | null = null;
+      if (options?.checkPiiLeak && /\[(CPF|CNPJ|PROCESSO_CNJ|TELEFONE|EMAIL)\]/.test(text)) {
+        guardrailBlocked = true;
+        guardrailReason = "leaked_pii_placeholder";
+      }
+
+      this.recordAudit({
+        conversationId: null,
+        channel: "test",
+        mode: settings.operation.mode,
+        provider: settings.ai.provider,
         model: settings.ai.model,
-        system,
-        userPrompt: safePrompt,
-        timeoutMs: settings.ai.timeoutMs,
-        runner: this.cliRunner,
+        action: guardrailBlocked ? "escalate" : "draft",
+        confidence: guardrailBlocked ? 0 : 1,
+        reason: guardrailBlocked
+          ? `${sourceTag} Guardrail bloqueou placeholder PII na saída`
+          : `${sourceTag} Geração de texto auxiliar concluída`,
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd,
+        guardrailBlocked,
+        guardrailReason,
+        piiMasked,
+        simulatedReply: text.slice(0, 1200),
       });
-    }
 
-    const model = this.modelFactory({
-      provider: settings.ai.provider,
-      model: settings.ai.model,
-      apiKey,
-      baseUrl: settings.ai.baseUrl,
-    });
-    const result = await generateText({
-      model,
-      system,
-      prompt: safePrompt,
-      maxOutputTokens: settings.ai.maxOutputTokens ?? 1024,
-      abortSignal: AbortSignal.timeout(settings.ai.timeoutMs),
-    });
-    return result.text.trim();
+      if (guardrailBlocked) {
+        throw new Error("Guardrail blocked leaked PII placeholder in generated text");
+      }
+
+      return text;
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      if (!errMsg.includes("Guardrail blocked leaked PII placeholder")) {
+        this.recordAudit({
+          conversationId: null,
+          channel: "test",
+          mode: settings.operation.mode,
+          provider: settings.ai.provider,
+          model: settings.ai.model,
+          action: "escalate",
+          confidence: 0,
+          reason: `${sourceTag} AI error: ${errMsg}`,
+          inputTokens: 0,
+          outputTokens: 0,
+          estimatedCostUsd: 0,
+          guardrailBlocked: false,
+          guardrailReason: null,
+          piiMasked,
+          simulatedReply: null,
+        });
+      }
+      throw error;
+    }
   }
 
   private recordAudit(entry: Omit<AIAuditLog, "id" | "promptVersion" | "createdAt">): AIAuditLog {

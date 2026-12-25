@@ -1,4 +1,5 @@
 import type { AppSettings, UpdateSettings } from "@newrome/shared";
+import { validateAiBaseUrl } from "../ai/provider-factory.js";
 import type { DatabaseDriver } from "../db/driver.js";
 import type { SecretStore } from "../security/secret-store.js";
 
@@ -9,6 +10,7 @@ export const SECRET_NAMES = {
   emailPassword: "email_password",
   remoteTriggerPin: "email_remote_trigger_pin",
   datajudApiKey: "datajud_api_key",
+  extensionClipToken: "extension_clip_token",
 } as const;
 
 type PersistedSettings = Omit<AppSettings, "ai" | "email" | "security" | "general"> & {
@@ -195,6 +197,9 @@ export class SettingsService {
 
     if (patch.ai) {
       const { apiKey, ...restAi } = patch.ai;
+      if (restAi.baseUrl !== undefined && restAi.baseUrl.trim() !== "") {
+        validateAiBaseUrl(restAi.baseUrl);
+      }
       current.ai = { ...current.ai, ...restAi };
       if (apiKey !== undefined) {
         this.secretStore.set(SECRET_NAMES.aiApiKey, apiKey.trim());

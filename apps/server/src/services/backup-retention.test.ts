@@ -46,6 +46,10 @@ describe("BackupService & Retention", () => {
       evalCases: 0,
       conversations: 0,
       messages: 0,
+      cases: 0,
+      documents: 0,
+      leads: 0,
+      djenPublications: 0,
     });
     expect(new ClientService(db2, () => "BR").list()).toHaveLength(1);
     expect(store2.get("ai_api_key")).toBe("sk-backup-key");
