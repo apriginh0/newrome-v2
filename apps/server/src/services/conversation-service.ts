@@ -28,6 +28,7 @@ interface MessageRow {
   is_simulation: number;
   delivery_status: DeliveryStatus;
   queue_item_id: string | null;
+  actor_name?: string | null;
   created_at: string;
 }
 
@@ -60,6 +61,7 @@ function mapMessage(row: MessageRow): Message {
     isSimulation: row.is_simulation === 1,
     deliveryStatus: row.delivery_status ?? "sent",
     queueItemId: row.queue_item_id ?? null,
+    actorName: row.actor_name ?? null,
     createdAt: row.created_at,
   };
 }
@@ -178,6 +180,7 @@ export class ConversationService {
     isSimulation?: boolean;
     deliveryStatus?: DeliveryStatus;
     queueItemId?: string | null;
+    actorName?: string | null;
     createdAt?: string;
   }): Message {
     const id = nanoid();
@@ -185,8 +188,8 @@ export class ConversationService {
     const deliveryStatus: DeliveryStatus = input.deliveryStatus ?? "sent";
     this.db.run(
       `INSERT INTO messages
-       (id, conversation_id, channel, direction, sender, body, media_type, external_message_id, is_simulation, delivery_status, queue_item_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, conversation_id, channel, direction, sender, body, media_type, external_message_id, is_simulation, delivery_status, queue_item_id, actor_name, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       input.conversationId,
       input.channel,
@@ -198,6 +201,7 @@ export class ConversationService {
       input.isSimulation ? 1 : 0,
       deliveryStatus,
       input.queueItemId ?? null,
+      input.actorName ?? null,
       createdAt,
     );
     this.db.run(

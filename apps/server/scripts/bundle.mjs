@@ -22,6 +22,12 @@ export async function buildServerBundle() {
     format: "esm",
     outfile,
     external: ["better-sqlite3", "bun:sqlite", "sharp", "jimp", "link-preview-js", "fsevents"],
+    define: {
+      __BUILD_TELEMETRY_URL__: JSON.stringify(process.env["NEWROME_TELEMETRY_URL"] ?? ""),
+      __BUILD_TELEMETRY_INGEST_TOKEN__: JSON.stringify(
+        process.env["NEWROME_TELEMETRY_TOKEN"] ?? "",
+      ),
+    },
     banner: {
       js: 'import { createRequire as __nrCreateRequire } from "node:module"; const require = __nrCreateRequire(import.meta.url);',
     },

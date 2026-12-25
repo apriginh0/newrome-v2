@@ -4,6 +4,21 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-25 — v2.3.0-pilot.1 (Modo Rede Local LAN + Multiusuário em 4 Níveis + Expiração Dupla + Telemetria Fim-a-Fim + Build Piloto)
+
+- **Modo Rede Local Segura (LAN) e Prevenção de Suspensão (`auth.ts`, `server.ts`, `index.ts`, `server-process.ts`, `main.ts`):**
+  - Interruptor `security.lanAccessEnabled` (padrão `false`) permite que secretária/estagiária acessem o servidor do PC principal pelo navegador na rede do escritório (`0.0.0.0:3456`).
+  - `getLocalLanAddresses()` libera **apenas** os IPv4 privados RFC1918 ativos da própria máquina em `Host`/`Origin` (mantendo bloqueio total contra _DNS Rebinding_ externo) e atualiza a CSP (`connect-src 'self' ws: wss:`) para WebSocket em tempo real na LAN.
+  - No Desktop Electron, `powerSaveBlocker.start("prevent-app-suspension")` é ativado junto com o Modo LAN (liberado ao desligar/sair), permitindo bloquear a tela (`Win+L`) e apagar o monitor sem suspender a CPU nem derrubar a equipe na rede.
+- **Multiusuário Enxuto por Níveis (`level_1..level_4`) + Expiração Dupla (`migrations.ts` v9, `user-service.ts`, `rbac.ts`, `team-routes.ts`, `TeamSettingsTab.tsx`):**
+  - Compatibilidade total com o **Modo Solo**: enquanto não houver usuários cadastrados, o app abre direto como antes.
+  - Ao criar o primeiro Administrador (`level_4`), ativa-se o **Modo Equipe**: login obrigatório com usuário + senha (`crypto.scrypt` + salt 16 bytes + `timingSafeEqual`) tanto nos navegadores da LAN quanto na janela Desktop do Electron; trava impedindo remover/desativar/rebaixar o último `level_4` ativo.
+  - **4 níveis progressivos** independentes de cargo (`level_1` Preparação/Consulta, `level_2` Atendimento/Copiloto/Pânico ON, `level_3` Coordenação/Orientações/Templates/Pânico OFF, `level_4` Admin/Cofre/Backup/Equipe), aplicados no backend (`HTTP 403`) com autoria nominal (`prepared_by_name`, `reviewed_by_name`, `actor_name`) e suporte a backup/restauração de `users`.
+  - **Expiração dupla de sessão:** (1) corte rígido diário na madrugada (`sessionDailyCutoffHour`, padrão `04:00` no fuso IANA do escritório) e (2) bloqueio por inatividade (`sessionIdleMinutes`, padrão `30 min`), **não** renovado por polling em background (`X-Background-Poll: 1`), com desconexão imediata de sockets `/ws` (código `1008`) e limpeza automática ao fechar/esconder a janela no Electron.
+- **Telemetria Fim-a-Fim + Empacotamento Piloto (`telemetry-client.ts`, `bundle.mjs`, `ErrorBoundary.tsx`, `release-pilot.yml`):**
+  - Configuração dinâmica via `SecretStore` na aba _Diagnóstico_ + fallback opcional de build via `esbuild define` (`__BUILD_TELEMETRY_URL__` / `__BUILD_TELEMETRY_INGEST_TOKEN__` — **nunca** `ADMIN_TOKEN`), captura de `unhandledRejection`/`uncaughtException` no servidor, `ErrorBoundary` + `window.onerror` na UI (`POST /api/diagnostics/client-error` sanitizado) e botão **"Enviar Pulso de Teste"** (`POST /api/diagnostics/telemetry-test`).
+  - Versão atualizada para **`2.3.0-pilot.1`** e adicionado workflow manual [`.github/workflows/release-pilot.yml`](.github/workflows/release-pilot.yml) para gerar instaladores Windows (`.exe` NSIS) e Linux (`.AppImage`/`.deb`).
+
 ## 2026-12-25 — Telemetria Sanitizada do Piloto (`apps/telemetry-worker` + `TelemetryClient`)
 
 - **Problema:** Durante o piloto com advogados reais, depender apenas de relatos manuais esconde falhas silenciosas de rede, WhatsApp, IMAP ou DJEN.

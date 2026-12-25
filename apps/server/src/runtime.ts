@@ -6,6 +6,7 @@ import { registerCasesRoutes } from "./api/cases-routes.js";
 import { registerPhase2Routes } from "./api/phase2-routes.js";
 import { registerPhase3Routes } from "./api/phase3-routes.js";
 import { registerPhase4Routes } from "./api/phase4-routes.js";
+import { registerTeamAndTelemetryRoutes } from "./api/team-routes.js";
 import { registerV22Routes } from "./api/v22-routes.js";
 import { createApp, type AppContext, type CreateAppOptions } from "./api/server.js";
 import { EmailAdapter, type ImapFactory, type SmtpFactory } from "./channels/email-adapter.js";
@@ -14,8 +15,9 @@ import { BaileysAdapter, type BaileysSocketFactory } from "./channels/whatsapp/b
 import { toWhatsappJid } from "./channels/whatsapp/jid-utils.js";
 import { formatMobileDraftNotification } from "./channels/whatsapp/mobile-approval.js";
 import { OutboundQueueWorker } from "./channels/whatsapp/outbound-queue-worker.js";
-import { TelemetryClient } from "./logging/telemetry-client.js";
+import { getBuildTelemetryDefaults, TelemetryClient } from "./logging/telemetry-client.js";
 import { resolveAppPaths } from "./paths.js";
+import { SECRET_NAMES } from "./services/settings-service.js";
 import { CaseService } from "./services/case-service.js";
 import { CaseSyncService } from "./services/case-sync-service.js";
 import { DjenService } from "./services/djen-service.js";
@@ -285,35 +287,52 @@ export async function createFullServer(
         queueWorker,
       };
 
+      const buildDefaults = getBuildTelemetryDefaults();
       const telemetryClient = new TelemetryClient({
-        endpointUrl: process.env["NEWROME_TELEMETRY_URL"],
-        ingestToken: process.env["NEWROME_TELEMETRY_TOKEN"],
         appVersion: APP_VERSION,
         db: appCtx.db,
         fetchFn: options.fetchFn,
         isEnabled: () => appCtx.settingsService.getSettings().security.telemetryEnabled !== false,
+        resolveConfig: () => {
+          const settingsUrl = appCtx.settingsService.getSettings().security.telemetryUrl?.trim();
+          const secretToken = appCtx.settingsService
+            .getSecret(SECRET_NAMES.telemetryIngestToken)
+            ?.trim();
+          if (settingsUrl && secretToken) {
+            return { endpointUrl: settingsUrl, ingestToken: secretToken };
+          }
+          const envUrl = process.env["NEWROME_TELEMETRY_URL"]?.trim();
+          const envToken = process.env["NEWROME_TELEMETRY_TOKEN"]?.trim();
+          if (envUrl && envToken) {
+            return { endpointUrl: envUrl, ingestToken: envToken };
+          }
+          return buildDefaults;
+        },
       });
+      registerTeamAndTelemetryRoutes(appCtx, { telemetryClient });
+
       const unsubTelemetry = appCtx.logStore.onLog((entry) =>
         telemetryClient.handleLogEntry(entry),
       );
-      if (telemetryClient.configured) {
-        telemetryClient.startHeartbeat(() => {
-          const settings = appCtx.settingsService.getSettings();
-          const backend = appCtx.secretStore.getBackendInfo();
-          return {
-            mode: settings.operation.mode,
-            panicPaused: settings.operation.panicPaused,
-            whatsappStatus: appCtx.channelStates.whatsapp.status,
-            emailStatus: appCtx.channelStates.email.status,
-            aiProvider: settings.ai.provider,
-            storageSecure: backend.secure,
-            uptimeSeconds: Math.round(process.uptime()),
-            memoryRssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
-            nodeVersion: process.version,
-            arch: process.arch,
-          };
-        });
-      }
+      telemetryClient.startHeartbeat(() => {
+        const settings = appCtx.settingsService.getSettings();
+        const backend = appCtx.secretStore.getBackendInfo();
+        return {
+          mode: settings.operation.mode,
+          panicPaused: settings.operation.panicPaused,
+          whatsappStatus: appCtx.channelStates.whatsapp.status,
+          emailStatus: appCtx.channelStates.email.status,
+          aiProvider: settings.ai.provider,
+          storageSecure: backend.secure,
+          uptimeSeconds: Math.round(process.uptime()),
+          memoryRssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
+          nodeVersion: process.version,
+          arch: process.arch,
+          teamMode: appCtx.userService.isTeamMode(),
+          usersCount: appCtx.userService.countActiveUsers(),
+          lanEnabled: settings.security.lanAccessEnabled === true,
+        };
+      });
 
       stopHooks = [
         () => {

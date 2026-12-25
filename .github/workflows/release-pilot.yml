@@ -1,0 +1,50 @@
+name: Build Pilot Installers
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-installer:
+    name: Package ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Format, Lint, Typecheck, Test & Build (with optional pilot telemetry)
+        env:
+          NEWROME_TELEMETRY_URL: ${{ secrets.NEWROME_TELEMETRY_URL }}
+          NEWROME_TELEMETRY_TOKEN: ${{ secrets.NEWROME_TELEMETRY_TOKEN }}
+        run: npm run check
+
+      - name: Package Windows NSIS (.exe)
+        if: runner.os == 'Windows'
+        run: npm run pack:win -w @newrome/desktop
+
+      - name: Package Linux (.AppImage & .deb)
+        if: runner.os == 'Linux'
+        run: npm run pack:linux -w @newrome/desktop
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: newrome-pilot-${{ matrix.os }}
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.deb
+          if-no-files-found: error

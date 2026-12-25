@@ -10,6 +10,8 @@ export interface NewRomeDesktopBridge {
   platform: string;
   getServerConfig: () => Promise<DesktopServerConfig>;
   getTrayStatus: () => Promise<{ available: boolean; minimizeToTray: boolean }>;
+  setLanMode?: (enabled: boolean) => Promise<{ ok: boolean; lanAccessEnabled: boolean }>;
+  onWindowHidden?: (callback: () => void) => () => void;
 }
 
 declare global {

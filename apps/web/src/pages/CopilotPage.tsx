@@ -356,6 +356,18 @@ export function CopilotPage({
                   <strong>{t("copilot.reason")}:</strong> {draft.reason}
                 </p>
 
+                {(draft.preparedByName || draft.reviewedByName) && (
+                  <p className="text-[11px] text-slate-500">
+                    {draft.preparedByName && (
+                      <span>{t("team.preparedBy", { name: draft.preparedByName })}</span>
+                    )}
+                    {draft.preparedByName && draft.reviewedByName && <span> · </span>}
+                    {draft.reviewedByName && (
+                      <span>{t("team.reviewedBy", { name: draft.reviewedByName })}</span>
+                    )}
+                  </p>
+                )}
+
                 {draft.status === "pending" && (
                   <div className="flex flex-wrap gap-2">
                     {isEditing ? (

@@ -11,6 +11,7 @@ import {
   CreateClientSchema,
   CreateGuidelineSchema,
   CreateTemplateSchema,
+  hasPermissionLevel,
   UpdateClientSchema,
   UpdateGuidelineSchema,
   UpdateSettingsSchema,
@@ -37,12 +38,14 @@ import { GuidelineService } from "../services/guideline-service.js";
 import { resolvePlanCapabilities } from "../services/plan-capabilities.js";
 import { SECRET_NAMES, SettingsService } from "../services/settings-service.js";
 import { TemplateService } from "../services/template-service.js";
+import { UserService } from "../services/user-service.js";
 import {
   AuthRateLimiter,
   createSecurityPolicy,
   extractBearerToken,
   extractWsToken,
   generateAuthToken,
+  getLocalLanAddresses,
   isAllowedHost,
   isAllowedOrigin,
   isAllowedOriginForPath,
@@ -50,13 +53,14 @@ import {
   timingSafeTokenEqual,
   type SecurityPolicy,
 } from "./auth.js";
+import { resolveRequiredPermission } from "./rbac.js";
 
 const STATIC_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+  "connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
   "font-src 'self' data:",
   "object-src 'none'",
   "frame-ancestors 'none'",
@@ -72,8 +76,10 @@ export interface AppContext {
   templateService: TemplateService;
   conversationService: ConversationService;
   backupService: BackupService;
+  userService: UserService;
   wsHub: WsHub;
   logStore: LogStore;
+  authRateLimiter: AuthRateLimiter;
   securityPolicy: SecurityPolicy;
   channelStates: Record<"email" | "whatsapp", ChannelState>;
   close: () => Promise<void>;
@@ -124,6 +130,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   const templateService = new TemplateService(db);
   const conversationService = new ConversationService(db);
   const backupService = new BackupService(db, secretStore);
+  const userService = new UserService(db);
   const wsHub = new WsHub();
   const rateLimiter = options.authRateLimiter ?? new AuthRateLimiter();
   const securityPolicy = createSecurityPolicy({
@@ -131,6 +138,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     allowedHosts: options.allowedHosts,
     allowedOrigins: options.allowedOrigins,
   });
+
+  const getExtraLanHosts = (): Set<string> | undefined => {
+    if (settingsService.getSettings().security.lanAccessEnabled) {
+      return new Set(getLocalLanAddresses());
+    }
+    return undefined;
+  };
 
   const now = new Date().toISOString();
   const channelStates: Record<"email" | "whatsapp", ChannelState> = {
@@ -182,10 +196,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       }
       // Browser extension origins are permitted here so preflight OPTIONS can reach onRequest,
       // which restricts extension origins strictly to `/api/cases/clip`.
-      cb(null, isAllowedOrigin(origin, securityPolicy) || isExtensionOrigin(origin));
+      cb(
+        null,
+        isAllowedOrigin(origin, securityPolicy, getExtraLanHosts()) || isExtensionOrigin(origin),
+      );
     },
     credentials: false,
-    allowedHeaders: ["Authorization", "Content-Type"],
+    allowedHeaders: ["Authorization", "Content-Type", "X-Background-Poll"],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   });
 
@@ -193,10 +210,11 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
 
   app.addHook("onRequest", async (req, reply) => {
     const urlPath = req.url.split("?")[0] ?? req.url;
-    if (!isAllowedHost(req.headers.host, securityPolicy)) {
+    const extraLanHosts = getExtraLanHosts();
+    if (!isAllowedHost(req.headers.host, securityPolicy, extraLanHosts)) {
       return reply.code(403).send({ error: "Forbidden host" });
     }
-    if (!isAllowedOriginForPath(req.headers.origin, urlPath, securityPolicy)) {
+    if (!isAllowedOriginForPath(req.headers.origin, urlPath, securityPolicy, extraLanHosts)) {
       return reply.code(403).send({ error: "Forbidden origin" });
     }
 
@@ -205,7 +223,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       return;
     }
 
-    if (urlPath === "/health" || urlPath === "/ws" || !urlPath.startsWith("/api/")) {
+    if (
+      urlPath === "/health" ||
+      urlPath === "/ws" ||
+      urlPath === "/api/auth/bootstrap-status" ||
+      urlPath === "/api/auth/login" ||
+      !urlPath.startsWith("/api/")
+    ) {
       return;
     }
 
@@ -220,16 +244,63 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       urlPath === "/api/cases/clip"
         ? settingsService.getSecret(SECRET_NAMES.extensionClipToken)
         : null;
+    const isClipTokenValid = Boolean(token && clipToken && timingSafeTokenEqual(token, clipToken));
+    if (isClipTokenValid) {
+      rateLimiter.reset(clientIp);
+      req.authUser = null;
+      req.authSessionId = null;
+      return;
+    }
+
+    if (userService.isTeamMode()) {
+      if (!token) {
+        rateLimiter.recordFailure(clientIp);
+        return reply.code(401).send({ error: "Unauthorized" });
+      }
+      const settings = settingsService.getSettings();
+      const isBackgroundPoll = req.headers["x-background-poll"] === "1";
+      const validation = userService.validateSession(token, {
+        idleMinutes: settings.security.sessionIdleMinutes ?? 30,
+        touchActivity: !isBackgroundPoll,
+      });
+      if (!validation.valid) {
+        if (validation.reason === "invalid") {
+          rateLimiter.recordFailure(clientIp);
+        }
+        return reply.code(401).send({
+          error:
+            validation.reason === "idle"
+              ? "Session expired due to inactivity"
+              : validation.reason === "expired"
+                ? "Session expired"
+                : "Unauthorized",
+          code: validation.reason,
+        });
+      }
+      rateLimiter.reset(clientIp);
+      req.authUser = validation.user;
+      req.authSessionId = validation.sessionId;
+
+      const requiredLevel = resolveRequiredPermission(req.method, urlPath);
+      if (!hasPermissionLevel(validation.user.permissionLevel, requiredLevel)) {
+        return reply.code(403).send({
+          error: "Forbidden: insufficient permission level",
+          requiredLevel,
+        });
+      }
+      return;
+    }
+
     const isMainTokenValid = Boolean(
       token && timingSafeTokenEqual(token, securityPolicy.authToken),
     );
-    const isClipTokenValid = Boolean(token && clipToken && timingSafeTokenEqual(token, clipToken));
-
-    if (!isMainTokenValid && !isClipTokenValid) {
+    if (!isMainTokenValid) {
       rateLimiter.recordFailure(clientIp);
       return reply.code(401).send({ error: "Unauthorized" });
     }
     rateLimiter.reset(clientIp);
+    req.authUser = null;
+    req.authSessionId = null;
   });
 
   app.addHook("onSend", async (req, reply, payload) => {
@@ -253,13 +324,31 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       return;
     }
     const token = extractWsToken(req.headers.authorization, req.headers["sec-websocket-protocol"]);
-    if (!token || !timingSafeTokenEqual(token, securityPolicy.authToken)) {
+    let sessionId: string | undefined;
+    if (userService.isTeamMode()) {
+      if (!token) {
+        rateLimiter.recordFailure(clientIp);
+        socket.close(1008, "Unauthorized");
+        return;
+      }
+      const settings = settingsService.getSettings();
+      const validation = userService.validateSession(token, {
+        idleMinutes: settings.security.sessionIdleMinutes ?? 30,
+        touchActivity: false,
+      });
+      if (!validation.valid) {
+        if (validation.reason === "invalid") rateLimiter.recordFailure(clientIp);
+        socket.close(1008, "Session expired");
+        return;
+      }
+      sessionId = validation.sessionId;
+    } else if (!token || !timingSafeTokenEqual(token, securityPolicy.authToken)) {
       rateLimiter.recordFailure(clientIp);
       socket.close(1008, "Unauthorized");
       return;
     }
     rateLimiter.reset(clientIp);
-    wsHub.add(socket);
+    wsHub.add(socket, sessionId);
     const backend = secretStore.getBackendInfo();
     if (!backend.secure && backend.warning) {
       socket.send(
@@ -272,7 +361,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     }
   });
 
-  app.get("/api/status", async () => {
+  app.get("/api/status", async (req) => {
     const settings = settingsService.getSettings();
     const pendingDraftsRow = db.get<{ cnt: number }>(
       "SELECT count(*) as cnt FROM pending_drafts WHERE status = 'pending'",
@@ -284,6 +373,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       channels: channelStates,
       pendingDraftsCount: pendingDraftsRow?.cnt ?? 0,
       aiFeaturesEnabled: isAiFeaturesEnabled(),
+      teamMode: userService.isTeamMode(),
+      currentUser: req.authUser ?? null,
       security: settings.security,
       capabilities: resolvePlanCapabilities(),
     };
@@ -645,6 +736,20 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     });
   });
 
+  const sessionSweepTimer = setInterval(() => {
+    if (!userService.isTeamMode()) return;
+    try {
+      const idleMinutes = settingsService.getSettings().security.sessionIdleMinutes ?? 30;
+      const expiredIds = userService.purgeExpiredSessions(idleMinutes);
+      if (expiredIds.length > 0) {
+        wsHub.disconnectSessions(expiredIds);
+      }
+    } catch {
+      // ignore sweep failure on closing db
+    }
+  }, 60_000);
+  sessionSweepTimer.unref();
+
   const ctx: AppContext = {
     app,
     db,
@@ -655,11 +760,14 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     templateService,
     conversationService,
     backupService,
+    userService,
     wsHub,
     logStore,
+    authRateLimiter: rateLimiter,
     securityPolicy,
     channelStates,
     close: async () => {
+      clearInterval(sessionSweepTimer);
       wsHub.closeAll();
       await app.close();
       db.close();

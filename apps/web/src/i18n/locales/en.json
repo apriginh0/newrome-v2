@@ -93,6 +93,12 @@
     "serverUrl": "Server URL",
     "tokenLabel": "API Token",
     "connect": "Connect",
+    "loginTitle": "Sign in to NewRome",
+    "loginDescription": "Enter your office username and password.",
+    "usernameLabel": "Username",
+    "passwordLabel": "Password",
+    "loginButton": "Sign in",
+    "invalidLogin": "Invalid username or password.",
     "invalid": "Authentication failed. Check the server URL and token."
   },
   "onboarding": {
@@ -369,6 +375,10 @@
     "diagnosticsPrivacyNote": "Automatically redacted logs: no passwords, API keys, or client message contents are ever included in the diagnostic bundle.",
     "telemetryEnabledLabel": "Send anonymous technical error & health reports (pilot telemetry)",
     "telemetryEnabledHint": "When enabled (and configured in the environment), sends only app version, OS, sanitized technical errors and a daily anonymous heartbeat. Never includes messages, clients, cases or passwords.",
+    "telemetryUrlLabel": "Telemetry Worker URL (optional)",
+    "telemetryTokenLabel": "Telemetry INGEST_TOKEN",
+    "telemetryTestBtn": "Send Test Pulse",
+    "telemetryTestSuccess": "Test pulse delivered successfully to Cloudflare!",
     "exportDiagnostics": "Export Diagnostics (.json)",
     "diagnosticsExported": "Diagnostic bundle exported.",
     "tabs": {
@@ -376,6 +386,7 @@
       "email": "Email",
       "whatsapp": "WhatsApp",
       "security": "Security & Backup",
+      "team": "Team & Local Network",
       "diagnostics": "Diagnostics"
     },
     "advancedOptions": "Advanced options",
@@ -545,5 +556,41 @@
     "fileTooLarge": "File exceeds the maximum 5 MB limit.",
     "askBtn": "Ask",
     "sourcesTitle": "Cited local sources:"
+  },
+  "team": {
+    "lanSection": "Office Local Network (LAN) & Sessions",
+    "lanToggleLabel": "Allow team access on the local network (office Wi-Fi / Ethernet)",
+    "lanToggleHint": "Restricts access strictly to this machine's private LAN IPs and prevents system suspension when locking the screen (Win+L).",
+    "lanLinksTitle": "Team access link (open in Chrome/Edge):",
+    "copyLink": "Copy Link",
+    "lanFirewallTip": "Tip: on Windows, allow 'Private networks' when Firewall prompts. On laptops, lock with Win+L (or set lid close action to 'Do nothing').",
+    "sessionIdleLabel": "Lock session after inactivity (minutes)",
+    "sessionCutoffLabel": "Mandatory daily cutoff hour (0–23, office timezone)",
+    "usersSection": "Users & Permission Levels",
+    "usersHint": "In Team Mode, everyone (including on the main PC) signs in with username & password. The first user must be Level 4 (Administrator).",
+    "usernamePlaceholder": "username (e.g. carla)",
+    "displayNamePlaceholder": "Display name (e.g. Carla Silva)",
+    "roleLabelPlaceholder": "Optional label (e.g. Secretary, Intern)",
+    "permissionLevelLabel": "Permission level",
+    "passwordPlaceholder": "Initial password (min. 6 chars)",
+    "addUser": "Add user",
+    "soloModeNotice": "Solo Mode active: no team users yet. Create the first Administrator (Level 4) above to enable Team Mode.",
+    "inactiveBadge": "Inactive",
+    "revokeSessions": "Revoke sessions",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "userCreatedToast": "User created.",
+    "userUpdatedToast": "User updated.",
+    "userDeletedToast": "User deleted.",
+    "sessionsRevokedToast": "{{count}} session(s) revoked.",
+    "preparedBy": "Prepared by {{name}}",
+    "reviewedBy": "Reviewed by {{name}}",
+    "sentBy": "By {{name}}",
+    "levels": {
+      "level_1": "Level 1 — Basic (Preparation & Read)",
+      "level_2": "Level 2 — Operational (Client Service)",
+      "level_3": "Level 3 — Advanced (Coordination)",
+      "level_4": "Level 4 — Administrator (Owner)"
+    }
   }
 }

@@ -1,6 +1,7 @@
 import { ManualReplyRequestSchema } from "@newrome/shared";
 import type { BaileysAdapter } from "../channels/whatsapp/baileys-adapter.js";
 import type { OrchestratorService } from "../services/orchestrator-service.js";
+import { formatActorDisplay } from "./rbac.js";
 import type { AppContext } from "./server.js";
 
 export function registerPhase4Routes(
@@ -34,7 +35,11 @@ export function registerPhase4Routes(
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
     }
     try {
-      const sent = await deps.orchestrator.sendManualReply(id, parsed.data.body);
+      const sent = await deps.orchestrator.sendManualReply(
+        id,
+        parsed.data.body,
+        formatActorDisplay(req.authUser),
+      );
       return reply.code(201).send(sent);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);

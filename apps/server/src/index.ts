@@ -6,8 +6,26 @@ export { createFullServer } from "./runtime.js";
 
 export async function startServer() {
   const port = Number(process.env["PORT"] ?? 3456);
-  const host = process.env["HOST"] ?? "127.0.0.1";
   const ctx = await createFullServer({ logger: true, autoStartChannels: true });
+  const lanEnabled = ctx.settingsService.getSettings().security.lanAccessEnabled === true;
+  const host =
+    process.env["NEWROME_LAN_AUTO"] === "true"
+      ? lanEnabled
+        ? "0.0.0.0"
+        : "127.0.0.1"
+      : (process.env["HOST"] ?? (lanEnabled ? "0.0.0.0" : "127.0.0.1"));
+
+  process.on("unhandledRejection", (reason) => {
+    const message = reason instanceof Error ? reason.message : String(reason);
+    ctx.logStore.error("runtime:unhandled", `Unhandled rejection: ${message}`, {
+      code: "UNHANDLED_REJECTION",
+    });
+  });
+  process.on("uncaughtException", (err) => {
+    ctx.logStore.error("runtime:unhandled", `Uncaught exception: ${err.message}`, {
+      code: "UNCAUGHT_EXCEPTION",
+    });
+  });
 
   await ctx.app.listen({ port, host });
   ctx.app.log.info(

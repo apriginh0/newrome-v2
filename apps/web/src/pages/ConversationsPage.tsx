@@ -367,6 +367,7 @@ export function ConversationsPage({
                             <span className="inline-flex items-center gap-1 rounded bg-black/15 px-1.5 py-0.5 font-medium">
                               <OriginIcon className="h-2.5 w-2.5" />
                               {origin.label}
+                              {msg.actorName ? ` · ${msg.actorName}` : ""}
                             </span>
                           )}
                           {msg.isSimulation && (

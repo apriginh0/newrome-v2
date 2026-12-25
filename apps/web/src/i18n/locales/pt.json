@@ -93,6 +93,12 @@
     "serverUrl": "URL do servidor",
     "tokenLabel": "Token da API",
     "connect": "Conectar",
+    "loginTitle": "Entrar no NewRome",
+    "loginDescription": "Acesse com seu usuário e senha do escritório.",
+    "usernameLabel": "Usuário",
+    "passwordLabel": "Senha",
+    "loginButton": "Entrar",
+    "invalidLogin": "Usuário ou senha inválidos.",
     "invalid": "Não foi possível autenticar. Verifique a URL e o token."
   },
   "onboarding": {
@@ -369,6 +375,10 @@
     "diagnosticsPrivacyNote": "Logs redigidos automaticamente: nenhuma senha, chave de API ou conteúdo de mensagens de clientes é incluído no pacote de diagnóstico.",
     "telemetryEnabledLabel": "Enviar relatórios técnicos anônimos de erro e saúde (telemetria do piloto)",
     "telemetryEnabledHint": "Quando ativo (e configurado no ambiente), envia apenas versão, sistema operacional, erros técnicos sanitizados e pulso diário anônimo. Nunca inclui mensagens, clientes, processos ou senhas.",
+    "telemetryUrlLabel": "URL do Worker de Telemetria (opcional)",
+    "telemetryTokenLabel": "INGEST_TOKEN da Telemetria",
+    "telemetryTestBtn": "Enviar Pulso de Teste",
+    "telemetryTestSuccess": "Pulso de teste entregue com sucesso à Cloudflare!",
     "exportDiagnostics": "Exportar Diagnóstico (.json)",
     "diagnosticsExported": "Pacote de diagnóstico exportado.",
     "tabs": {
@@ -376,6 +386,7 @@
       "email": "E-mail",
       "whatsapp": "WhatsApp",
       "security": "Segurança e Backup",
+      "team": "Equipe e Rede Local",
       "diagnostics": "Diagnóstico"
     },
     "advancedOptions": "Opções avançadas",
@@ -545,5 +556,41 @@
     "fileTooLarge": "O arquivo excede o limite máximo de 5 MB.",
     "askBtn": "Perguntar",
     "sourcesTitle": "Fontes locais citadas:"
+  },
+  "team": {
+    "lanSection": "Rede Local do Escritório (LAN) e Sessões",
+    "lanToggleLabel": "Permitir acesso da equipe na rede local (Wi-Fi / Cabo do escritório)",
+    "lanToggleHint": "Mantém o servidor acessível apenas para IPs privados desta rede local e impede o computador de adormecer ao bloquear a tela (Win+L).",
+    "lanLinksTitle": "Link de acesso para a equipe (abra no Chrome/Edge):",
+    "copyLink": "Copiar Link",
+    "lanFirewallTip": "Dica: na primeira vez no Windows, marque 'Redes privadas' no alerta do Firewall. Se usar notebook, bloqueie com Win+L (ou configure 'Nada a fazer' ao fechar a tampa).",
+    "sessionIdleLabel": "Bloquear sessão após inatividade (minutos)",
+    "sessionCutoffLabel": "Horário de corte diário obrigatório (0–23h, fuso do escritório)",
+    "usersSection": "Usuários e Níveis de Permissão",
+    "usersHint": "No Modo Equipe, todos (inclusive no PC principal) entram com usuário e senha. O primeiro usuário deve ser Nível 4 (Administrador).",
+    "usernamePlaceholder": "usuario (ex.: carla)",
+    "displayNamePlaceholder": "Nome completo (ex.: Carla Silva)",
+    "roleLabelPlaceholder": "Função opcional (ex.: Secretária, Estagiária)",
+    "permissionLevelLabel": "Nível de permissão",
+    "passwordPlaceholder": "Senha inicial (mín. 6 caracteres)",
+    "addUser": "Adicionar usuário",
+    "soloModeNotice": "Modo Solo ativo: nenhum usuário cadastrado ainda. Crie o primeiro Administrador (Nível 4) acima para ativar o Modo Equipe com login obrigatório.",
+    "inactiveBadge": "Inativo",
+    "revokeSessions": "Encerrar sessões",
+    "deactivate": "Desativar",
+    "activate": "Ativar",
+    "userCreatedToast": "Usuário criado com sucesso.",
+    "userUpdatedToast": "Usuário atualizado.",
+    "userDeletedToast": "Usuário removido.",
+    "sessionsRevokedToast": "{{count}} sessão(ões) encerrada(s).",
+    "preparedBy": "Preparado por {{name}}",
+    "reviewedBy": "Revisado por {{name}}",
+    "sentBy": "Por {{name}}",
+    "levels": {
+      "level_1": "Nível 1 — Básico (Preparação e Consulta)",
+      "level_2": "Nível 2 — Operacional (Atendimento)",
+      "level_3": "Nível 3 — Avançado (Coordenação)",
+      "level_4": "Nível 4 — Administrador (Titular)"
+    }
   }
 }

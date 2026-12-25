@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { TeamUser } from "@newrome/shared";
 
 export type PageId =
   | "dashboard"
@@ -34,6 +35,7 @@ interface SidebarProps {
   onSelect: (page: PageId) => void;
   pendingDraftsCount: number;
   wsConnected?: boolean;
+  currentUser?: TeamUser | null;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   onLogout?: () => void;
@@ -58,11 +60,19 @@ export function Sidebar({
   onSelect,
   pendingDraftsCount,
   wsConnected = true,
+  currentUser = null,
   mobileOpen = false,
   onCloseMobile,
   onLogout,
 }: SidebarProps) {
   const { t } = useTranslation();
+
+  const visibleItems = ITEMS.filter((item) => {
+    if (item.id === "settings" && currentUser && currentUser.permissionLevel !== "level_4") {
+      return false;
+    }
+    return true;
+  });
 
   const handleSelect = (page: PageId) => {
     onSelect(page);
@@ -98,7 +108,7 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 space-y-1 p-3">
-        {ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = item.id === activePage;
           return (
@@ -126,26 +136,41 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs dark:border-slate-800">
-        <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              wsConnected ? "bg-emerald-500" : "animate-pulse bg-amber-500"
-            }`}
-          />
-          <span>{wsConnected ? t("ws.connected") : t("ws.reconnecting")}</span>
-        </div>
-        {onLogout && (
-          <button
-            type="button"
-            title={t("ws.lockSession")}
-            aria-label={t("ws.lockSession")}
-            onClick={onLogout}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-          </button>
+      <div className="space-y-2 border-t border-slate-200 px-4 py-3 text-xs dark:border-slate-800">
+        {currentUser && (
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800/70">
+            <div className="min-w-0">
+              <div className="truncate font-semibold text-slate-800 dark:text-slate-100">
+                {currentUser.displayName}
+              </div>
+              <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                {t(`team.levels.${currentUser.permissionLevel}`)}
+                {currentUser.roleLabel ? ` · ${currentUser.roleLabel}` : ""}
+              </div>
+            </div>
+          </div>
         )}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                wsConnected ? "bg-emerald-500" : "animate-pulse bg-amber-500"
+              }`}
+            />
+            <span>{wsConnected ? t("ws.connected") : t("ws.reconnecting")}</span>
+          </div>
+          {onLogout && (
+            <button
+              type="button"
+              title={t("ws.lockSession")}
+              aria-label={t("ws.lockSession")}
+              onClick={onLogout}
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

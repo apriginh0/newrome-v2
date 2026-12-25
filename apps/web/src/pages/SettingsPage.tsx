@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Bot, Mail, MessageCircle, Shield } from "lucide-react";
+import { Activity, Bot, Mail, MessageCircle, Shield, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings, CliToolStatus } from "@newrome/shared";
 import { CardSkeleton } from "../components/Skeleton";
@@ -10,15 +10,17 @@ import { AiSettingsTab } from "./settings/AiSettingsTab";
 import { DiagnosticsTab } from "./settings/DiagnosticsTab";
 import { EmailSettingsTab } from "./settings/EmailSettingsTab";
 import { SecuritySettingsTab } from "./settings/SecuritySettingsTab";
+import { TeamSettingsTab } from "./settings/TeamSettingsTab";
 import { WhatsAppSettingsTab } from "./settings/WhatsAppSettingsTab";
 
-type SettingsTab = "ai" | "email" | "whatsapp" | "security" | "diagnostics";
+type SettingsTab = "ai" | "email" | "whatsapp" | "security" | "team" | "diagnostics";
 
 const TABS: Array<{ id: SettingsTab; icon: typeof Bot; labelKey: string }> = [
   { id: "ai", icon: Bot, labelKey: "settings.tabs.ai" },
   { id: "email", icon: Mail, labelKey: "settings.tabs.email" },
   { id: "whatsapp", icon: MessageCircle, labelKey: "settings.tabs.whatsapp" },
   { id: "security", icon: Shield, labelKey: "settings.tabs.security" },
+  { id: "team", icon: Users, labelKey: "settings.tabs.team" },
   { id: "diagnostics", icon: Activity, labelKey: "settings.tabs.diagnostics" },
 ];
 
@@ -64,6 +66,7 @@ export function SettingsPage({
   const [emailPassword, setEmailPassword] = useState("");
   const [remotePin, setRemotePin] = useState("");
   const [datajudApiKey, setDatajudApiKey] = useState("");
+  const [telemetryToken, setTelemetryToken] = useState("");
   const [cliTools, setCliTools] = useState<CliToolStatus[]>([]);
   const [backupPassword, setBackupPassword] = useState("");
   const [includeHistoryBackup, setIncludeHistoryBackup] = useState(false);
@@ -232,6 +235,11 @@ export function SettingsPage({
         security: {
           retentionDays: settings.security.retentionDays,
           telemetryEnabled: settings.security.telemetryEnabled !== false,
+          telemetryUrl: settings.security.telemetryUrl ?? "",
+          ...(telemetryToken ? { telemetryIngestToken: telemetryToken } : {}),
+          lanAccessEnabled: settings.security.lanAccessEnabled === true,
+          sessionIdleMinutes: settings.security.sessionIdleMinutes ?? 30,
+          sessionDailyCutoffHour: settings.security.sessionDailyCutoffHour ?? 4,
         },
         general: {
           language: settings.general.language,
@@ -242,6 +250,10 @@ export function SettingsPage({
           ...(datajudApiKey ? { datajudApiKey } : {}),
         },
       });
+      const lanChanged =
+        savedSettings !== null &&
+        (savedSettings.security.lanAccessEnabled === true) !==
+          (updated.security.lanAccessEnabled === true);
       setSettings(updated);
       setSavedSettings(updated);
       setEmailBlocklistText(updated.email.blocklist.join("\n"));
@@ -250,6 +262,10 @@ export function SettingsPage({
       setEmailPassword("");
       setRemotePin("");
       setDatajudApiKey("");
+      setTelemetryToken("");
+      if (lanChanged && window.newromeDesktop?.setLanMode) {
+        void window.newromeDesktop.setLanMode(updated.security.lanAccessEnabled === true);
+      }
       await i18n.changeLanguage(updated.general.language);
       onSettingsChanged(updated);
       toast.success(t("settings.saved"));
@@ -456,10 +472,17 @@ export function SettingsPage({
           />
         )}
 
+        {activeTab === "team" && (
+          <TeamSettingsTab api={api} settings={settings} setSettings={setSettings} />
+        )}
+
         {activeTab === "diagnostics" && (
           <DiagnosticsTab
+            api={api}
             settings={settings}
             setSettings={setSettings}
+            telemetryToken={telemetryToken}
+            setTelemetryToken={setTelemetryToken}
             diagLogs={diagLogs}
             loadingDiag={loadingDiag}
             onRefresh={() => void loadDiagnosticLogs()}

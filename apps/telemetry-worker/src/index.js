@@ -52,6 +52,9 @@ function sanitizePayload(raw) {
     "memoryRssMb",
     "nodeVersion",
     "arch",
+    "teamMode",
+    "usersCount",
+    "lanEnabled",
   ];
   const out = {};
   for (const key of allowed) {

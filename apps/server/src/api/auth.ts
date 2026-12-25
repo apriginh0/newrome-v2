@@ -1,6 +1,41 @@
 import crypto from "node:crypto";
+import os from "node:os";
 
 const DEFAULT_ALLOWED_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/**
+ * Returns true strictly for RFC1918 private IPv4 addresses (10/8, 172.16/12, 192.168/16).
+ */
+export function isPrivateIpv4(address: string): boolean {
+  const parts = address.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return false;
+  }
+  const [a, b] = parts;
+  if (a === 10) return true;
+  if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return false;
+}
+
+/**
+ * Lists active RFC1918 IPv4 LAN addresses currently assigned to this machine.
+ */
+export function getLocalLanAddresses(
+  interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces(),
+): string[] {
+  const result = new Set<string>();
+  for (const entries of Object.values(interfaces)) {
+    if (!entries) continue;
+    for (const info of entries) {
+      if (info.internal) continue;
+      if (info.family === "IPv4" && isPrivateIpv4(info.address)) {
+        result.add(info.address);
+      }
+    }
+  }
+  return Array.from(result).sort();
+}
 
 export interface SecurityPolicy {
   authToken: string;
@@ -55,12 +90,16 @@ function extractHostname(hostHeader: string): string {
   return colon > 0 ? trimmed.slice(0, colon) : trimmed;
 }
 
-export function isAllowedHost(hostHeader: string | undefined, policy: SecurityPolicy): boolean {
+export function isAllowedHost(
+  hostHeader: string | undefined,
+  policy: SecurityPolicy,
+  extraAllowedHosts?: ReadonlySet<string>,
+): boolean {
   if (!hostHeader) {
     return false;
   }
   const hostname = extractHostname(hostHeader);
-  return policy.allowedHosts.has(hostname);
+  return policy.allowedHosts.has(hostname) || Boolean(extraAllowedHosts?.has(hostname));
 }
 
 export function isExtensionOrigin(originHeader: string | undefined): boolean {
@@ -78,7 +117,11 @@ export function isExtensionOrigin(originHeader: string | undefined): boolean {
   }
 }
 
-export function isAllowedOrigin(originHeader: string | undefined, policy: SecurityPolicy): boolean {
+export function isAllowedOrigin(
+  originHeader: string | undefined,
+  policy: SecurityPolicy,
+  extraAllowedHosts?: ReadonlySet<string>,
+): boolean {
   if (!originHeader || originHeader === "null") {
     return originHeader === undefined;
   }
@@ -91,7 +134,8 @@ export function isAllowedOrigin(originHeader: string | undefined, policy: Securi
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       return false;
     }
-    return policy.allowedHosts.has(url.hostname.toLowerCase());
+    const hostname = url.hostname.toLowerCase();
+    return policy.allowedHosts.has(hostname) || Boolean(extraAllowedHosts?.has(hostname));
   } catch {
     return false;
   }
@@ -106,8 +150,9 @@ export function isAllowedOriginForPath(
   originHeader: string | undefined,
   urlPath: string,
   policy: SecurityPolicy,
+  extraAllowedHosts?: ReadonlySet<string>,
 ): boolean {
-  if (isAllowedOrigin(originHeader, policy)) {
+  if (isAllowedOrigin(originHeader, policy, extraAllowedHosts)) {
     return true;
   }
   return urlPath === "/api/cases/clip" && isExtensionOrigin(originHeader);

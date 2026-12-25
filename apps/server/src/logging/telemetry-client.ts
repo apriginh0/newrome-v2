@@ -16,6 +16,9 @@ export interface TelemetryHeartbeatPayload {
   memoryRssMb: number;
   nodeVersion: string;
   arch: string;
+  teamMode?: boolean;
+  usersCount?: number;
+  lanEnabled?: boolean;
 }
 
 export interface TelemetryEvent {
@@ -29,15 +32,37 @@ export interface TelemetryEvent {
   payload?: TelemetryHeartbeatPayload;
 }
 
+export interface TelemetryEndpointConfig {
+  endpointUrl: string | null;
+  ingestToken: string | null;
+}
+
 export interface TelemetryClientOptions {
-  endpointUrl: string | undefined;
-  ingestToken: string | undefined;
+  endpointUrl?: string;
+  ingestToken?: string;
+  resolveConfig?: () => TelemetryEndpointConfig;
   appVersion: string;
   db: DatabaseDriver;
   fetchFn?: typeof fetch;
   isEnabled?: () => boolean;
   dedupWindowMs?: number;
   heartbeatIntervalMs?: number;
+}
+
+// Optional build-time defaults injected by esbuild in bundle.mjs (never ADMIN_TOKEN)
+declare const __BUILD_TELEMETRY_URL__: string | undefined;
+declare const __BUILD_TELEMETRY_INGEST_TOKEN__: string | undefined;
+
+export function getBuildTelemetryDefaults(): TelemetryEndpointConfig {
+  const url = typeof __BUILD_TELEMETRY_URL__ === "string" ? __BUILD_TELEMETRY_URL__.trim() : "";
+  const token =
+    typeof __BUILD_TELEMETRY_INGEST_TOKEN__ === "string"
+      ? __BUILD_TELEMETRY_INGEST_TOKEN__.trim()
+      : "";
+  return {
+    endpointUrl: url && /^https?:\/\//i.test(url) ? url : null,
+    ingestToken: token || null,
+  };
 }
 
 const INSTALL_ID_CONFIG_KEY = "telemetry.install_id";
@@ -53,8 +78,9 @@ function sanitizeMessage(raw: string): string {
  * Disabled completely (zero network calls) when `endpointUrl` is not configured.
  */
 export class TelemetryClient {
-  private readonly endpointUrl: string | null;
-  private readonly ingestToken: string | null;
+  private readonly staticUrl: string | null;
+  private readonly staticToken: string | null;
+  private readonly resolveConfigFn?: () => TelemetryEndpointConfig;
   private readonly appVersion: string;
   private readonly installId: string;
   private readonly fetchFn: typeof fetch;
@@ -68,8 +94,9 @@ export class TelemetryClient {
   constructor(options: TelemetryClientOptions) {
     const trimmedUrl = options.endpointUrl?.trim() ?? "";
     const trimmedToken = options.ingestToken?.trim() ?? "";
-    this.endpointUrl = trimmedUrl && /^https?:\/\//i.test(trimmedUrl) ? trimmedUrl : null;
-    this.ingestToken = trimmedToken || null;
+    this.staticUrl = trimmedUrl && /^https?:\/\//i.test(trimmedUrl) ? trimmedUrl : null;
+    this.staticToken = trimmedToken || null;
+    this.resolveConfigFn = options.resolveConfig;
     this.appVersion = options.appVersion;
     this.fetchFn = options.fetchFn ?? fetch;
     this.isEnabledFn = options.isEnabled ?? (() => true);
@@ -78,12 +105,26 @@ export class TelemetryClient {
     this.installId = this.getOrCreateInstallId(options.db);
   }
 
+  private getActiveEndpoint(): TelemetryEndpointConfig {
+    if (this.resolveConfigFn) {
+      const dynamic = this.resolveConfigFn();
+      const url = dynamic.endpointUrl?.trim() ?? "";
+      const token = dynamic.ingestToken?.trim() ?? "";
+      if (url && /^https?:\/\//i.test(url) && token) {
+        return { endpointUrl: url, ingestToken: token };
+      }
+    }
+    return { endpointUrl: this.staticUrl, ingestToken: this.staticToken };
+  }
+
   get enabled(): boolean {
-    return this.endpointUrl !== null && this.ingestToken !== null && this.isEnabledFn();
+    const ep = this.getActiveEndpoint();
+    return ep.endpointUrl !== null && ep.ingestToken !== null && this.isEnabledFn();
   }
 
   get configured(): boolean {
-    return this.endpointUrl !== null && this.ingestToken !== null;
+    const ep = this.getActiveEndpoint();
+    return ep.endpointUrl !== null && ep.ingestToken !== null;
   }
 
   getInstallId(): string {
@@ -157,7 +198,6 @@ export class TelemetryClient {
   }
 
   startHeartbeat(getSnapshot: () => TelemetryHeartbeatPayload, bootDelayMs = 60_000): void {
-    if (!this.configured) return;
     this.stop();
 
     const emit = () => {
@@ -178,6 +218,20 @@ export class TelemetryClient {
     this.heartbeatTimer.unref?.();
   }
 
+  async sendTestPulse(payload: TelemetryHeartbeatPayload): Promise<boolean> {
+    const ep = this.getActiveEndpoint();
+    if (!ep.endpointUrl || !ep.ingestToken) return false;
+    return this.postToEndpoint(ep.endpointUrl, ep.ingestToken, {
+      installId: this.installId,
+      appVersion: this.appVersion,
+      os: process.platform,
+      eventType: "diagnostic",
+      module: "telemetry-test",
+      message: "Manual pilot telemetry connectivity test",
+      payload,
+    });
+  }
+
   stop(): void {
     if (this.bootHeartbeatTimer) {
       clearTimeout(this.bootHeartbeatTimer);
@@ -190,13 +244,23 @@ export class TelemetryClient {
   }
 
   async send(event: TelemetryEvent): Promise<boolean> {
-    if (!this.enabled || !this.endpointUrl || !this.ingestToken) return false;
+    if (!this.enabled) return false;
+    const ep = this.getActiveEndpoint();
+    if (!ep.endpointUrl || !ep.ingestToken) return false;
+    return this.postToEndpoint(ep.endpointUrl, ep.ingestToken, event);
+  }
+
+  private async postToEndpoint(
+    endpointUrl: string,
+    ingestToken: string,
+    event: TelemetryEvent,
+  ): Promise<boolean> {
     try {
-      const response = await this.fetchFn(this.endpointUrl, {
+      const response = await this.fetchFn(endpointUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${this.ingestToken}`,
+          Authorization: `Bearer ${ingestToken}`,
         },
         body: JSON.stringify(event),
         signal: AbortSignal.timeout(5000),

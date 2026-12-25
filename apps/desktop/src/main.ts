@@ -8,6 +8,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  powerSaveBlocker,
   safeStorage,
   session,
   shell,
@@ -22,14 +23,28 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let serverManager: ServerProcessManager | null = null;
+let powerSaveBlockerId: number | null = null;
 let isQuitting = false;
+
+function syncPowerSaveBlocker(lanEnabled: boolean): void {
+  if (lanEnabled) {
+    if (powerSaveBlockerId === null || !powerSaveBlocker.isStarted(powerSaveBlockerId)) {
+      powerSaveBlockerId = powerSaveBlocker.start("prevent-app-suspension");
+    }
+  } else if (powerSaveBlockerId !== null) {
+    if (powerSaveBlocker.isStarted(powerSaveBlockerId)) {
+      powerSaveBlocker.stop(powerSaveBlockerId);
+    }
+    powerSaveBlockerId = null;
+  }
+}
 
 const DESKTOP_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+  "connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
   "font-src 'self' data:",
   "object-src 'none'",
   "frame-ancestors 'none'",
@@ -97,6 +112,7 @@ function createWindow(targetUrl: string, minimizeToTray: boolean): BrowserWindow
   win.on("close", (event) => {
     if (!isQuitting && minimizeToTray && tray) {
       event.preventDefault();
+      win.webContents.send("newrome:window-hidden");
       win.hide();
     }
   });
@@ -207,6 +223,19 @@ async function bootstrap(): Promise<void> {
 
   const serverInfo = await serverManager.start();
 
+  // Check initial LAN setting to enable prevent-app-suspension if LAN mode was previously enabled
+  try {
+    const statusRes = await fetch(`${serverInfo.baseUrl}/api/status`, {
+      headers: { Authorization: `Bearer ${serverInfo.token}` },
+    });
+    if (statusRes.ok) {
+      const data = (await statusRes.json()) as { security?: { lanAccessEnabled?: boolean } };
+      syncPowerSaveBlocker(data.security?.lanAccessEnabled === true);
+    }
+  } catch {
+    // In team mode initial /api/status requires user login; LAN sync happens via set-lan-mode IPC
+  }
+
   ipcMain.handle("newrome:get-server-config", () => ({
     baseUrl: serverInfo.baseUrl,
     token: serverInfo.token,
@@ -220,6 +249,14 @@ async function bootstrap(): Promise<void> {
     minimizeToTray: trayStrategy.minimizeToTrayDefault,
     reason: trayStrategy.reason,
   }));
+
+  ipcMain.handle("newrome:set-lan-mode", async (_event, enabled: boolean) => {
+    syncPowerSaveBlocker(Boolean(enabled));
+    if (serverManager) {
+      await serverManager.restart();
+    }
+    return { ok: true, lanAccessEnabled: Boolean(enabled) };
+  });
 
   const targetUrl = process.env["NEWROME_DEV_URL"] ?? serverInfo.baseUrl;
   if (trayStrategy.shouldCreateTray) {
@@ -257,6 +294,7 @@ if (hasSingleInstanceLock) {
 
   app.on("before-quit", () => {
     isQuitting = true;
+    syncPowerSaveBlocker(false);
     serverManager?.stop();
   });
 

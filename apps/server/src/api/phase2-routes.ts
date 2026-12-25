@@ -4,6 +4,7 @@ import {
   AITestConnectionRequestSchema,
   CreateGuidelineEvalCaseSchema,
   DraftActionRequestSchema,
+  hasPermissionLevel,
   PendingDraftStatusSchema,
 } from "@newrome/shared";
 import type { AIEngine } from "../ai/ai-engine.js";
@@ -11,6 +12,7 @@ import { detectCliTools } from "../ai/cli-provider.js";
 import { exportAuditLogsCsv } from "../services/csv-service.js";
 import type { EvalService } from "../services/eval-service.js";
 import type { OrchestratorService } from "../services/orchestrator-service.js";
+import { formatActorDisplay } from "./rbac.js";
 import type { AppContext } from "./server.js";
 
 export function registerPhase2Routes(
@@ -63,6 +65,21 @@ export function registerPhase2Routes(
     return deps.orchestrator.listDrafts(parsed?.success ? parsed.data : undefined);
   });
 
+  app.patch("/api/drafts/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = DraftActionRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success || !parsed.data.editedReply) {
+      return reply.code(400).send({ error: "editedReply is required" });
+    }
+    const updated = deps.orchestrator.editPendingDraft(
+      id,
+      parsed.data.editedReply,
+      formatActorDisplay(req.authUser),
+    );
+    if (!updated) return reply.code(404).send({ error: "Pending draft not found" });
+    return updated;
+  });
+
   app.post("/api/drafts/:id/approve", async (req, reply) => {
     const { id } = req.params as { id: string };
     const parsed = DraftActionRequestSchema.safeParse(req.body ?? {});
@@ -70,7 +87,11 @@ export function registerPhase2Routes(
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
     }
     try {
-      const updated = await deps.orchestrator.approveDraft(id, parsed.data.editedReply);
+      const updated = await deps.orchestrator.approveDraft(
+        id,
+        parsed.data.editedReply,
+        formatActorDisplay(req.authUser),
+      );
       if (!updated) return reply.code(404).send({ error: "Pending draft not found" });
       return updated;
     } catch (error) {
@@ -80,7 +101,7 @@ export function registerPhase2Routes(
 
   app.post("/api/drafts/:id/reject", async (req, reply) => {
     const { id } = req.params as { id: string };
-    const updated = deps.orchestrator.rejectDraft(id);
+    const updated = deps.orchestrator.rejectDraft(id, formatActorDisplay(req.authUser));
     if (!updated) return reply.code(404).send({ error: "Pending draft not found" });
     return updated;
   });
@@ -125,6 +146,16 @@ export function registerPhase2Routes(
     const parsed = z.object({ paused: z.boolean() }).safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
+    }
+    if (
+      !parsed.data.paused &&
+      req.authUser &&
+      !hasPermissionLevel(req.authUser.permissionLevel, "level_3")
+    ) {
+      return reply.code(403).send({
+        error: "Forbidden: only level_3 or level_4 can resume after panic pause",
+        requiredLevel: "level_3",
+      });
     }
     return deps.orchestrator.togglePanic(parsed.data.paused);
   });

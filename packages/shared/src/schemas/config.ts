@@ -89,6 +89,11 @@ export type WhatsAppSettings = z.infer<typeof WhatsAppSettingsSchema>;
 export const SecuritySettingsSchema = z.object({
   retentionDays: z.number().int().min(1).max(3650),
   telemetryEnabled: z.boolean().optional(),
+  telemetryUrl: z.string().max(300).optional(),
+  hasTelemetryToken: z.boolean().optional(),
+  lanAccessEnabled: z.boolean().optional(),
+  sessionIdleMinutes: z.number().int().min(5).max(720).optional(),
+  sessionDailyCutoffHour: z.number().int().min(0).max(23).optional(),
   storageBackend: z.string(),
   storageSecure: z.boolean(),
   storageWarning: z.string().nullable(),
@@ -135,6 +140,11 @@ export const UpdateSettingsSchema = z.object({
     .object({
       retentionDays: z.number().int().min(1).max(3650).optional(),
       telemetryEnabled: z.boolean().optional(),
+      telemetryUrl: z.string().max(300).optional(),
+      telemetryIngestToken: z.string().max(300).optional(),
+      lanAccessEnabled: z.boolean().optional(),
+      sessionIdleMinutes: z.number().int().min(5).max(720).optional(),
+      sessionDailyCutoffHour: z.number().int().min(0).max(23).optional(),
     })
     .optional(),
   general: GeneralSettingsSchema.omit({ hasDatajudApiKey: true })

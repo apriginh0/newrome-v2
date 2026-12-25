@@ -142,6 +142,7 @@ export const MessageSchema = z.object({
   isSimulation: z.boolean(),
   deliveryStatus: DeliveryStatusSchema.default("sent"),
   queueItemId: z.string().nullable().optional(),
+  actorName: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof MessageSchema>;
@@ -173,6 +174,8 @@ export const PendingDraftSchema = z.object({
   matchedGuidelineIds: z.array(z.string()),
   status: PendingDraftStatusSchema,
   approvalCode: z.string(),
+  preparedByName: z.string().nullable().optional(),
+  reviewedByName: z.string().nullable().optional(),
   createdAt: z.string(),
   resolvedAt: z.string().nullable(),
 });

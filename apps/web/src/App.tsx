@@ -4,11 +4,12 @@ import { useTranslation } from "react-i18next";
 import type { AppSettings, WsEvent } from "@newrome/shared";
 import { PanicBanner, SecurityWarningBanner } from "./components/Banners";
 import { ConfirmModal } from "./components/ConfirmModal";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Sidebar, type PageId } from "./components/Sidebar";
 import { CardSkeleton } from "./components/Skeleton";
 import { ToastProvider } from "./components/ToastProvider";
 import { TokenGate } from "./components/TokenGate";
-import { ApiClient, type AuthConfig, type ServerStatus } from "./lib/api";
+import { ApiClient, fetchBootstrapStatus, type AuthConfig, type ServerStatus } from "./lib/api";
 
 const AuditPage = lazy(() => import("./pages/AuditPage").then((m) => ({ default: m.AuditPage })));
 const CasesPage = lazy(() => import("./pages/CasesPage").then((m) => ({ default: m.CasesPage })));
@@ -43,7 +44,9 @@ const STORAGE_KEY = "newrome_auth";
 export function App() {
   return (
     <ToastProvider>
-      <AppShell />
+      <ErrorBoundary>
+        <AppShell />
+      </ErrorBoundary>
     </ToastProvider>
   );
 }
@@ -61,6 +64,8 @@ function AppShell() {
   const [focusedConversationId, setFocusedConversationId] = useState<string | null>(null);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [pendingPage, setPendingPage] = useState<PageId | null>(null);
+  const [desktopBaseUrl, setDesktopBaseUrl] = useState<string | null>(null);
+  const [bootstrapTeamMode, setBootstrapTeamMode] = useState(false);
   const isDesktop = Boolean(window.newromeDesktop?.getServerConfig);
 
   const [draftsTick, setDraftsTick] = useState(0);
@@ -91,8 +96,24 @@ function AppShell() {
         if (window.newromeDesktop?.getServerConfig) {
           const cfg = await window.newromeDesktop.getServerConfig();
           if (!active) return;
+          setDesktopBaseUrl(cfg.baseUrl);
           if (!cfg.storageSecure && cfg.storageWarning) {
             setSecurityWarning(cfg.storageWarning);
+          }
+          const bootstrap = await fetchBootstrapStatus(cfg.baseUrl).catch(() => ({
+            teamMode: false,
+          }));
+          if (!active) return;
+          if (bootstrap.teamMode) {
+            setBootstrapTeamMode(true);
+            const saved = sessionStorage.getItem(STORAGE_KEY);
+            if (saved) {
+              const parsed = JSON.parse(saved) as AuthConfig;
+              if (parsed.baseUrl && parsed.token && active) {
+                setAuth(parsed);
+              }
+            }
+            return;
           }
           setAuth({ baseUrl: cfg.baseUrl, token: cfg.token });
           return;
@@ -139,6 +160,43 @@ function AppShell() {
         applyTheme(s.general.theme);
       })
       .catch(() => {});
+
+    const onWindowError = (event: ErrorEvent) => {
+      if (typeof api.reportClientError === "function" && event.message) {
+        void api
+          .reportClientError({
+            message: event.message,
+            stack: event.error instanceof Error ? event.error.stack : undefined,
+            scope: "window",
+            route: activePage,
+          })
+          .catch(() => {});
+      }
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (typeof api.reportClientError === "function") {
+        const msg =
+          event.reason instanceof Error ? event.reason.message : String(event.reason ?? "Unknown");
+        void api
+          .reportClientError({
+            message: msg,
+            stack: event.reason instanceof Error ? event.reason.stack : undefined,
+            scope: "promise",
+            route: activePage,
+          })
+          .catch(() => {});
+      }
+    };
+    window.addEventListener("error", onWindowError);
+    window.addEventListener("unhandledrejection", onUnhandledRejection);
+
+    const unsubHidden = window.newromeDesktop?.onWindowHidden?.(() => {
+      if (status?.teamMode) {
+        sessionStorage.removeItem(STORAGE_KEY);
+        setAuth(null);
+        setStatus(null);
+      }
+    });
 
     const disconnect = api.connectWs(
       (event: WsEvent) => {
@@ -187,10 +245,20 @@ function AppShell() {
         }
       },
       (connected) => setWsConnected(connected),
+      () => {
+        sessionStorage.removeItem(STORAGE_KEY);
+        setAuth(null);
+        setStatus(null);
+      },
     );
 
-    return () => disconnect();
-  }, [api, i18n, refreshStatus]);
+    return () => {
+      window.removeEventListener("error", onWindowError);
+      window.removeEventListener("unhandledrejection", onUnhandledRejection);
+      unsubHidden?.();
+      disconnect();
+    };
+  }, [activePage, api, i18n, refreshStatus, status?.teamMode]);
 
   const handleConnect = async (nextAuth: AuthConfig) => {
     const testClient = new ApiClient(nextAuth);
@@ -212,10 +280,12 @@ function AppShell() {
     return (
       <TokenGate
         defaultBaseUrl={
-          window.location.origin.startsWith("http")
+          desktopBaseUrl ??
+          (window.location.origin.startsWith("http")
             ? window.location.origin
-            : "http://127.0.0.1:3456"
+            : "http://127.0.0.1:3456")
         }
+        initialTeamMode={bootstrapTeamMode}
         onConnect={handleConnect}
       />
     );
@@ -238,6 +308,9 @@ function AppShell() {
   };
 
   const handleLogout = () => {
+    if (typeof api.logout === "function") {
+      void api.logout().catch(() => {});
+    }
     sessionStorage.removeItem(STORAGE_KEY);
     setSettingsDirty(false);
     setPendingPage(null);
@@ -252,9 +325,10 @@ function AppShell() {
         onSelect={handleSelectPage}
         pendingDraftsCount={status.pendingDraftsCount}
         wsConnected={wsConnected}
+        currentUser={status.currentUser}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        onLogout={isDesktop ? undefined : handleLogout}
+        onLogout={!isDesktop || status.teamMode ? handleLogout : undefined}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 md:hidden dark:border-slate-800 dark:bg-slate-900">

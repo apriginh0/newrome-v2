@@ -79,6 +79,8 @@ interface DraftRow {
   matched_guideline_ids_json: string;
   status: PendingDraftStatus;
   approval_code: string;
+  prepared_by_name?: string | null;
+  reviewed_by_name?: string | null;
   created_at: string;
   resolved_at: string | null;
 }
@@ -103,6 +105,8 @@ function mapDraft(row: DraftRow): PendingDraft {
     matchedGuidelineIds: JSON.parse(row.matched_guideline_ids_json) as string[],
     status: row.status,
     approvalCode: row.approval_code,
+    preparedByName: row.prepared_by_name ?? null,
+    reviewedByName: row.reviewed_by_name ?? null,
     createdAt: row.created_at,
     resolvedAt: row.resolved_at,
   };
@@ -179,6 +183,7 @@ export class OrchestratorService {
     inReplyTo?: string | null;
     referencesHeader?: string | null;
     isAutomated?: boolean;
+    actorName?: string | null;
   }): Promise<Message> {
     const queueItemId = await this.sender({
       channel: input.channel,
@@ -199,6 +204,7 @@ export class OrchestratorService {
       body: input.body,
       deliveryStatus: typeof queueItemId === "string" ? "queued" : "sent",
       queueItemId: typeof queueItemId === "string" ? queueItemId : null,
+      actorName: input.actorName ?? null,
     });
 
     this.emitEvent({
@@ -210,7 +216,11 @@ export class OrchestratorService {
     return saved;
   }
 
-  async sendManualReply(conversationId: string, body: string): Promise<Message> {
+  async sendManualReply(
+    conversationId: string,
+    body: string,
+    actorName?: string | null,
+  ): Promise<Message> {
     const settings = this.settingsService.getSettings();
     if (settings.operation.panicPaused) {
       throw new Error("Cannot send while panic pause is active");
@@ -232,6 +242,7 @@ export class OrchestratorService {
       inReplyTo: conv.channel === "email" ? latestInboundExt : null,
       referencesHeader: conv.channel === "email" ? latestInboundExt : null,
       isAutomated: false,
+      actorName: actorName ?? null,
     });
 
     this.conversationService.pauseForHuman(conv.id, settings.whatsapp.handoffPauseMinutes);
@@ -642,7 +653,37 @@ export class OrchestratorService {
     return row ? mapDraft(row) : null;
   }
 
-  async approveDraft(id: string, editedReply?: string): Promise<PendingDraft | null> {
+  editPendingDraft(
+    id: string,
+    editedReply: string,
+    preparedByName?: string | null,
+  ): PendingDraft | null {
+    const draft = this.getDraftById(id);
+    if (!draft || draft.status !== "pending") {
+      return null;
+    }
+    this.db.run(
+      `UPDATE pending_drafts SET edited_reply = ?, prepared_by_name = COALESCE(?, prepared_by_name) WHERE id = ?`,
+      editedReply.trim(),
+      preparedByName ?? null,
+      id,
+    );
+    const updated = this.getDraftById(id);
+    if (updated) {
+      this.emitEvent({
+        type: "draft:updated",
+        payload: updated,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    return updated;
+  }
+
+  async approveDraft(
+    id: string,
+    editedReply?: string,
+    reviewedByName?: string | null,
+  ): Promise<PendingDraft | null> {
     const draft = this.getDraftById(id);
     if (!draft || draft.status !== "pending") {
       return null;
@@ -657,7 +698,7 @@ export class OrchestratorService {
       throw new Error("Conversation not found for draft");
     }
 
-    const finalText = editedReply?.trim() || draft.suggestedReply;
+    const finalText = editedReply?.trim() || draft.editedReply?.trim() || draft.suggestedReply;
     await this.dispatchAndRecordOutbound({
       channel: draft.channel,
       recipient: conv.contactAddress,
@@ -668,12 +709,14 @@ export class OrchestratorService {
       inReplyTo: draft.inReplyTo ?? null,
       referencesHeader: draft.referencesHeader ?? null,
       isAutomated: false,
+      actorName: reviewedByName ?? null,
     });
 
     const resolvedAt = new Date().toISOString();
     this.db.run(
-      `UPDATE pending_drafts SET status = 'approved', edited_reply = ?, resolved_at = ? WHERE id = ?`,
-      editedReply?.trim() ?? null,
+      `UPDATE pending_drafts SET status = 'approved', edited_reply = ?, reviewed_by_name = ?, resolved_at = ? WHERE id = ?`,
+      editedReply?.trim() ?? draft.editedReply ?? null,
+      reviewedByName ?? null,
       resolvedAt,
       id,
     );
@@ -685,14 +728,15 @@ export class OrchestratorService {
     return updated;
   }
 
-  rejectDraft(id: string): PendingDraft | null {
+  rejectDraft(id: string, reviewedByName?: string | null): PendingDraft | null {
     const draft = this.getDraftById(id);
     if (!draft || draft.status !== "pending") {
       return null;
     }
     const resolvedAt = new Date().toISOString();
     this.db.run(
-      "UPDATE pending_drafts SET status = 'rejected', resolved_at = ? WHERE id = ?",
+      "UPDATE pending_drafts SET status = 'rejected', reviewed_by_name = ?, resolved_at = ? WHERE id = ?",
+      reviewedByName ?? null,
       resolvedAt,
       id,
     );

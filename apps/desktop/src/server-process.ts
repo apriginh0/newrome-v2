@@ -99,6 +99,7 @@ export class ServerProcessManager {
       if (typeof v === "string") env[k] = v;
     }
     env["HOST"] = "127.0.0.1";
+    env["NEWROME_LAN_AUTO"] = "true";
     env["PORT"] = String(port);
     env["NEWROME_API_TOKEN"] = token;
     env["NEWROME_MASTER_KEY_B64"] = this.options.masterKeyB64;
@@ -126,6 +127,26 @@ export class ServerProcessManager {
         this.options.onFatalExit?.(code);
       }
     });
+  }
+
+  async restart(): Promise<ServerProcessInfo> {
+    if (!this.info) {
+      return this.start();
+    }
+    const { port, token, baseUrl } = this.info;
+    this.stopping = true;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+    this.child?.kill();
+    this.child = null;
+    await new Promise((r) => setTimeout(r, 350));
+    this.stopping = false;
+    this.restarts = 0;
+    this.spawn(port, token);
+    await waitForHealth(baseUrl);
+    return this.info;
   }
 
   stop(): void {

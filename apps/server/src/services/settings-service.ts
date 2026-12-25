@@ -11,12 +11,20 @@ export const SECRET_NAMES = {
   remoteTriggerPin: "email_remote_trigger_pin",
   datajudApiKey: "datajud_api_key",
   extensionClipToken: "extension_clip_token",
+  telemetryIngestToken: "telemetry_ingest_token",
 } as const;
 
 type PersistedSettings = Omit<AppSettings, "ai" | "email" | "security" | "general"> & {
   ai: Omit<AppSettings["ai"], "hasApiKey">;
   email: Omit<AppSettings["email"], "hasPassword" | "hasRemoteTriggerPin">;
-  security: { retentionDays: number; telemetryEnabled: boolean };
+  security: {
+    retentionDays: number;
+    telemetryEnabled: boolean;
+    telemetryUrl: string;
+    lanAccessEnabled: boolean;
+    sessionIdleMinutes: number;
+    sessionDailyCutoffHour: number;
+  };
   general: Omit<AppSettings["general"], "hasDatajudApiKey">;
 };
 
@@ -104,6 +112,10 @@ export function createDefaultSettings(): PersistedSettings {
     security: {
       retentionDays: 90,
       telemetryEnabled: true,
+      telemetryUrl: "",
+      lanAccessEnabled: false,
+      sessionIdleMinutes: 30,
+      sessionDailyCutoffHour: 4,
     },
     general: {
       language: "pt",
@@ -185,6 +197,11 @@ export class SettingsService {
       security: {
         retentionDays: persisted.security.retentionDays,
         telemetryEnabled: persisted.security.telemetryEnabled,
+        telemetryUrl: persisted.security.telemetryUrl,
+        hasTelemetryToken: this.secretStore.has(SECRET_NAMES.telemetryIngestToken),
+        lanAccessEnabled: persisted.security.lanAccessEnabled,
+        sessionIdleMinutes: persisted.security.sessionIdleMinutes,
+        sessionDailyCutoffHour: persisted.security.sessionDailyCutoffHour,
         storageBackend: backendInfo.backend,
         storageSecure: backendInfo.secure,
         storageWarning: backendInfo.warning,
@@ -243,7 +260,11 @@ export class SettingsService {
     }
 
     if (patch.security) {
-      current.security = { ...current.security, ...patch.security };
+      const { telemetryIngestToken, ...restSecurity } = patch.security;
+      current.security = { ...current.security, ...restSecurity };
+      if (telemetryIngestToken !== undefined) {
+        this.secretStore.set(SECRET_NAMES.telemetryIngestToken, telemetryIngestToken.trim());
+      }
     }
 
     if (patch.general) {

@@ -344,6 +344,38 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE guidelines ADD COLUMN allow_auto_reply INTEGER NOT NULL DEFAULT 1;
     `,
   },
+  {
+    version: 9,
+    name: "009_team_users_and_sessions",
+    sql: `
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL,
+        role_label TEXT NOT NULL DEFAULT '',
+        permission_level TEXT NOT NULL CHECK(permission_level IN ('level_1', 'level_2', 'level_3', 'level_4')),
+        password_hash TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS user_sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        last_activity_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+      CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
+
+      ALTER TABLE pending_drafts ADD COLUMN prepared_by_name TEXT;
+      ALTER TABLE pending_drafts ADD COLUMN reviewed_by_name TEXT;
+      ALTER TABLE messages ADD COLUMN actor_name TEXT;
+    `,
+  },
 ];
 
 function createPreMigrationBackup(

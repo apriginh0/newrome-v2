@@ -13,6 +13,7 @@ interface BackupPayload {
   case_documents?: Record<string, unknown>[];
   djen_publications?: Record<string, unknown>[];
   leads?: Record<string, unknown>[];
+  users?: Record<string, unknown>[];
   configs: Record<string, unknown>[];
   conversations?: Record<string, unknown>[];
   messages?: Record<string, unknown>[];
@@ -42,6 +43,7 @@ export class BackupService {
       case_documents: this.db.all("SELECT * FROM case_documents"),
       djen_publications: this.db.all("SELECT * FROM djen_publications"),
       leads: this.db.all("SELECT * FROM leads"),
+      users: this.db.all("SELECT * FROM users"),
       configs: this.db.all("SELECT * FROM configs WHERE key NOT LIKE 'secret:%'"),
     };
 
@@ -98,6 +100,7 @@ export class BackupService {
     documents: number;
     leads: number;
     djenPublications: number;
+    users: number;
   } {
     const salt = Buffer.from(envelope.saltB64, "base64");
     const iv = Buffer.from(envelope.ivB64, "base64");
@@ -458,6 +461,30 @@ export class BackupService {
         );
       }
 
+      for (const usr of payload.users ?? []) {
+        this.db.run(
+          `INSERT INTO users
+           (id, username, display_name, role_label, permission_level, password_hash, active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             display_name = excluded.display_name,
+             role_label = excluded.role_label,
+             permission_level = excluded.permission_level,
+             password_hash = excluded.password_hash,
+             active = excluded.active,
+             updated_at = excluded.updated_at`,
+          String(usr["id"]),
+          String(usr["username"]).toLowerCase(),
+          String(usr["display_name"]),
+          String(usr["role_label"] ?? ""),
+          String(usr["permission_level"] ?? "level_1"),
+          String(usr["password_hash"]),
+          Number(usr["active"] ?? 1),
+          String(usr["created_at"]),
+          String(usr["updated_at"]),
+        );
+      }
+
       if (payload.secrets) {
         for (const [name, value] of Object.entries(payload.secrets)) {
           this.secretStore.set(name, value);
@@ -476,6 +503,7 @@ export class BackupService {
       documents: payload.case_documents?.length ?? 0,
       leads: payload.leads?.length ?? 0,
       djenPublications: payload.djen_publications?.length ?? 0,
+      users: payload.users?.length ?? 0,
     };
   }
 

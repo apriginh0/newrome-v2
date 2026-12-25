@@ -4,12 +4,14 @@ import type {
   AppSettings,
   AskDocumentsRequest,
   AskDocumentsResponse,
+  AuthBootstrapStatus,
   CaseDocument,
   CaseReminder,
   ChannelState,
   CliToolId,
   CliToolStatus,
   Client,
+  ClientErrorReport,
   Conversation,
   ConvertLeadRequest,
   ConvertLeadResponse,
@@ -20,6 +22,7 @@ import type {
   CreateGuidelineEvalCase,
   CreateLead,
   CreateLegalCase,
+  CreateTeamUser,
   CreateTemplate,
   CsvImportResult,
   DatajudBatchSyncResult,
@@ -37,10 +40,13 @@ import type {
   LeadStage,
   LegalCase,
   LegalCaseStatus,
+  LoginResponse,
   Message,
+  NetworkStatus,
   PendingDraft,
   PlanCapabilities,
   RetentionRunResult,
+  TeamUser,
   Template,
   TemplateDispatchLog,
   TranslateMovementRequest,
@@ -51,6 +57,7 @@ import type {
   UpdateLead,
   UpdateLegalCase,
   UpdateSettings,
+  UpdateTeamUser,
   UpdateTemplate,
   WsEvent,
 } from "@newrome/shared";
@@ -74,8 +81,43 @@ export interface ServerStatus {
   panicPaused: boolean;
   channels: Record<"email" | "whatsapp", ChannelState>;
   pendingDraftsCount: number;
+  teamMode?: boolean;
+  currentUser?: TeamUser | null;
   security: AppSettings["security"];
   capabilities?: PlanCapabilities;
+}
+
+export async function fetchBootstrapStatus(baseUrl: string): Promise<AuthBootstrapStatus> {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const res = await fetch(`${cleanBase}/api/auth/bootstrap-status`);
+  if (!res.ok) {
+    return { teamMode: false };
+  }
+  return (await res.json()) as AuthBootstrapStatus;
+}
+
+export async function loginWithPassword(
+  baseUrl: string,
+  username: string,
+  password: string,
+): Promise<LoginResponse> {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const res = await fetch(`${cleanBase}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const err = (await res.json()) as { error?: string };
+      if (err.error) message = err.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as LoginResponse;
 }
 
 export class ApiClient {
@@ -122,8 +164,10 @@ export class ApiClient {
     return await res.text();
   }
 
-  getStatus(): Promise<ServerStatus> {
-    return this.request("/api/status");
+  getStatus(backgroundPoll = false): Promise<ServerStatus> {
+    return this.request("/api/status", {
+      headers: backgroundPoll ? { "X-Background-Poll": "1" } : undefined,
+    });
   }
 
   togglePanic(paused: boolean): Promise<{ paused: boolean; cancelledQueued: number }> {
@@ -528,10 +572,49 @@ export class ApiClient {
   getDiagnosticBundle(): Promise<Record<string, unknown>> {
     return this.request("/api/diagnostics/bundle");
   }
+  reportClientError(report: ClientErrorReport): Promise<{ recorded: boolean }> {
+    return this.request("/api/diagnostics/client-error", {
+      method: "POST",
+      body: JSON.stringify(report),
+    });
+  }
+  sendTelemetryTest(): Promise<{ ok: boolean; message: string }> {
+    return this.request("/api/diagnostics/telemetry-test", { method: "POST" });
+  }
+  logout(): Promise<{ loggedOut: boolean }> {
+    return this.request("/api/auth/logout", { method: "POST" });
+  }
+  listUsers(): Promise<TeamUser[]> {
+    return this.request("/api/users");
+  }
+  createUser(input: CreateTeamUser): Promise<TeamUser> {
+    return this.request("/api/users", { method: "POST", body: JSON.stringify(input) });
+  }
+  updateUser(id: string, patch: UpdateTeamUser): Promise<TeamUser> {
+    return this.request(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+  deleteUser(id: string): Promise<{ deleted: boolean }> {
+    return this.request(`/api/users/${id}`, { method: "DELETE" });
+  }
+  revokeUserSessions(
+    id: string,
+  ): Promise<{ revokedSessions: number; disconnectedSockets: number }> {
+    return this.request(`/api/users/${id}/revoke-sessions`, { method: "POST" });
+  }
+  getNetworkStatus(): Promise<NetworkStatus> {
+    return this.request("/api/network/status");
+  }
+  editDraft(id: string, editedReply: string): Promise<PendingDraft> {
+    return this.request(`/api/drafts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ editedReply }),
+    });
+  }
 
   connectWs(
     onEvent: (event: WsEvent) => void,
     onConnectionChange?: (connected: boolean) => void,
+    onSessionExpired?: () => void,
   ): () => void {
     const base = this.auth.baseUrl.replace(/\/+$/, "");
     const wsBase = base.startsWith("https://")
@@ -557,8 +640,13 @@ export class ApiClient {
             // ignore malformed event
           }
         };
-        socket.onclose = () => {
+        socket.onclose = (ev) => {
           onConnectionChange?.(false);
+          if (ev.code === 1008 && onSessionExpired) {
+            closed = true;
+            onSessionExpired();
+            return;
+          }
           if (!closed) {
             reconnectTimer = window.setTimeout(connect, 3000);
           }
