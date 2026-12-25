@@ -1,5 +1,6 @@
 appId: com.newrome.assistant
 productName: NewRome
+electronVersion: "45.8.2"
 directories:
   output: release
 files:
