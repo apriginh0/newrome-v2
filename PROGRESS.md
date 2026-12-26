@@ -2,29 +2,30 @@
 
 ## Status Geral
 
-| Fase       | Descrição                                                             | Status    | Testes           |
-| ---------- | --------------------------------------------------------------------- | --------- | ---------------- |
-| Fase 1     | Base, Persistência, Segurança e API Autenticada                       | Concluída | 18/18 passando   |
-| Fase 2     | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria      | Concluída | 31/31 passando   |
-| Fase 3     | Canal E-mail e Gatilhos Seguros                                       | Concluída | 39/39 passando   |
-| Fase 4     | Canal WhatsApp via Baileys v7                                         | Concluída | 47/47 passando   |
-| Fase 5     | Interface Web Moderna (`@newrome/web`)                                | Concluída | 51/51 passando   |
-| Fase 6     | Shell Desktop Electron (`@newrome/desktop`) e Documentação            | Concluída | 55/55 passando   |
-| Sprint 1   | Blindagem de Produção (P0 + Segurança P1)                             | Concluída | 59/59 passando   |
-| Sprint 2   | UX Completa e Estética de Produto Comercial (P2)                      | Concluída | 65/65 passando   |
-| Sprint 3   | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)         | Concluída | 72/72 passando   |
-| v2.0-RC    | Plano Conjunto Engenharia + Design (Frentes A, B e C)                 | Concluída | 82/82 passando   |
-| v2.0 GA    | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial       | Concluída | 93/93 passando   |
-| v2.1       | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor  | Concluída | 100/100 passando |
-| Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)       | Concluída | 108/108 passando |
-| P3 + v2.2  | Modularização Settings + DJEN, Extensão MV3, Docs/RAG FTS5 e CRM      | Concluída | 115/115 passando |
-| v2.2.1     | Blindagem Pós-Auditoria (Ondas 1 e 2 + `unpdf` + Code-Splitting)      | Concluída | 119/119 passando |
-| v2.2.2     | Blindagem Pré-Piloto (P0.1–P0.5, P1/P2, OAB 001/2024 e Autonomia)     | Concluída | 124/124 passando |
-| v2.2.3     | Polimento Pós-Auditoria (CNPJ 2026+, Teto Fuso/Concorrente, CI, 50MB) | Concluída | 126/126 passando |
-| v2.2.4     | Telemetria Sanitizada do Piloto (Cloudflare Workers + D1, zero PII)   | Concluída | 129/129 passando |
-| v2.3-pilot | Modo LAN, Multiusuário 4 Níveis, Expiração Dupla, Telemetria e Build  | Concluída | 133/133 passando |
-| v2.3-p2    | Revisão Pré-Voo (7 Correções Dia 1/Dia 2: `.deb`, Windows boot, RBAC) | Concluída | 133/133 passando |
-| Docs Web   | Portal Web Estático de Documentação e Guia do Piloto (`docs-site/`)   | Concluída | 134/134 passando |
+| Fase       | Descrição                                                                   | Status       | Testes           |
+| ---------- | --------------------------------------------------------------------------- | ------------ | ---------------- |
+| Fase 1     | Base, Persistência, Segurança e API Autenticada                             | Concluída    | 18/18 passando   |
+| Fase 2     | Motor de IA Agnóstico, Segurança de Prompt, Copiloto e Auditoria            | Concluída    | 31/31 passando   |
+| Fase 3     | Canal E-mail e Gatilhos Seguros                                             | Concluída    | 39/39 passando   |
+| Fase 4     | Canal WhatsApp via Baileys v7                                               | Concluída    | 47/47 passando   |
+| Fase 5     | Interface Web Moderna (`@newrome/web`)                                      | Concluída    | 51/51 passando   |
+| Fase 6     | Shell Desktop Electron (`@newrome/desktop`) e Documentação                  | Concluída    | 55/55 passando   |
+| Sprint 1   | Blindagem de Produção (P0 + Segurança P1)                                   | Concluída    | 59/59 passando   |
+| Sprint 2   | UX Completa e Estética de Produto Comercial (P2)                            | Concluída    | 65/65 passando   |
+| Sprint 3   | Escala (FTS5), Observabilidade, E2E e CI Multiplataforma (P3)               | Concluída    | 72/72 passando   |
+| v2.0-RC    | Plano Conjunto Engenharia + Design (Frentes A, B e C)                       | Concluída    | 82/82 passando   |
+| v2.0 GA    | Plano GA — Blindagem IA/LGPD, Ativação 2-min e Escala Comercial             | Concluída    | 93/93 passando   |
+| v2.1       | Estratégia Modular, IA por Assinatura (CLI), Casos/Prazos e Tradutor        | Concluída    | 100/100 passando |
+| Brownfield | Passo B2 + Ondas P0→P2 (Blindagem Desktop, IA, Prazos, QA e CI)             | Concluída    | 108/108 passando |
+| P3 + v2.2  | Modularização Settings + DJEN, Extensão MV3, Docs/RAG FTS5 e CRM            | Concluída    | 115/115 passando |
+| v2.2.1     | Blindagem Pós-Auditoria (Ondas 1 e 2 + `unpdf` + Code-Splitting)            | Concluída    | 119/119 passando |
+| v2.2.2     | Blindagem Pré-Piloto (P0.1–P0.5, P1/P2, OAB 001/2024 e Autonomia)           | Concluída    | 124/124 passando |
+| v2.2.3     | Polimento Pós-Auditoria (CNPJ 2026+, Teto Fuso/Concorrente, CI, 50MB)       | Concluída    | 126/126 passando |
+| v2.2.4     | Telemetria Sanitizada do Piloto (Cloudflare Workers + D1, zero PII)         | Concluída    | 129/129 passando |
+| v2.3-pilot | Modo LAN, Multiusuário 4 Níveis, Expiração Dupla, Telemetria e Build        | Concluída    | 133/133 passando |
+| v2.3-p2    | Revisão Pré-Voo (7 Correções Dia 1/Dia 2: `.deb`, Windows boot, RBAC)       | Concluída    | 133/133 passando |
+| Docs Web   | Portal Web Estático de Documentação e Guia do Piloto (`docs-site/`)         | Concluída    | 134/134 passando |
+| Piloto D1  | Teste prático Linux + fix `agy --print=<prompt>` (`PILOT_TEST_FEEDBACK.md`) | Em andamento | 134/134 passando |
 
 ---
 
