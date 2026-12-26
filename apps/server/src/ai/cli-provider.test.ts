@@ -146,21 +146,24 @@ describe("CLI Subscription AI Provider", () => {
         system: "sys",
         messages: [{ role: "user", content: "oi" }],
         timeoutMs: 5000,
-        runner: async ({ executable, args }) => {
+        runner: async ({ executable, args, stdin }) => {
           expect(executable).toBe("agy");
-          expect(args).toEqual([
-            "-p",
+          expect(stdin).toBe("");
+          expect(args.slice(0, 5)).toEqual([
             "--output-format",
             "json",
             "--disable-slash-commands",
             "--sandbox",
             "--no-server",
           ]);
+          expect(args[5]).toMatch(/^--print=/);
+          expect(args[5]).toContain("CLIENTE: oi");
           return {
             exitCode: 0,
             stderr: "",
             stdout: JSON.stringify({
-              result: '{"action":"ignore","confidence":0.9,"reason":"ok","replyText":null}',
+              status: "SUCCESS",
+              response: '{"action":"ignore","confidence":0.9,"reason":"ok","replyText":null}',
             }),
           };
         },

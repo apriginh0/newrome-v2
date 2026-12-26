@@ -527,7 +527,10 @@ export class AIEngine {
       const healthSystem =
         "Responda com action='ignore', confidence=1, reason='healthcheck', replyText=null.";
       const healthMessages: ConversationTurn[] = [{ role: "user", content: "ping" }];
-      const timeoutMs = Math.min(settings.ai.timeoutMs, 20000);
+      const timeoutMs =
+        provider === "cli"
+          ? Math.min(Math.max(settings.ai.timeoutMs, 30000), 60000)
+          : Math.min(settings.ai.timeoutMs, 20000);
 
       if (provider === "cli") {
         await runCliDecision({

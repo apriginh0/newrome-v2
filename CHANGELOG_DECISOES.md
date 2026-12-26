@@ -4,6 +4,11 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-26 — Correção do Antigravity CLI (`agy --print=<prompt>`) no Teste Piloto
+
+- **Bug encontrado no 1º teste real no Linux:** o parser de flags do `agy` trata `-p`/`--print` como flag de valor obrigatório (diferente do `claude -p`, que lê `stdin`), consumindo `--output-format` como texto do prompt (`exit code 2`).
+- **Correção (`apps/server/src/ai/cli-provider.ts`, `ai-engine.ts`):** `CliToolSpec` evoluído para `buildInvocation(model, prompt)` passando `--print=<prompt>` no `agy` (evitando ambiguidade mesmo se o prompt começar com `-`), mantendo `stdin` no `claude` e `codex`, tratando `status: "ERROR"` no JSON do `agy` e ajustando o timeout de teste de conexão CLI para `30s..60s`.
+
 ## 2026-12-25 — Portal Web Estático de Documentação do Piloto (`docs-site/`)
 
 - **Contexto:** Necessidade de uma página web de documentação organizada, rápida e didática para auxiliar advogados, secretárias e estagiárias durante os testes do piloto (`v2.3.0-pilot.2`), pronta para ser hospedada em qualquer serviço estático (Cloudflare Pages, GitHub Pages, Netlify, Vercel) sem acoplar build adicional ao app Desktop.

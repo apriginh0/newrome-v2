@@ -65,18 +65,25 @@ describe("v2.2 Backend Suite — DJEN por OAB, DataJud Batch, Clipper, PDF/RAG L
       logger: false,
       startQueueWorker: false,
       fetchFn: mockFetch,
-      cliRunner: async ({ stdin }) => {
-        if (stdin.includes("TRECHOS_DOCUMENTOS")) {
+      cliRunner: async ({ args, stdin }) => {
+        const payload = stdin || args.join(" ");
+        if (payload.includes("TRECHOS_DOCUMENTOS")) {
           return {
             exitCode: 0,
             stderr: "",
-            stdout: "Segundo o [DOC 1], a cláusula 4 prevê multa rescisória de 10%.",
+            stdout: JSON.stringify({
+              status: "SUCCESS",
+              response: "Segundo o [DOC 1], a cláusula 4 prevê multa rescisória de 10%.",
+            }),
           };
         }
         return {
           exitCode: 0,
           stderr: "",
-          stdout: "Olá! O juiz intimou nosso escritório para responder à defesa em 15 dias.",
+          stdout: JSON.stringify({
+            status: "SUCCESS",
+            response: "Olá! O juiz intimou nosso escritório para responder à defesa em 15 dias.",
+          }),
         };
       },
     });

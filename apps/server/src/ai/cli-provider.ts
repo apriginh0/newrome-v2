@@ -16,7 +16,7 @@ export interface CliToolSpec {
   command: string;
   loginCommand: string;
   subscriptionHint: string;
-  buildArgs: (model: string) => string[];
+  buildInvocation: (model: string, prompt: string) => { args: string[]; stdin: string };
 }
 
 export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
@@ -26,10 +26,9 @@ export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
     command: "agy",
     loginCommand: "agy login",
     subscriptionHint: "Conta Google / Google AI Pro / Ultra / Workspace",
-    buildArgs: (model) => {
+    buildInvocation: (model, prompt) => {
       const clean = model.trim();
       const args = [
-        "-p",
         "--output-format",
         "json",
         "--disable-slash-commands",
@@ -39,7 +38,10 @@ export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
       if (clean && clean !== "default") {
         args.push("--model", clean);
       }
-      return args;
+      // `agy --print` requires the prompt attached to the flag (`--print=<prompt>`),
+      // avoiding flag parsing ambiguity even if the prompt starts with `-`.
+      args.push(`--print=${prompt}`);
+      return { args, stdin: "" };
     },
   },
   claude: {
@@ -48,14 +50,14 @@ export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
     command: "claude",
     loginCommand: "claude login",
     subscriptionHint: "Assinatura Claude Pro / Max",
-    buildArgs: (model) => {
+    buildInvocation: (model, prompt) => {
       const clean = model.trim();
       // Disable all agent tools & external MCP servers so untrusted client text cannot trigger tool calls
       const args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config"];
       if (clean && clean !== "default") {
         args.push("--model", clean);
       }
-      return args;
+      return { args, stdin: prompt };
     },
   },
   codex: {
@@ -64,14 +66,14 @@ export const CLI_TOOL_SPECS: Record<CliToolId, CliToolSpec> = {
     command: "codex",
     loginCommand: "codex login",
     subscriptionHint: "Assinatura ChatGPT Plus / Pro",
-    buildArgs: (model) => {
+    buildInvocation: (model, prompt) => {
       const clean = model.trim();
       const args = ["exec", "--sandbox", "read-only", "--skip-git-repo-check"];
       if (clean && clean !== "default") {
         args.push("--model", clean);
       }
       args.push("-");
-      return args;
+      return { args, stdin: prompt };
     },
   },
 };
@@ -278,7 +280,9 @@ export const defaultCliCommandRunner: CliCommandRunner = ({
       });
     });
 
-    child.stdin.write(stdin, "utf8");
+    if (stdin.length > 0) {
+      child.stdin.write(stdin, "utf8");
+    }
     child.stdin.end();
   });
 };
@@ -295,10 +299,15 @@ export function unwrapCliStdout(tool: CliToolId, rawStdout: string): string {
         response?: unknown;
         text?: unknown;
         is_error?: boolean;
+        status?: string;
+        error?: unknown;
       };
       if (parsed && typeof parsed === "object") {
         if (parsed.is_error && typeof parsed.result === "string") {
           throw new Error(parsed.result);
+        }
+        if (parsed.status === "ERROR" && typeof parsed.error === "string" && parsed.error.trim()) {
+          throw new Error(parsed.error.trim());
         }
         if (typeof parsed.result === "string") {
           return parsed.result.trim();
@@ -419,10 +428,11 @@ export async function runCliDecision(params: {
 
   const runner = params.runner ?? defaultCliCommandRunner;
   const prompt = buildCliDecisionPrompt(params.system, params.messages);
+  const invocation = spec.buildInvocation(params.model, prompt);
   const res = await runner({
     executable,
-    args: spec.buildArgs(params.model),
-    stdin: prompt,
+    args: invocation.args,
+    stdin: invocation.stdin,
     timeoutMs: params.timeoutMs,
   });
 
@@ -466,10 +476,11 @@ export async function runCliPlainText(params: {
 
   const runner = params.runner ?? defaultCliCommandRunner;
   const fullPrompt = `${params.system}\n\n${params.userPrompt}`;
+  const invocation = spec.buildInvocation(params.model, fullPrompt);
   const res = await runner({
     executable,
-    args: spec.buildArgs(params.model),
-    stdin: fullPrompt,
+    args: invocation.args,
+    stdin: invocation.stdin,
     timeoutMs: params.timeoutMs,
   });
 
