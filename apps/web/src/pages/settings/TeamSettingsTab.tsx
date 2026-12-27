@@ -205,6 +205,9 @@ export function TeamSettingsTab({
               ))}
             </div>
             <p className="text-slate-600 dark:text-slate-400">{t("team.lanFirewallTip")}</p>
+            <p className="rounded-lg border border-amber-300/70 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              {t("team.lanHttpSecurityNote")}
+            </p>
           </div>
         )}
 

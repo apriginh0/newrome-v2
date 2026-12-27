@@ -80,17 +80,18 @@ describe("Full-Pipeline E2E", () => {
 
     const sendMail = vi.fn().mockResolvedValue({ messageId: "<sent-e2e-1@office.com>" });
     const fakeWa = createFakeWhatsAppSocket();
-    const generateDecision = vi.fn().mockResolvedValue({
+    let hoursGuidelineId = "g-hours";
+    const generateDecision = vi.fn().mockImplementation(async () => ({
       output: {
         action: "reply" as const,
         confidence: 0.94,
-        matchedGuidelineIds: ["g-hours"],
+        matchedGuidelineIds: [hoursGuidelineId],
         replyText: "Atendemos de segunda a sexta, das 09h às 18h.",
         reason: "Dúvida coberta pela orientação de horário.",
       },
       inputTokens: 120,
       outputTokens: 30,
-    });
+    }));
 
     const authToken = "e2e-secret-token-12345";
     const headers = {
@@ -114,7 +115,7 @@ describe("Full-Pipeline E2E", () => {
 
     try {
       // Seed guidelines & clients via HTTP API
-      await ctx.app.inject({
+      const seededGuideline = await ctx.app.inject({
         method: "POST",
         url: "/api/guidelines",
         headers,
@@ -122,8 +123,10 @@ describe("Full-Pipeline E2E", () => {
           title: "Horário",
           question: "Qual o horário de atendimento?",
           answer: "Atendemos de segunda a sexta, das 09h às 18h.",
+          allowAutoReply: true,
         },
       });
+      hoursGuidelineId = (seededGuideline.json() as { id: string }).id;
       await ctx.app.inject({
         method: "POST",
         url: "/api/clients",

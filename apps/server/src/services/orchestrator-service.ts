@@ -389,13 +389,16 @@ export class OrchestratorService {
     };
 
     const areMatchedGuidelinesAutoAllowed = (matchedIds: readonly string[]): boolean => {
-      if (matchedIds.length === 0) return true;
-      const placeholders = matchedIds.map(() => "?").join(", ");
-      const disallowed = this.db.get<{ cnt: number }>(
-        `SELECT count(*) as cnt FROM guidelines WHERE id IN (${placeholders}) AND allow_auto_reply = 0`,
-        ...matchedIds,
+      const uniqueIds = Array.from(new Set(matchedIds.map((id) => id.trim()).filter(Boolean)));
+      // Fail-closed: autonomous replies MUST cite at least one existing, enabled, auto-allowed guideline
+      if (uniqueIds.length === 0) return false;
+      const placeholders = uniqueIds.map(() => "?").join(", ");
+      const allowedRow = this.db.get<{ cnt: number }>(
+        `SELECT count(*) as cnt FROM guidelines
+         WHERE id IN (${placeholders}) AND enabled = 1 AND allow_auto_reply = 1`,
+        ...uniqueIds,
       );
-      return (disallowed?.cnt ?? 0) === 0;
+      return (allowedRow?.cnt ?? 0) === uniqueIds.length;
     };
 
     if (mode === "simulation") {

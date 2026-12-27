@@ -599,6 +599,7 @@
     "lanLinksTitle": "Team access link (open in Chrome/Edge):",
     "copyLink": "Copy Link",
     "lanFirewallTip": "Tip: on Windows, allow 'Private networks' when Firewall prompts. On laptops, lock with Win+L (or set lid close action to 'Do nothing').",
+    "lanHttpSecurityNote": "Network security: local access uses plain HTTP (without TLS) to avoid browser certificate warnings for your team. Enable only on a private office Wi-Fi/Ethernet (WPA2/WPA3) — never on public or shared networks.",
     "lanSavePending": "Click Save (top or bottom bar) to activate local network access.",
     "sessionIdleLabel": "Lock session after inactivity (minutes)",
     "sessionCutoffLabel": "Mandatory daily cutoff hour (0–23, office timezone)",

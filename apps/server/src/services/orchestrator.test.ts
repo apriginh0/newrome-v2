@@ -11,7 +11,7 @@ import { GuidelineService } from "./guideline-service.js";
 import { OrchestratorService } from "./orchestrator-service.js";
 import { SettingsService } from "./settings-service.js";
 
-function setup(decision: AIDecision) {
+function setup(decision?: Partial<AIDecision>) {
   const db = new NodeSqliteDriver(":memory:");
   runMigrations(db);
   const store = new SecretStore(
@@ -21,14 +21,29 @@ function setup(decision: AIDecision) {
   const settings = new SettingsService(db, store);
   settings.updateSettings({ ai: { provider: "openai", model: "gpt-4o-mini", apiKey: "sk-test" } });
   const guidelines = new GuidelineService(db);
+  const defaultGuideline = guidelines.create({
+    title: "Horário padrão",
+    question: "Qual o horário?",
+    answer: "Atendemos das 9h às 18h.",
+    allowAutoReply: true,
+  });
   const conversations = new ConversationService(db);
   const events: WsEvent[] = [];
   const sender = vi.fn().mockResolvedValue(undefined);
 
+  const resolvedDecision: AIDecision = {
+    action: "reply",
+    confidence: 0.9,
+    matchedGuidelineIds: [defaultGuideline.id],
+    replyText: "Olá, atendemos das 9h às 18h.",
+    reason: "Match de horário.",
+    ...decision,
+  };
+
   const ai = new AIEngine(db, settings, guidelines, {
     modelFactory: () => ({}) as LanguageModel,
     generateDecision: vi.fn().mockResolvedValue({
-      output: decision,
+      output: resolvedDecision,
       inputTokens: 100,
       outputTokens: 20,
     }),
@@ -39,14 +54,13 @@ function setup(decision: AIDecision) {
   );
   orchestrator.setSender(sender);
 
-  return { db, settings, conversations, orchestrator, sender, events };
+  return { db, settings, conversations, orchestrator, sender, events, defaultGuideline };
 }
 
 describe("OrchestratorService", () => {
-  const baseDecision: AIDecision = {
+  const baseDecision: Partial<AIDecision> = {
     action: "reply",
     confidence: 0.9,
-    matchedGuidelineIds: [],
     replyText: "Olá, atendemos das 9h às 18h.",
     reason: "Match de horário.",
   };
@@ -203,6 +217,44 @@ describe("OrchestratorService", () => {
     expect(paused.status).toBe("human_paused");
     expect(sender).toHaveBeenCalledTimes(1);
     db.close();
+  });
+
+  it("fail-closed: nunca envia sozinho se matchedGuidelineIds estiver vazio ou contiver ID inexistente", async () => {
+    const empty = setup({ ...baseDecision, confidence: 0.98, matchedGuidelineIds: [] });
+    empty.settings.updateSettings({
+      operation: { mode: "autonomous", autoReplyMinConfidence: 0.8 },
+    });
+    const outEmpty = await empty.orchestrator.handleInboundMessage({
+      channel: "email",
+      externalConversationId: "empty@ex.com",
+      externalMessageId: "m-empty",
+      contactName: "E",
+      contactAddress: "empty@ex.com",
+      text: "Dúvida qualquer",
+    });
+    expect(outEmpty.status).toBe("draft_created");
+    expect(empty.sender).not.toHaveBeenCalled();
+    empty.db.close();
+
+    const ghost = setup({
+      ...baseDecision,
+      confidence: 0.99,
+      matchedGuidelineIds: ["id-inventado-pela-ia"],
+    });
+    ghost.settings.updateSettings({
+      operation: { mode: "hybrid", autoReplyMinConfidence: 0.8, copilotMinConfidence: 0.5 },
+    });
+    const outGhost = await ghost.orchestrator.handleInboundMessage({
+      channel: "email",
+      externalConversationId: "ghost@ex.com",
+      externalMessageId: "m-ghost",
+      contactName: "G",
+      contactAddress: "ghost@ex.com",
+      text: "Dúvida fantasma",
+    });
+    expect(outGhost.status).toBe("draft_created");
+    expect(ghost.sender).not.toHaveBeenCalled();
+    ghost.db.close();
   });
 
   it("P0.4 & OAB 001/2024: aborta se pânico/handoff ocorrer durante a IA, respeita allowAutoReply=false e identifica robô", async () => {

@@ -66,8 +66,8 @@ export function resolveRequiredPermission(method: string, urlPath: string): Perm
         urlPath === "/api/djen/sync" ||
         /^\/api\/cases\/[^/]+\/reminders$/.test(urlPath) ||
         /^\/api\/cases\/[^/]+\/sync-datajud$/.test(urlPath) ||
-        /^\/api\/cases\/[^/]+\/translate-movement$/.test(urlPath) ||
-        /^\/api\/djen\/publications\/[^/]+\/to-copilot$/.test(urlPath))) ||
+        /^\/api\/cases\/[^/]+\/translate-update$/.test(urlPath) ||
+        /^\/api\/djen\/publications\/[^/]+\/translate$/.test(urlPath))) ||
     (m === "PATCH" &&
       (/^\/api\/reminders\/[^/]+$/.test(urlPath) ||
         /^\/api\/djen\/publications\/[^/]+$/.test(urlPath) ||

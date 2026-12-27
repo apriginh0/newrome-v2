@@ -599,6 +599,7 @@
     "lanLinksTitle": "Link de acesso para a equipe (abra no Chrome/Edge):",
     "copyLink": "Copiar Link",
     "lanFirewallTip": "Dica: na primeira vez no Windows, marque 'Redes privadas' no alerta do Firewall. Se usar notebook, bloqueie com Win+L (ou configure 'Nada a fazer' ao fechar a tampa).",
+    "lanHttpSecurityNote": "Segurança de rede: o acesso local usa HTTP sem criptografia TLS para evitar alertas de certificado no navegador da equipe. Use apenas no Wi-Fi/cabo privado do escritório (WPA2/WPA3) — nunca em redes públicas ou compartilhadas.",
     "lanSavePending": "Clique em Salvar (no topo ou na barra inferior) para ativar o acesso na rede local.",
     "sessionIdleLabel": "Bloquear sessão após inatividade (minutos)",
     "sessionCutoffLabel": "Horário de corte diário obrigatório (0–23h, fuso do escritório)",

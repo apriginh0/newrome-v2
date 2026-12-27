@@ -254,6 +254,28 @@ describe("API RBAC (level_1..level_4), Backup de usuários e Telemetria fim-a-fi
       const tok2 = await loginAs("secretaria");
       const tok3 = await loginAs("coordenadora");
 
+      // Level 1: can access translator routes (404 for unknown ID proves RBAC allowed, not 403)
+      expect(
+        (
+          await ctx.app.inject({
+            method: "POST",
+            url: "/api/cases/missing-id/translate-update",
+            headers: { authorization: `Bearer ${tok1}` },
+            payload: { movementText: "Conclusos para despacho" },
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await ctx.app.inject({
+            method: "POST",
+            url: "/api/djen/publications/missing-id/translate",
+            headers: { authorization: `Bearer ${tok1}` },
+            payload: { createCopilotDraft: false },
+          })
+        ).statusCode,
+      ).toBe(404);
+
       // Level 1: can read cases & create lead, CANNOT create client (level_2) or access settings (level_4)
       expect(
         (
