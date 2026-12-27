@@ -77,7 +77,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
   const [movementInput, setMovementInput] = useState("");
   const [translatedPreview, setTranslatedPreview] = useState<string | null>(null);
   const [translatedFallback, setTranslatedFallback] = useState(false);
-  const [draftChannel, setDraftChannel] = useState<ChannelType>("whatsapp");
+  const [draftChannel, setDraftChannel] = useState<ChannelType | "both">("whatsapp");
   const [translating, setTranslating] = useState(false);
   const [syncingDatajud, setSyncingDatajud] = useState(false);
   const [datajudError, setDatajudError] = useState<string | null>(null);
@@ -252,7 +252,8 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
       setTranslatedPreview(res.translatedText);
       setTranslatedFallback(Boolean(res.usedFallback));
       if (res.draftId) {
-        toast.success(t("cases.draftCreatedToast"));
+        const count = res.draftIds?.length ?? 1;
+        toast.success(count > 1 ? t("cases.draftsCreatedBothToast") : t("cases.draftCreatedToast"));
         onDraftCreated?.();
       }
     } catch (err) {
@@ -679,13 +680,14 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <select
-                    aria-label="Channel"
+                    aria-label={t("cases.translatorChannelLabel")}
                     className="rounded-xl border border-slate-300 bg-transparent px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
                     value={draftChannel}
-                    onChange={(e) => setDraftChannel(e.target.value as ChannelType)}
+                    onChange={(e) => setDraftChannel(e.target.value as ChannelType | "both")}
                   >
                     <option value="whatsapp">WhatsApp</option>
                     <option value="email">E-mail</option>
+                    <option value="both">{t("cases.translatorChannelBoth")}</option>
                   </select>
                   <button
                     type="button"

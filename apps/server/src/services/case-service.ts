@@ -658,6 +658,7 @@ export class CaseService {
     }
 
     let draftId: string | null = null;
+    const draftIds: string[] = [];
     let resolvedChannel: ChannelType | null = null;
 
     if (input.createCopilotDraft) {
@@ -665,51 +666,70 @@ export class CaseService {
         throw new Error("Link a client to this case before creating a Copilot draft");
       }
 
-      let channel: ChannelType | null = input.channel ?? null;
-      if (!channel) {
-        channel = client.whatsapp ? "whatsapp" : client.email ? "email" : null;
-      }
-      if (!channel) {
-        throw new Error("Client has neither WhatsApp nor E-mail registered");
-      }
-      if (channel === "whatsapp" && !client.whatsapp) {
-        throw new Error("Client does not have a WhatsApp number registered");
-      }
-      if (channel === "email" && !client.email) {
-        throw new Error("Client does not have an E-mail address registered");
+      const targetChannels: ChannelType[] = [];
+      if (input.channel === "both") {
+        if (!client.whatsapp && !client.email) {
+          throw new Error("Client has neither WhatsApp nor E-mail registered");
+        }
+        if (!client.whatsapp) {
+          throw new Error("Client does not have a WhatsApp number registered");
+        }
+        if (!client.email) {
+          throw new Error("Client does not have an E-mail address registered");
+        }
+        targetChannels.push("whatsapp", "email");
+      } else {
+        let singleChannel: ChannelType | null = input.channel ?? null;
+        if (!singleChannel) {
+          singleChannel = client.whatsapp ? "whatsapp" : client.email ? "email" : null;
+        }
+        if (!singleChannel) {
+          throw new Error("Client has neither WhatsApp nor E-mail registered");
+        }
+        if (singleChannel === "whatsapp" && !client.whatsapp) {
+          throw new Error("Client does not have a WhatsApp number registered");
+        }
+        if (singleChannel === "email" && !client.email) {
+          throw new Error("Client does not have an E-mail address registered");
+        }
+        targetChannels.push(singleChannel);
       }
 
-      const externalId =
-        channel === "whatsapp" ? toWhatsappJid(client.whatsapp!) : client.email!.toLowerCase();
-      const contactAddress =
-        channel === "whatsapp" ? toWhatsappJid(client.whatsapp!) : client.email!;
+      for (const ch of targetChannels) {
+        const externalId =
+          ch === "whatsapp" ? toWhatsappJid(client.whatsapp!) : client.email!.toLowerCase();
+        const contactAddress = ch === "whatsapp" ? toWhatsappJid(client.whatsapp!) : client.email!;
 
-      const conv = this.conversationService.upsertConversation({
-        channel,
-        externalId,
-        clientId: client.id,
-        contactName: client.name,
-        contactAddress,
-        lastSubject: channel === "email" ? `Atualização: ${legalCase.title}` : null,
-      });
+        const conv = this.conversationService.upsertConversation({
+          channel: ch,
+          externalId,
+          clientId: client.id,
+          contactName: client.name,
+          contactAddress,
+          lastSubject: ch === "email" ? `Atualização: ${legalCase.title}` : null,
+        });
 
-      const draft = this.orchestrator.createProactiveDraft({
-        conversationId: conv.id,
-        channel,
-        subject: channel === "email" ? `Atualização do processo: ${legalCase.title}` : null,
-        suggestedReply: translatedText,
-        reason: `Tradutor de Juridiquês — ${legalCase.title}`,
-        confidence: usedFallback ? 0.65 : 0.92,
-      });
+        const draft = this.orchestrator.createProactiveDraft({
+          conversationId: conv.id,
+          channel: ch,
+          subject: ch === "email" ? `Atualização do processo: ${legalCase.title}` : null,
+          suggestedReply: translatedText,
+          reason: `Tradutor de Juridiquês — ${legalCase.title}`,
+          confidence: usedFallback ? 0.65 : 0.92,
+        });
 
-      draftId = draft.id;
-      resolvedChannel = channel;
+        draftIds.push(draft.id);
+      }
+
+      draftId = draftIds[0] ?? null;
+      resolvedChannel = targetChannels[0] ?? null;
     }
 
     return {
       originalText,
       translatedText,
       draftId,
+      draftIds,
       channel: resolvedChannel,
       usedFallback,
     };

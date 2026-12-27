@@ -98,7 +98,7 @@ export type UpdateCaseReminder = z.infer<typeof UpdateCaseReminderSchema>;
 export const TranslateMovementRequestSchema = z.object({
   movementText: z.string().trim().min(1).max(4000).optional(),
   createCopilotDraft: z.boolean().optional(),
-  channel: ChannelTypeSchema.optional(),
+  channel: z.union([ChannelTypeSchema, z.literal("both")]).optional(),
 });
 export type TranslateMovementRequest = z.infer<typeof TranslateMovementRequestSchema>;
 
@@ -106,6 +106,7 @@ export const TranslateMovementResponseSchema = z.object({
   originalText: z.string(),
   translatedText: z.string(),
   draftId: z.string().nullable(),
+  draftIds: z.array(z.string()).optional(),
   channel: ChannelTypeSchema.nullable(),
   usedFallback: z.boolean().optional(),
 });
