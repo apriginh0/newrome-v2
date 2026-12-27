@@ -1,6 +1,57 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Local offline SIL Open Font License 1.1 typography (see public/fonts/FONTS_LICENSE.md) */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMonoNL-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Gelasio";
+  src: url("/fonts/Gelasio-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/fonts/SpaceGrotesk-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Rye";
+  src: url("/fonts/Rye-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   --color-brand-50: #eef2ff;
   --color-brand-100: #e0e7ff;
@@ -18,6 +69,14 @@
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Semantic theme tokens */
+:root {
+  --nr-font-display: var(--font-sans);
+  --nr-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --nr-pattern-bg: none;
+  --nr-pattern-size: auto;
 }
 
 @keyframes toast-in {
@@ -49,6 +108,12 @@
 @layer base {
   body {
     @apply bg-slate-50 font-sans text-slate-900 antialiased selection:bg-brand-100 selection:text-brand-900 dark:bg-slate-950 dark:text-slate-100 dark:selection:bg-brand-900/70 dark:selection:text-brand-100;
+    background-image: var(--nr-pattern-bg);
+    background-size: var(--nr-pattern-size);
+  }
+
+  h1 {
+    font-family: var(--nr-font-display);
   }
 
   button,
@@ -59,7 +124,7 @@
   }
 }
 
-/* Emblemas SVG responsivos ao tema (Sidebar e estados vazios) */
+/* Emblemas e ilustrações SVG responsivos ao tema */
 .theme-emblem {
   display: none;
 }
@@ -77,8 +142,12 @@ html[data-theme="cordel"] .theme-emblem-cordel {
   display: block;
 }
 
-/* Tema Sol de Olinda — Claro Quente (algodão, azulejo colonial e terracota suave) */
+/* Tema Sol de Olinda — Claro Quente (algodão, azulejo colonial e Gelasio) */
 html[data-theme="olinda"] {
+  --nr-font-display: "Gelasio", Georgia, serif;
+  --nr-pattern-bg: radial-gradient(rgba(3, 105, 161, 0.065) 1px, transparent 1px);
+  --nr-pattern-size: 20px 20px;
+  --nr-card-shadow: 0 2px 6px rgba(111, 90, 65, 0.08);
   --color-white: #fffdf8;
   --color-slate-50: #fdf7eb;
   --color-slate-100: #f6ead4;
@@ -102,17 +171,15 @@ html[data-theme="olinda"] {
   --color-brand-900: #082f49;
   --color-brand-950: #051e30;
 }
-html[data-theme="olinda"] body {
-  background-image: radial-gradient(rgba(3, 105, 161, 0.06) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-html[data-theme="olinda"] h1 {
-  font-family: Georgia, "Liberation Serif", "DejaVu Serif", serif;
-  letter-spacing: -0.015em;
-}
 
-/* Tema Manguebeat — Escuro Recife Cyber (noite no cais + verde-mangue) */
+/* Tema Manguebeat — Escuro Recife Cyber (noite no cais, grade sonar e Space Grotesk) */
 html[data-theme="manguebeat"] {
+  --nr-font-display: "Space Grotesk", var(--font-sans);
+  --nr-pattern-bg:
+    linear-gradient(rgba(16, 185, 129, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 185, 129, 0.045) 1px, transparent 1px);
+  --nr-pattern-size: 32px 32px;
+  --nr-card-shadow: 0 2px 10px rgba(2, 44, 34, 0.45);
   --color-slate-950: #061113;
   --color-slate-900: #0b1c1f;
   --color-slate-800: #132c31;
@@ -135,18 +202,18 @@ html[data-theme="manguebeat"] {
   --color-brand-900: #064e3b;
   --color-brand-950: #022c22;
 }
-html[data-theme="manguebeat"] body {
-  background-image:
-    linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-html[data-theme="manguebeat"] h1 {
-  letter-spacing: -0.025em;
-}
 
-/* Tema Cordel & Xilogravura — Editorial Sépia de Alto Contraste */
+/* Tema Cordel & Xilogravura — Editorial Sépia com fonte Rye OFL e moldura de entalhe */
 html[data-theme="cordel"] {
+  --nr-font-display: "Rye", "Gelasio", Georgia, serif;
+  --nr-pattern-bg: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 23px,
+    rgba(68, 56, 42, 0.045) 24px
+  );
+  --nr-pattern-size: auto;
+  --nr-card-shadow: 2px 2px 0 rgba(68, 56, 42, 0.16);
   --color-white: #faf4e8;
   --color-slate-50: #f2e8d5;
   --color-slate-100: #e7dac2;
@@ -170,18 +237,14 @@ html[data-theme="cordel"] {
   --color-brand-900: #450a0a;
   --color-brand-950: #2a0606;
 }
-html[data-theme="cordel"] body {
-  background-image: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 23px,
-    rgba(68, 56, 42, 0.045) 24px
-  );
-}
-html[data-theme="cordel"] h1,
-html[data-theme="cordel"] h2 {
-  font-family: Georgia, "DejaVu Serif", "Liberation Serif", serif;
+html[data-theme="cordel"] h1 {
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 html[data-theme="cordel"] section {
-  box-shadow: 2px 2px 0 rgba(68, 56, 42, 0.14);
+  box-shadow: var(--nr-card-shadow);
+}
+html[data-theme="olinda"] section,
+html[data-theme="manguebeat"] section {
+  box-shadow: var(--nr-card-shadow);
 }

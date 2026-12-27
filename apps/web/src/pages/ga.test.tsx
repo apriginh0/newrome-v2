@@ -295,7 +295,7 @@ describe("Plano v2.0 GA — Frentes 2 & 3 (Presets, Auditoria, LGPD, CSV, ROI e 
 
     expect(await screen.findByText("Titular LGPD")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Excluir" }));
-    await user.click(screen.getByLabelText(/Expurgar também todas as conversas/i));
+    await user.click(screen.getByLabelText(/Expurgar também conversas, mensagens, processos/i));
     const confirmBtns = screen.getAllByRole("button", { name: "Excluir" });
     await user.click(confirmBtns[confirmBtns.length - 1]!);
 

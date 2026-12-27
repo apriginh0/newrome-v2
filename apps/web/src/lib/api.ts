@@ -191,7 +191,14 @@ export class ApiClient {
   deleteClient(
     id: string,
     purgeHistory = false,
-  ): Promise<{ deleted: boolean; purgedConversations?: number; purgedMessages?: number }> {
+  ): Promise<{
+    deleted: boolean;
+    purgedConversations?: number;
+    purgedMessages?: number;
+    purgedCases?: number;
+    purgedDocuments?: number;
+    purgedLeads?: number;
+  }> {
     const qs = purgeHistory ? "?purgeHistory=true" : "";
     return this.request(`/api/clients/${id}${qs}`, { method: "DELETE" });
   }

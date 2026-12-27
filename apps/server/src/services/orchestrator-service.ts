@@ -1,5 +1,3 @@
-import crypto from "node:crypto";
-import { nanoid } from "nanoid";
 import type {
   ChannelType,
   Message,
@@ -11,6 +9,7 @@ import { isWithinBusinessHours } from "../ai/business-hours.js";
 import type { AIEngine } from "../ai/ai-engine.js";
 import type { DatabaseDriver } from "../db/driver.js";
 import type { ConversationService } from "./conversation-service.js";
+import { DraftRepository } from "./draft-repository.js";
 import type { SettingsService } from "./settings-service.js";
 
 export interface NormalizedInboundMessage {
@@ -60,62 +59,6 @@ export interface OrchestratorOutcome {
   replySent?: string;
 }
 
-interface DraftRow {
-  id: string;
-  conversation_id: string;
-  channel: ChannelType;
-  incoming_message_id: string | null;
-  incoming_text?: string | null;
-  contact_name?: string | null;
-  contact_address?: string | null;
-  subject: string | null;
-  in_reply_to: string | null;
-  references_header: string | null;
-  suggested_reply: string;
-  edited_reply: string | null;
-  confidence: number;
-  action: PendingDraft["action"];
-  reason: string;
-  matched_guideline_ids_json: string;
-  status: PendingDraftStatus;
-  approval_code: string;
-  prepared_by_name?: string | null;
-  reviewed_by_name?: string | null;
-  created_at: string;
-  resolved_at: string | null;
-}
-
-function mapDraft(row: DraftRow): PendingDraft {
-  return {
-    id: row.id,
-    conversationId: row.conversation_id,
-    channel: row.channel,
-    incomingMessageId: row.incoming_message_id,
-    incomingText: row.incoming_text ?? null,
-    contactName: row.contact_name ?? null,
-    contactAddress: row.contact_address ?? null,
-    subject: row.subject ?? null,
-    inReplyTo: row.in_reply_to ?? null,
-    referencesHeader: row.references_header ?? null,
-    suggestedReply: row.suggested_reply,
-    editedReply: row.edited_reply,
-    confidence: row.confidence,
-    action: row.action,
-    reason: row.reason,
-    matchedGuidelineIds: JSON.parse(row.matched_guideline_ids_json) as string[],
-    status: row.status,
-    approvalCode: row.approval_code,
-    preparedByName: row.prepared_by_name ?? null,
-    reviewedByName: row.reviewed_by_name ?? null,
-    createdAt: row.created_at,
-    resolvedAt: row.resolved_at,
-  };
-}
-
-function generateApprovalCode(): string {
-  return crypto.randomBytes(2).toString("hex").toUpperCase();
-}
-
 function formatReplySubject(subject?: string | null): string | null {
   if (!subject || !subject.trim()) return null;
   const clean = subject.trim();
@@ -123,6 +66,7 @@ function formatReplySubject(subject?: string | null): string | null {
 }
 
 export class OrchestratorService {
+  private readonly drafts: DraftRepository;
   private sender: OrchestratorDispatchFn = async () => {
     // No-op until channel dispatcher is attached
   };
@@ -134,7 +78,9 @@ export class OrchestratorService {
     private readonly conversationService: ConversationService,
     private readonly aiEngine: AIEngine,
     private readonly emitEvent: (event: WsEvent) => void,
-  ) {}
+  ) {
+    this.drafts = new DraftRepository(db);
+  }
 
   setSender(fn: OrchestratorDispatchFn): void {
     this.sender = fn;
@@ -552,36 +498,7 @@ export class OrchestratorService {
     reason: string;
     matchedGuidelineIds: string[];
   }): PendingDraft {
-    const id = nanoid();
-    const approvalCode = generateApprovalCode();
-    const createdAt = new Date().toISOString();
-
-    this.db.run(
-      `INSERT INTO pending_drafts
-       (id, conversation_id, channel, incoming_message_id, subject, in_reply_to, references_header,
-        suggested_reply, edited_reply, confidence, action, reason, matched_guideline_ids_json,
-        status, approval_code, created_at, resolved_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'pending', ?, ?, NULL)`,
-      id,
-      input.conversationId,
-      input.channel,
-      input.incomingMessageId,
-      input.subject,
-      input.inReplyTo,
-      input.referencesHeader,
-      input.suggestedReply,
-      input.confidence,
-      input.action,
-      input.reason,
-      JSON.stringify(input.matchedGuidelineIds),
-      approvalCode,
-      createdAt,
-    );
-
-    const draft = this.getDraftById(id);
-    if (!draft) {
-      throw new Error("Failed to read created draft");
-    }
+    const draft = this.drafts.insert(input);
     this.emitEvent({
       type: "draft:created",
       payload: draft,
@@ -615,45 +532,15 @@ export class OrchestratorService {
   }
 
   listDrafts(status?: PendingDraftStatus): PendingDraft[] {
-    const where = status ? "WHERE d.status = ?" : "";
-    const params = status ? [status] : [];
-    return this.db
-      .all<DraftRow>(
-        `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
-         FROM pending_drafts d
-         LEFT JOIN messages m ON m.id = d.incoming_message_id
-         LEFT JOIN conversations c ON c.id = d.conversation_id
-         ${where}
-         ORDER BY d.created_at DESC`,
-        ...params,
-      )
-      .map(mapDraft);
+    return this.drafts.list(status);
   }
 
   getDraftById(id: string): PendingDraft | null {
-    const row = this.db.get<DraftRow>(
-      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
-       FROM pending_drafts d
-       LEFT JOIN messages m ON m.id = d.incoming_message_id
-       LEFT JOIN conversations c ON c.id = d.conversation_id
-       WHERE d.id = ?`,
-      id,
-    );
-    return row ? mapDraft(row) : null;
+    return this.drafts.getById(id);
   }
 
   getPendingDraftByCode(code: string): PendingDraft | null {
-    const row = this.db.get<DraftRow>(
-      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
-       FROM pending_drafts d
-       LEFT JOIN messages m ON m.id = d.incoming_message_id
-       LEFT JOIN conversations c ON c.id = d.conversation_id
-       WHERE upper(d.approval_code) = ? AND d.status = 'pending'
-       ORDER BY d.created_at DESC
-       LIMIT 1`,
-      code.trim().toUpperCase(),
-    );
-    return row ? mapDraft(row) : null;
+    return this.drafts.getPendingByCode(code);
   }
 
   editPendingDraft(
@@ -661,17 +548,11 @@ export class OrchestratorService {
     editedReply: string,
     preparedByName?: string | null,
   ): PendingDraft | null {
-    const draft = this.getDraftById(id);
+    const draft = this.drafts.getById(id);
     if (!draft || draft.status !== "pending") {
       return null;
     }
-    this.db.run(
-      `UPDATE pending_drafts SET edited_reply = ?, prepared_by_name = COALESCE(?, prepared_by_name) WHERE id = ?`,
-      editedReply.trim(),
-      preparedByName ?? null,
-      id,
-    );
-    const updated = this.getDraftById(id);
+    const updated = this.drafts.updatePendingText(id, editedReply, preparedByName);
     if (updated) {
       this.emitEvent({
         type: "draft:updated",
@@ -687,7 +568,7 @@ export class OrchestratorService {
     editedReply?: string,
     reviewedByName?: string | null,
   ): Promise<PendingDraft | null> {
-    const draft = this.getDraftById(id);
+    const draft = this.drafts.getById(id);
     if (!draft || draft.status !== "pending") {
       return null;
     }
@@ -716,15 +597,12 @@ export class OrchestratorService {
     });
 
     const resolvedAt = new Date().toISOString();
-    this.db.run(
-      `UPDATE pending_drafts SET status = 'approved', edited_reply = ?, reviewed_by_name = ?, resolved_at = ? WHERE id = ?`,
+    const updated = this.drafts.markApproved(
+      id,
       editedReply?.trim() ?? draft.editedReply ?? null,
       reviewedByName ?? null,
       resolvedAt,
-      id,
     );
-
-    const updated = this.getDraftById(id);
     if (updated) {
       this.emitEvent({ type: "draft:updated", payload: updated, timestamp: resolvedAt });
     }
@@ -732,18 +610,12 @@ export class OrchestratorService {
   }
 
   rejectDraft(id: string, reviewedByName?: string | null): PendingDraft | null {
-    const draft = this.getDraftById(id);
+    const draft = this.drafts.getById(id);
     if (!draft || draft.status !== "pending") {
       return null;
     }
     const resolvedAt = new Date().toISOString();
-    this.db.run(
-      "UPDATE pending_drafts SET status = 'rejected', reviewed_by_name = ?, resolved_at = ? WHERE id = ?",
-      reviewedByName ?? null,
-      resolvedAt,
-      id,
-    );
-    const updated = this.getDraftById(id);
+    const updated = this.drafts.markRejected(id, reviewedByName ?? null, resolvedAt);
     if (updated) {
       this.emitEvent({ type: "draft:updated", payload: updated, timestamp: resolvedAt });
     }

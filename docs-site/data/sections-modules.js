@@ -3,25 +3,25 @@ window.NEWROME_DOCS_SECTIONS = window.NEWROME_DOCS_SECTIONS || [];
 window.NEWROME_DOCS_SECTIONS.push(
   {
     id: "dashboard-panico",
-    tocTitle: "4. Dashboard e Botão de Pânico",
+    tocTitle: "4. Painel Geral e Botão de Pânico",
     kicker: "Visão Diária",
-    title: "4. Dashboard, Painel 'Saúde Hoje' e Botão de Pânico",
+    title: "4. Painel Geral, 'Saúde Hoje' e Botão de Pânico",
     roles: ["all", "quickstart", "team", "admin"],
     badges: ["Todos os Perfis", "Controle de Emergência"],
     intro:
-      "A primeira tela do sistema resume em segundos se os canais estão conectados, se há rascunhos aguardando revisão e se existem prazos ou publicações pendentes.",
+      "A primeira tela do sistema resume em segundos se os canais estão conectados, quando foi o último backup e se existem prazos, rascunhos ou publicações pendentes.",
     html: `
       <h3>O que observar ao abrir o dia</h3>
       <ul>
         <li>
           <strong>Faixa "Saúde Hoje":</strong> mostra o horário da última consulta ao DJEN (destacando se houve falha de
-          conexão com o portal oficial) e a contagem de prazos/lembretes próximos ou atrasados (clicável para ir direto
-          aos Casos).
+          conexão com o portal oficial), a contagem de prazos/lembretes próximos ou atrasados e a <strong>data do último
+          backup criptografado</strong> (com alerta se nunca foi exportado ou passou de 7 dias).
         </li>
         <li>
           <strong>Indicadores e Economia:</strong> exibe quantos atendimentos foram resolvidos, estimativa de tempo
           poupado, rascunhos pendentes na Fila do Copiloto, consumo estimado em dólares (para chaves pagas por token) e
-          quantos bloqueios o <em>Guardrail</em> de segurança fez.
+          quantas <strong>Travas de Segurança</strong> foram acionadas.
         </li>
         <li>
           <strong>Cartões de Canais (E-mail e WhatsApp):</strong> todos os níveis veem se o canal está
@@ -43,9 +43,9 @@ window.NEWROME_DOCS_SECTIONS.push(
   },
   {
     id: "copiloto-inbox",
-    tocTitle: "5. Copiloto e Conversas (Inbox)",
+    tocTitle: "5. Copiloto e Caixa de Entrada",
     kicker: "Atendimento ao Cliente",
-    title: "5. Fila do Copiloto e Conversas (Inbox Unificada)",
+    title: "5. Fila do Copiloto e Caixa de Entrada Unificada",
     roles: ["all", "quickstart", "team", "admin"],
     badges: ["Rotina Diária", "Níveis 1 a 4"],
     intro:
@@ -77,7 +77,7 @@ window.NEWROME_DOCS_SECTIONS.push(
         </div>
       </div>
 
-      <h3>Conversas (Inbox Unificada) e Pausa Automática (Handoff Humano)</h3>
+      <h3>Caixa de Entrada Unificada e Pausa Automática (Atendimento Humano)</h3>
       <ul>
         <li>
           <strong>WhatsApp + E-mail no mesmo lugar:</strong> acompanhe todas as conversas, veja a confirmação real de
@@ -86,24 +86,24 @@ window.NEWROME_DOCS_SECTIONS.push(
         </li>
         <li>
           <strong>Pausa automática quando você responde pelo celular:</strong> se o advogado ou a secretária responder um
-          cliente diretamente pelo aparelho celular (ou pela caixa de resposta manual da Inbox), o NewRome detecta na
-          hora e coloca aquela conversa em <strong>Pausa Humana</strong> pelo tempo configurado (padrão: 30 minutos).
+          cliente diretamente pelo aparelho celular (ou pela caixa de resposta manual da Caixa de Entrada), o NewRome detecta na
+          hora e coloca aquela conversa em <strong>Pausa (atendimento humano)</strong> pelo tempo configurado (padrão: 30 minutos).
           Assim, a IA nunca interrompe uma conversa que um humano já assumiu! Se quiser devolver para a IA antes, basta
           clicar em <strong>Retomar Automação</strong>.
         </li>
         <li>
-          <strong>Criar Lead no CRM em 1 clique:</strong> quando um contato novo (ainda não cadastrado como cliente)
-          chama no WhatsApp ou E-mail pedindo orçamento/consulta, clique em <strong>Enviar para o CRM</strong> no topo da
-          conversa para abrir o card de triagem comercial automaticamente.
+          <strong>Enviar para Triagem em 1 clique:</strong> quando um contato novo (ainda não cadastrado como cliente)
+          chama no WhatsApp ou E-mail pedindo orçamento/consulta, clique em <strong>Enviar para Triagem</strong> no topo da
+          conversa para abrir o cartão no <strong>Painel de Triagem</strong> automaticamente.
         </li>
       </ul>
     `,
   },
   {
     id: "casos-djen-tradutor",
-    tocTitle: "6. Casos, Prazos, DJEN e Tradutor",
+    tocTitle: "6. Processos, Prazos, DJEN e Tradutor",
     kicker: "Rotina Processual",
-    title: "6. Casos (CNJ), Prazos, Radar DJEN, DataJud e Tradutor de 'Juridiquês'",
+    title: "6. Processos e Prazos (CNJ), Radar DJEN, DataJud e Tradutor de 'Juridiquês'",
     roles: ["all", "team", "admin"],
     badges: ["Sem Certificado Digital", "Níveis 1 a 4"],
     intro:
@@ -141,78 +141,78 @@ window.NEWROME_DOCS_SECTIONS.push(
 
       <h3>Tradutor de "Juridiquês" → Copiloto</h3>
       <p>
-        Tanto dentro de um Caso quanto direto em uma publicação nova do <strong>Radar DJEN</strong>, basta clicar em
-        <strong>Traduzir → Copiloto</strong>. A IA reescreve o texto técnico (ex.: <em>"Conclusos para julgamento"</em>,
-        <em>"Juntada de petição de contrarrazões"</em>) em linguagem clara, respeitosa e sem prometer resultado de causa,
-        criando um rascunho na Fila do Copiloto vinculado ao cliente daquele processo para você revisar antes de enviar.
+        Tanto dentro do quadro <strong>Processo em foco</strong> quanto direto em uma publicação nova do
+        <strong>Radar DJEN</strong> (onde você também pode clicar em <strong>Ver íntegra</strong> e conferir o link
+        oficial no portal DJEN), basta escolher o canal (<strong>WhatsApp</strong>, <strong>E-mail</strong> ou
+        <strong>Ambos</strong>) e clicar em <strong>Traduzir e enviar ao Copiloto</strong>. A IA reescreve o texto
+        técnico em linguagem clara, respeitosa e sem prometer resultado de causa, criando o(s) rascunho(s) na Fila do
+        Copiloto para revisão antes do envio.
       </p>
 
       <div class="callout callout-warn">
         <strong>Aviso Ético Indispensável sobre Prazos Fatais</strong>
-        A seção <strong>Prazos e Lembretes</strong> de cada caso funciona como uma agenda de apoio para compromissos,
-        audiências, reuniões e prazos <strong>informados manualmente pela equipe</strong>. O NewRome não realiza contagem
-        automática de feriados forenses locais nem substitui a conferência obrigatória nos diários oficiais e portais dos
-        tribunais.
+        A seção <strong>Prazos e Lembretes</strong> de cada processo permite criar, <strong>editar/remarcar datas</strong>
+        e separar pendentes de concluídos (com filtro rápido de <strong>7, 15 ou 30 dias</strong>), funcionando como
+        agenda de apoio informada manualmente pela equipe. O NewRome não realiza contagem automática de feriados forenses
+        locais nem substitui a conferência obrigatória nos diários oficiais e portais dos tribunais.
       </div>
     `,
   },
   {
     id: "crm-rag-orientacoes",
-    tocTitle: "7. CRM, PDFs (RAG), Orientações e Templates",
+    tocTitle: "7. Triagem, Acervo, Orientações e Modelos",
     kicker: "Produtividade do Escritório",
-    title: "7. CRM Comercial, Acervo PDF (RAG Local), Orientações e Templates",
+    title: "7. Painel de Triagem, Acervo e Pesquisa, Orientações e Modelos de Mensagem",
     roles: ["all", "team", "admin"],
     badges: ["Captação & Conhecimento Local"],
     intro:
-      "Organize a entrada de novos clientes, pesquise contratos e peças em PDF 100% na máquina local e ensine exatamente o que a IA pode ou não responder.",
+      "Organize a entrada de novos clientes, pesquise contratos e peças em PDF filtrando por etiquetas ou arquivos específicos e ensine exatamente o que a IA pode ou não responder.",
     html: `
-      <h3>CRM Jurídico (Funil de Triagem)</h3>
+      <h3>Painel de Triagem (Funil de Novos Clientes)</h3>
       <p>
-        Organize contatos interessados em 6 colunas simples:
-        <code>Novo → Triagem → Reunião → Proposta → Fechado / Descartado</code>. Quando o cliente fechar contrato, clique
-        em <strong>Converter em Cliente</strong> (disponível a partir do <strong>Nível 2</strong>): o sistema cria o
-        cadastro do Cliente (ou reaproveita se já existir) e já abre o Caso inicial vinculado sem retrabalho.
+        Cadastre novos contatos com <strong>Canal de Origem</strong> e <strong>Prioridade</strong> e organize em 6
+        colunas simples: <code>Novo → Triagem → Reunião → Proposta → Fechado / Descartado</code> (com setas rápidas
+        <code>←</code> / <code>→</code>). Quando fechar contrato, clique em <strong>Converter em Cliente</strong>
+        (a partir do <strong>Nível 2</strong>): o sistema cria o Cliente e já abre o processo inicial vinculado.
       </p>
 
-      <h3>Documentos e Pesquisa Inteligente no Acervo Local (RAG FTS5)</h3>
+      <h3>Acervo e Pesquisa (PDFs e Documentos Locais com IA)</h3>
       <ul>
         <li>
-          Envie arquivos <code>.pdf</code> (até 5 MB — incluindo PDFs gerados pelo PJe, e-SAJ e Word),
-          <code>.txt</code>, <code>.md</code> ou <code>.csv</code>, vinculando a um Caso específico ou à
+          Envie arquivos <code>.pdf</code> (até 5 MB — incluindo PDFs do PJe, e-SAJ e Word), <code>.txt</code>,
+          <code>.md</code> ou <code>.csv</code>, adicionando <strong>etiquetas/subáreas</strong> (ex.:
+          <code>#previdenciario</code>, <code>#familia</code>, <code>#contratos</code>) e vinculando a um Processo ou à
           <strong>Biblioteca Geral do Escritório</strong>.
         </li>
         <li>
-          No quadro <strong>Perguntar ao Acervo Local</strong>, faça perguntas naturais (ex.: <em>"Qual o valor da multa
-          rescisória neste contrato?"</em> ou <em>"Quais teses usamos nas ações de plano de saúde?"</em>). O NewRome
-          localiza os trechos exatos no banco SQLite local e responde <strong>citando quais documentos do seu acervo
-          foram usados</strong>.
+          No quadro <strong>Consultar Acervo com IA</strong>, você pode combinar filtros por <strong>Processo</strong>,
+          clicar em <strong>etiquetas</strong> ou marcar <strong>arquivos específicos</strong> na lista para restringir
+          exatamente o que a IA vai ler, recebendo a resposta com citação direta dos documentos locais usados.
         </li>
       </ul>
 
-      <h3>Orientações da IA, Autonomia Gradual e Casos de Teste (Nível 3 e 4)</h3>
+      <h3>Orientações da IA, Autonomia Gradual e Bateria de Testes (Nível 3 e 4)</h3>
       <ul>
         <li>
-          <strong>A IA só sabe o que está nas Orientações ativas:</strong> se um cliente perguntar algo fora das
-          orientações, a IA é instruída a escalar para revisão humana e bloqueada de inventar valores, prazos, links ou
-          telefones não autorizados.
+          <strong>A IA só responde automaticamente quando ancorada em uma Orientação ativa e liberada:</strong> se a IA
+          não citar nenhuma orientação válida ou se a orientação estiver marcada como <em>Somente Copiloto</em>, o
+          sistema bloqueia o envio automático e encaminha para revisão humana.
         </li>
         <li>
-          <strong>Trava "Permitir resposta automática":</strong> mesmo que o escritório use o modo Híbrido ou Autônomo no
-          futuro, você pode desmarcar essa opção em orientações delicadas (ex.: honorários, acordos) para obrigar que
-          aquele assunto <strong>sempre caia no Copiloto</strong>.
-        </li>
-        <li>
-          <strong>Suite de Avaliação (Casos de Teste):</strong> cadastre perguntas simuladas e a ação esperada
+          <strong>Bateria de Testes da IA:</strong> cadastre perguntas simuladas e a ação esperada
           (<code>reply</code>, <code>draft</code>, <code>escalate</code>, <code>ignore</code>) e clique em executar para
-          testar automaticamente se suas orientações estão bem escritas.
+          validar automaticamente suas orientações.
         </li>
       </ul>
 
-      <h3>Templates e Disparo Rápido (Nível 3 e 4)</h3>
+      <h3>Modelos de Mensagem e Envio Rápido (Nível 3 e 4)</h3>
       <p>
         Crie modelos reutilizáveis de comunicados (ex.: solicitação de documentos, lembrete de audiência, boas-vindas)
-        com variáveis como <code>{CLIENTE}</code>, visualize a prévia real antes do envio e dispare por E-mail ou
-        WhatsApp respeitando automaticamente a fila de cadência anti-ban.
+        com campos como <code>{CLIENTE}</code>, visualize a prévia real antes do envio e dispare por E-mail ou WhatsApp
+        respeitando automaticamente a fila de cadência anti-bloqueio. Em <strong>Configurações → Segurança e Backup</strong>,
+        você também pode personalizar a aparência com temas offline (<strong>Claro</strong>, <strong>Escuro</strong>,
+        <strong>Sol de Olinda</strong>, <strong>Manguebeat</strong> e <strong>Cordel &amp; Xilogravura</strong>) com
+        prévia visual ao vivo.
       </p>
     `,
   },

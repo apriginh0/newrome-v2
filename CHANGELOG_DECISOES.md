@@ -4,6 +4,19 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-27 — Fechamento dos 3 Passos Complementares (Fatiamento <500L, TLS LAN, Fontes OFL Offline, SVGs por Tema e Sync `docs-site/`)
+
+- **Passo 1 — Arquitetura Limpa, TLS Opcional na LAN e Clareza no Expurgo LGPD:**
+  - `CasesPage.tsx` reduzido de 593 para **490 linhas** (extraindo `CaseFormCard.tsx` e `UpcomingDeadlinesStrip.tsx`) + selo visual _"Sem cliente vinculado"_ em processos sem `client_id`.
+  - `server.ts` reduzido de 832 para **466 linhas** (extraindo `core-routes.ts` com 408 linhas) + suporte opcional a HTTPS/TLS na LAN via `NEWROME_LAN_TLS_CERT` e `NEWROME_LAN_TLS_KEY` documentados em `.env.example`.
+  - `ai-engine.ts` reduzido de 801 para **560 linhas** (extraindo `ai-prompts.ts` e `ai-audit-repo.ts`) e `orchestrator-service.ts` reduzido de 752 para **624 linhas** (extraindo `draft-repository.ts`).
+  - Modal de exclusão de Clientes e toast de expurgo LGPD atualizados para listar explicitamente conversas, processos, documentos e triagem removidos.
+- **Passo 2 — Tipografia SIL OFL Empacotada Localmente + Tokens Semânticos + Ilustrações SVG por Tema:**
+  - Empacotadas localmente em `apps/web/public/fonts/` (100% offline, CSP `font-src 'self' data:`, com inventário em `FONTS_LICENSE.md`) as famílias **SIL Open Font License 1.1**: `Inter`, `JetBrains Mono`, `Gelasio` (_Sol de Olinda_), `Space Grotesk` (_Manguebeat_) e `Rye` (_Cordel & Xilogravura_, Latin Extended com acentos em português).
+  - Tokens semânticos (`--nr-font-display`, `--nr-pattern-bg`, `--nr-card-shadow`) em `index.css`, prévia com tipografia real em `ThemePicker.tsx` e ilustrações SVG originais distintas por tema em `ThemeArtwork.tsx` (aplicadas em `Sidebar`, `EmptyState` e tela de login `TokenGate`).
+- **Passo 3 — Sincronização do Portal `docs-site/`:**
+  - Capítulos 4–7 de `docs-site/data/sections-modules.js` sincronizados com os novos nomes em português (_Painel Geral_, _Caixa de Entrada_, _Processos e Prazos_, _Painel de Triagem_, _Acervo e Pesquisa_, _Modelos de Mensagem_), filtros de etiquetas/arquivos, opção _Ambos_ no Tradutor, _Último Backup_ no Saúde Hoje e os novos temas offline.
+
 ## 2026-12-27 — Execução das Ondas 1, 2 e 3 (Auditoria Cruzada ChatGPT + Claude)
 
 - **Onda 1 — Blindagem P0 (`69c3b76`):**

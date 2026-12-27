@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { fetchBootstrapStatus, loginWithPassword, type AuthConfig } from "../lib/api";
+import { ThemeBrandMark, ThemeEmptyOrnament } from "./ThemeArtwork";
 
 interface TokenGateProps {
   defaultBaseUrl: string;
@@ -63,7 +63,7 @@ export function TokenGate({ defaultBaseUrl, initialTeamMode = false, onConnect }
       >
         <div className="flex items-center gap-3.5">
           <div className="rounded-xl bg-brand-600 p-2.5 text-white shadow-xs">
-            <ShieldCheck className="h-6 w-6" />
+            <ThemeBrandMark className="h-6 w-6" />
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight">
@@ -141,6 +141,7 @@ export function TokenGate({ defaultBaseUrl, initialTeamMode = false, onConnect }
               ? t("tokenGate.loginButton")
               : t("tokenGate.connect")}
         </button>
+        <ThemeEmptyOrnament />
       </form>
     </main>
   );

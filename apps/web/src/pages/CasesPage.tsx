@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Briefcase,
-  CalendarClock,
   FolderOpen,
   Pencil,
   Plus,
@@ -17,10 +16,11 @@ import type { PageId } from "../components/Sidebar";
 import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
-import { formatCivilDate, isCivilDateOverdue } from "../lib/format";
+import { CaseFormCard } from "./cases/CaseFormCard";
 import { CaseRemindersCard } from "./cases/CaseRemindersCard";
 import { CaseTranslatorCard } from "./cases/CaseTranslatorCard";
 import { DjenSyncPanel } from "./cases/DjenSyncPanel";
+import { UpcomingDeadlinesStrip } from "./cases/UpcomingDeadlinesStrip";
 
 interface CasesPageProps {
   api: ApiClient;
@@ -257,138 +257,37 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
       {/* DJEN / OAB Radar + DataJud Batch Sync */}
       <DjenSyncPanel api={api} onChanged={() => void loadAll()} onDraftCreated={onDraftCreated} />
 
-      {/* Upcoming deadlines strip */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <CalendarClock className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-            <span>{t("cases.upcomingTitle")}</span>
-          </div>
-          <div className="flex items-center gap-1 text-[11px] font-medium">
-            {([7, 15, 30] as const).map((days) => (
-              <button
-                key={days}
-                type="button"
-                onClick={() => setUpcomingDays(days)}
-                className={`rounded-md px-2 py-0.5 transition ${
-                  upcomingDays === days
-                    ? "bg-brand-600 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
-                }`}
-              >
-                {t("cases.upcomingDaysOption", { days })}
-              </button>
-            ))}
-          </div>
-        </div>
-        {upcoming.length === 0 ? (
-          <p className="text-xs text-slate-500">{t("cases.upcomingEmpty")}</p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {upcoming.slice(0, 6).map((rem) => {
-              const isOverdue = isCivilDateOverdue(rem.dueAt);
-              return (
-                <button
-                  key={rem.id}
-                  type="button"
-                  onClick={() => setSelectedCaseId(rem.caseId)}
-                  className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-xs transition ${
-                    isOverdue
-                      ? "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
-                      : "border-slate-200 bg-slate-50 text-slate-800 hover:border-brand-400 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-                  }`}
-                >
-                  <span className="font-semibold">{formatCivilDate(rem.dueAt, locale)}</span>
-                  <span>· {rem.title}</span>
-                  {rem.caseTitle && <span className="opacity-70">({rem.caseTitle})</span>}
-                  {isOverdue && (
-                    <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                      {t("cases.overdue")}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <UpcomingDeadlinesStrip
+        upcoming={upcoming}
+        upcomingDays={upcomingDays}
+        onChangeDays={setUpcomingDays}
+        onSelectCase={setSelectedCaseId}
+        locale={locale}
+      />
 
       {/* Create / Edit form */}
       {showForm && (
-        <section className="space-y-3 rounded-2xl border border-brand-200 bg-white p-5 shadow-2xs dark:border-brand-900/60 dark:bg-slate-900">
-          <h2 className="text-base font-semibold">
-            {editingId ? t("cases.editCase") : t("cases.newCase")}
-          </h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            <input
-              placeholder={t("cases.caseTitle")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <input
-              placeholder={t("cases.cnjNumber")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 font-mono text-sm dark:border-slate-700"
-              value={cnjNumber}
-              onChange={(e) => setCnjNumber(e.target.value)}
-            />
-            <select
-              aria-label={t("cases.client")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-              value={clientId}
-              onChange={(e) => setClientId(e.target.value)}
-            >
-              <option value="">{t("cases.noClient")}</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <input
-              placeholder={t("cases.area")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-            />
-            <input
-              placeholder={t("cases.court")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={court}
-              onChange={(e) => setCourt(e.target.value)}
-            />
-            <input
-              placeholder={t("cases.opposingParty")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={opposingParty}
-              onChange={(e) => setOpposingParty(e.target.value)}
-            />
-          </div>
-          <textarea
-            rows={2}
-            placeholder={t("cases.notes")}
-            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={savingCase}
-              onClick={() => void handleSaveCase()}
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-            >
-              {t("common.save")}
-            </button>
-            <button
-              type="button"
-              onClick={resetCaseForm}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-            >
-              {t("common.cancel")}
-            </button>
-          </div>
-        </section>
+        <CaseFormCard
+          editingId={editingId}
+          clients={clients}
+          title={title}
+          setTitle={setTitle}
+          cnjNumber={cnjNumber}
+          setCnjNumber={setCnjNumber}
+          clientId={clientId}
+          setClientId={setClientId}
+          area={area}
+          setArea={setArea}
+          court={court}
+          setCourt={setCourt}
+          opposingParty={opposingParty}
+          setOpposingParty={setOpposingParty}
+          notes={notes}
+          setNotes={setNotes}
+          saving={savingCase}
+          onSave={() => void handleSaveCase()}
+          onCancel={resetCaseForm}
+        />
       )}
 
       {/* Main split: list + detail */}
@@ -458,7 +357,13 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                       )}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      {item.clientName && <span>{item.clientName}</span>}
+                      {item.clientName ? (
+                        <span>{item.clientName}</span>
+                      ) : (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                          {t("cases.noClient")}
+                        </span>
+                      )}
                       {item.area && <span>· {item.area}</span>}
                       {(item.pendingRemindersCount ?? 0) > 0 && (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">

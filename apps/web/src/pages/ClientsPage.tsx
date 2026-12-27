@@ -85,7 +85,14 @@ export function ClientsPage({ api }: { api: ApiClient }) {
       if (editingId === id) resetForm();
       await load();
       if (shouldPurge) {
-        toast.info(t("clients.purgedToast", { conversations: res.purgedConversations ?? 0 }));
+        toast.info(
+          t("clients.purgedToast", {
+            conversations: res.purgedConversations ?? 0,
+            cases: res.purgedCases ?? 0,
+            documents: res.purgedDocuments ?? 0,
+            leads: res.purgedLeads ?? 0,
+          }),
+        );
       } else {
         toast.info(t("clients.deletedToast"));
       }

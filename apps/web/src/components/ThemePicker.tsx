@@ -11,7 +11,7 @@ interface ThemeOptionMeta {
   accent: string;
   border: string;
   ink: string;
-  serif?: boolean;
+  fontFamily?: string;
   labelKey: string;
   descKey: string;
 }
@@ -54,7 +54,7 @@ const THEME_OPTIONS: ThemeOptionMeta[] = [
     accent: "#0369a1",
     border: "#d1ba95",
     ink: "#23190f",
-    serif: true,
+    fontFamily: '"Gelasio", Georgia, serif',
     labelKey: "themes.olinda",
     descKey: "themes.descOlinda",
   },
@@ -65,6 +65,7 @@ const THEME_OPTIONS: ThemeOptionMeta[] = [
     accent: "#10b981",
     border: "#1f434a",
     ink: "#eefaf7",
+    fontFamily: '"Space Grotesk", sans-serif',
     labelKey: "themes.manguebeat",
     descKey: "themes.descManguebeat",
   },
@@ -75,7 +76,7 @@ const THEME_OPTIONS: ThemeOptionMeta[] = [
     accent: "#991b1b",
     border: "#44382a",
     ink: "#17120d",
-    serif: true,
+    fontFamily: '"Rye", "Gelasio", Georgia, serif',
     labelKey: "themes.cordel",
     descKey: "themes.descCordel",
   },
@@ -138,7 +139,7 @@ export function ThemePicker({ value, onChange }: ThemePickerProps) {
                       className="text-[9px] font-bold"
                       style={{
                         color: opt.ink,
-                        fontFamily: opt.serif ? 'Georgia, "Liberation Serif", serif' : "inherit",
+                        fontFamily: opt.fontFamily ?? "inherit",
                       }}
                     >
                       Aa
