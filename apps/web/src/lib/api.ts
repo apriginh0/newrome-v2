@@ -85,6 +85,7 @@ export interface ServerStatus {
   currentUser?: TeamUser | null;
   language?: AppSettings["general"]["language"];
   theme?: AppSettings["general"]["theme"];
+  lastBackupExportedAt?: string | null;
   security: AppSettings["security"];
   capabilities?: PlanCapabilities;
 }

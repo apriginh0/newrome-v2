@@ -2,7 +2,27 @@
 
 **Data:** 2026-12-26  
 **Ambiente:** Linux (Desktop instalado)  
-**Versão em teste:** `v2.3.0-pilot.2` (com correção local `06229c1` para Antigravity CLI `agy --print=<prompt>`)
+**Versão em teste:** `v2.3.0-pilot.2` (com correções posteriores até a Onda 2 de 2026-12-27)
+
+## Resumo de Status Atual (Fonte Única de Verdade)
+
+| Item reportado no Dia 1                                     | Estado atual               | Evidência / Próximo passo                                                  |
+| :---------------------------------------------------------- | :------------------------- | :------------------------------------------------------------------------- |
+| Erro `agy` `exit code 2`                                    | **Corrigido e validado**   | `06229c1` — `Testar IA` retornou `Connection successful`                   |
+| Onboarding _"Configurar provedor de IA"_ desmarcado com CLI | **Corrigido em código**    | `8c573c4` (`OnboardingCard.tsx`) — conferir no próximo build               |
+| Tokens zerados na Auditoria ao usar CLI                     | **Corrigido em código**    | `8c573c4` (`extractCliUsage` captura `usage.input_tokens`/`output_tokens`) |
+| Tradutor caindo em frase genérica                           | **Corrigido em código**    | `8c573c4` (remove CNJ cru do prompt + aviso explícito se fallback)         |
+| Tradutor sem opção de enviar aos 2 canais                   | **Corrigido em código**    | `1fb15d0` (opção _Ambos: WhatsApp + E-mail_)                               |
+| Tradutor bloqueado para Níveis 1–3 no Modo Equipe           | **Corrigido em código**    | `69c3b76` (`rbac.ts` + teste HTTP `level_1`)                               |
+| Autonomia sem orientação citada (`[]`)                      | **Corrigido em código**    | `69c3b76` (`orchestrator-service.ts` fail-closed + teste)                  |
+| Diagnóstico do DataJud pouco informativo                    | **Corrigido em código**    | `8c573c4` (normaliza chave + detalha HTTP/timeout por processo)            |
+| UX Processos / Prazos / `"14 dias"` / Remarcar              | **Corrigido em código**    | `8c573c4` + extração modular (`CaseTranslatorCard`, `CaseRemindersCard`)   |
+| DJEN sem íntegra nem link oficial                           | **Corrigido em código**    | `8c573c4` (`Ver íntegra` + CNJ copiável + link `comunica.pje.jus.br`)      |
+| Filtros por etiqueta/arquivo no Acervo Local                | **Corrigido em código**    | `8c573c4` (`POST /api/documents/ask` + chips e checkboxes)                 |
+| Rótulos ausentes no Painel de Triagem                       | **Corrigido em código**    | `8c573c4` (_Canal de Origem_, _Prioridade_, _Novo Cliente_)                |
+| Último backup invisível no Painel Geral                     | **Corrigido em código**    | Onda 2 (`lastBackupExportedAt` no card _Saúde Hoje_)                       |
+| Aviso sobre HTTP sem TLS na LAN                             | **Corrigido em código**    | `69c3b76` (`TeamSettingsTab.tsx`)                                          |
+| E-mail real, WhatsApp real, Restauração de Backup, Windows  | **Pendente de teste real** | Aguardando validação prática fora dos testes automatizados                 |
 
 ---
 

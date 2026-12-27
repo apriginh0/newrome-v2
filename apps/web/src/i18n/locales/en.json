@@ -164,8 +164,11 @@
     "whatsappLoggedOut": "WhatsApp session disconnected.",
     "healthTitle": "Health Today (Can I trust it?)",
     "healthDjen": "Last DJEN sync",
-    "healthDeadlines": "Upcoming deadlines (14d)",
-    "healthOverdue": "{{count}} overdue"
+    "healthDeadlines": "Upcoming deadlines (15d)",
+    "healthOverdue": "{{count}} overdue",
+    "healthBackup": "Last backup",
+    "healthBackupNever": "Never exported",
+    "healthBackupDaysAgo": "{{days}}d ago"
   },
   "copilot": {
     "title": "Copilot Queue",

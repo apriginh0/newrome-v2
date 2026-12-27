@@ -382,6 +382,18 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     const pendingDraftsRow = db.get<{ cnt: number }>(
       "SELECT count(*) as cnt FROM pending_drafts WHERE status = 'pending'",
     );
+    const backupMetaRow = db.get<{ value_json: string }>(
+      "SELECT value_json FROM configs WHERE key = 'last_backup_exported_at'",
+    );
+    let lastBackupExportedAt: string | null = null;
+    if (backupMetaRow) {
+      try {
+        const parsed = JSON.parse(backupMetaRow.value_json) as unknown;
+        if (typeof parsed === "string") lastBackupExportedAt = parsed;
+      } catch {
+        lastBackupExportedAt = null;
+      }
+    }
     return {
       version: APP_VERSION,
       mode: settings.operation.mode,
@@ -393,6 +405,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
       currentUser: req.authUser ?? null,
       language: settings.general.language,
       theme: settings.general.theme,
+      lastBackupExportedAt,
       security: settings.security,
       capabilities: resolvePlanCapabilities(),
     };
@@ -676,11 +689,19 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });
     }
-    return backupService.exportEncrypted(
+    const envelope = backupService.exportEncrypted(
       parsed.data.password,
       parsed.data.includeSecrets ?? false,
       parsed.data.includeHistory ?? false,
     );
+    const nowIso = new Date().toISOString();
+    db.run(
+      `INSERT INTO configs (key, value_json, updated_at) VALUES ('last_backup_exported_at', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+      JSON.stringify(nowIso),
+      nowIso,
+    );
+    return envelope;
   });
 
   app.post("/api/backup/import", { bodyLimit: 50 * 1024 * 1024 }, async (req, reply) => {

@@ -165,7 +165,10 @@
     "healthTitle": "Saúde Hoje (Posso confiar?)",
     "healthDjen": "Última consulta DJEN",
     "healthDeadlines": "Prazos próximos (15d)",
-    "healthOverdue": "{{count}} atrasado(s)"
+    "healthOverdue": "{{count}} atrasado(s)",
+    "healthBackup": "Último backup",
+    "healthBackupNever": "Nunca exportado",
+    "healthBackupDaysAgo": "{{days}}d atrás"
   },
   "copilot": {
     "title": "Fila do Copiloto",

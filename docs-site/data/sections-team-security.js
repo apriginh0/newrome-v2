@@ -267,6 +267,30 @@ window.NEWROME_DOCS_SECTIONS.push(
           <li><strong>Controle é seu:</strong> você pode testar a entrega clicando em <em>Enviar Pulso de Teste</em> ou <strong>desmarcar a caixa a qualquer momento</strong> para desligar 100% os envios em tempo real.</li>
         </ul>
       </div>
+
+      <h3>Combinados do Piloto e Roteiro Seguro de Atualização</h3>
+      <div class="callout callout-warn">
+        <strong>Regra de Ouro: Computador Desligado = Sem Monitoramento</strong>
+        No aplicativo Desktop local, nada é respondido nem consultado enquanto o computador principal estiver desligado,
+        sem internet ou suspenso. Durante todo o período de piloto, <strong>mantenha 100% da sua rotina oficial de
+        conferência de prazos e intimações nos portais dos tribunais</strong>.
+      </div>
+      <ul>
+        <li>
+          <strong>Sigilo e limites do mascaramento na IA:</strong> o filtro automático oculta CPFs, CNPJs, números CNJ,
+          telefones e e-mails antes de chamar provedores em nuvem, mas <em>nomes e narrativa livre dos fatos ainda
+          seguem no texto</em>. Para dados sensíveis reais, prefira <strong>Ollama local</strong> ou provedores de API
+          com política comercial clara de não-treinamento.
+        </li>
+        <li>
+          <strong>Como atualizar para uma nova versão piloto sem susto:</strong>
+          (1) Antes de instalar a nova versão, vá em <strong>Configurações → Segurança e Backup</strong> e exporte um
+          backup criptografado (com histórico, se desejar); (2) Feche o NewRome completamente; (3) Instale o novo
+          pacote por cima (seus dados locais são preservados); (4) Abra o app e confira Clientes, Processos e o painel
+          <em>Saúde Hoje</em>; (5) Se precisar voltar para a versão anterior, reinstale o pacote antigo e restaure o
+          backup exportado no passo 1 caso o banco já tenha sido atualizado.
+        </li>
+      </ul>
     `,
   },
 );

@@ -220,6 +220,32 @@ export function DashboardPage({
                   </span>
                 )}
               </button>
+              {(() => {
+                const lastBackup = status.lastBackupExportedAt ?? null;
+                const backupAgeDays = lastBackup
+                  ? Math.floor((Date.now() - new Date(lastBackup).getTime()) / 86_400_000)
+                  : null;
+                const isStale = backupAgeDays === null || backupAgeDays > 7;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => isAdmin && onNavigate?.("settings")}
+                    className={isAdmin ? "hover:underline" : "cursor-default"}
+                  >
+                    <strong>{t("dashboard.healthBackup")}:</strong>{" "}
+                    {lastBackup
+                      ? new Date(lastBackup).toLocaleDateString(locale)
+                      : t("dashboard.healthBackupNever")}
+                    {isStale && (
+                      <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                        {backupAgeDays === null
+                          ? "!"
+                          : t("dashboard.healthBackupDaysAgo", { days: backupAgeDays })}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
             </div>
           </section>
         );
