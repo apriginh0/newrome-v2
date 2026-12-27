@@ -102,7 +102,7 @@ export type SecuritySettings = z.infer<typeof SecuritySettingsSchema>;
 
 export const GeneralSettingsSchema = z.object({
   language: z.enum(["pt", "en"]),
-  theme: z.enum(["light", "dark", "system"]),
+  theme: z.enum(["light", "dark", "system", "olinda", "manguebeat", "cordel"]),
   defaultCountryCode: z.string().length(2),
   hasDatajudApiKey: z.boolean().optional(),
   oabNumber: z.string().max(30).optional(),

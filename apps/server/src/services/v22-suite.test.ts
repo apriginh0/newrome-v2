@@ -247,6 +247,49 @@ describe("v2.2 Backend Suite — DJEN por OAB, DataJud Batch, Clipper, PDF/RAG L
     };
     expect(askBody.answer).toContain("10%");
     expect(askBody.sources[0]?.title).toBe("Contrato de Honorários Padrão");
+
+    // Tag & specific document filtering
+    const otherDoc = await ctx.app.inject({
+      method: "POST",
+      url: "/api/documents",
+      headers,
+      payload: {
+        title: "Parecer Previdenciário Rural",
+        filename: "parecer-rural.txt",
+        contentText:
+          "Requisitos para aposentadoria rural por idade conforme jurisprudência do TRF5.",
+        tags: ["previdenciario", "rural"],
+      },
+    });
+    expect(otherDoc.statusCode).toBe(201);
+    const otherDocId = (otherDoc.json() as { id: string }).id;
+
+    const tagFiltered = await ctx.app.inject({
+      method: "POST",
+      url: "/api/documents/ask",
+      headers,
+      payload: {
+        question: "Quais são os requisitos?",
+        tags: ["previdenciario"],
+      },
+    });
+    expect(tagFiltered.statusCode).toBe(200);
+    const tagBody = tagFiltered.json() as { sources: Array<{ documentId: string; title: string }> };
+    expect(tagBody.sources.every((s) => s.documentId === otherDocId)).toBe(true);
+
+    const docFiltered = await ctx.app.inject({
+      method: "POST",
+      url: "/api/documents/ask",
+      headers,
+      payload: {
+        question: "Resumo deste arquivo específico",
+        documentIds: [otherDocId],
+      },
+    });
+    expect(docFiltered.statusCode).toBe(200);
+    const docBody = docFiltered.json() as { sources: Array<{ documentId: string }> };
+    expect(docBody.sources).toHaveLength(1);
+    expect(docBody.sources[0]?.documentId).toBe(otherDocId);
   });
 
   it("gerencia funil CRM de Leads e converte lead em Cliente + Caso em transação atômica", async () => {

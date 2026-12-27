@@ -164,11 +164,14 @@ describe("CLI Subscription AI Provider", () => {
             stdout: JSON.stringify({
               status: "SUCCESS",
               response: '{"action":"ignore","confidence":0.9,"reason":"ok","replyText":null}',
+              usage: { input_tokens: 412, output_tokens: 38 },
             }),
           };
         },
       });
       expect(agyRes.output.action).toBe("ignore");
+      expect(agyRes.inputTokens).toBe(412);
+      expect(agyRes.outputTokens).toBe(38);
 
       const codexRes = await runCliDecision({
         cliTool: "codex",

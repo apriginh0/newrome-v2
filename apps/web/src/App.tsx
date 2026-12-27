@@ -78,9 +78,10 @@ function AppShell() {
 
   const applyTheme = (theme: AppSettings["general"]["theme"]) => {
     const root = document.documentElement;
-    if (theme === "dark") {
+    root.setAttribute("data-theme", theme);
+    if (theme === "dark" || theme === "manguebeat") {
       root.classList.add("dark");
-    } else if (theme === "light") {
+    } else if (theme === "light" || theme === "olinda" || theme === "cordel") {
       root.classList.remove("dark");
     } else {
       const prefersDark =

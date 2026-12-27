@@ -194,7 +194,7 @@ describe("Release Candidate — Frente B (Inbox, Copiloto, Simulador e Templates
     await user.click(screen.getByRole("button", { name: /Ver contexto/i }));
     expect(await screen.findByText("Mensagem anterior de contexto")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Abrir na Inbox/i }));
+    await user.click(screen.getByRole("button", { name: /Abrir na Caixa de Entrada/i }));
     expect(onOpenConversation).toHaveBeenCalledWith("conv-9");
   });
 
@@ -257,13 +257,13 @@ describe("Release Candidate — Frente B (Inbox, Copiloto, Simulador e Templates
     const dataInput = await screen.findByPlaceholderText(/Valor para DATA/i);
     await user.type(dataInput, "20/02/2027");
     await user.click(screen.getByRole("button", { name: /Selecionar todos/i }));
-    await user.click(screen.getByRole("button", { name: /Disparar Agora/i }));
+    await user.click(screen.getByRole("button", { name: /Enviar Agora/i }));
 
     // ConfirmModal blocks batch dispatch until user confirms
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(dispatchPayloads).toHaveLength(0);
 
-    const dispatchButtons = screen.getAllByRole("button", { name: /Disparar Agora/i });
+    const dispatchButtons = screen.getAllByRole("button", { name: /Enviar Agora/i });
     await user.click(dispatchButtons[dispatchButtons.length - 1]!);
 
     await waitFor(() => {
@@ -367,7 +367,7 @@ describe("Release Candidate — Frente B (Inbox, Copiloto, Simulador e Templates
     await user.click(screen.getByRole("button", { name: /Simular/i }));
 
     expect(await screen.findByText("escalate")).toBeInTheDocument();
-    expect(screen.getByText(/Guardrail bloqueado/i)).toBeInTheDocument();
+    expect(screen.getByText(/Trava de segurança acionada/i)).toBeInTheDocument();
     expect(screen.getByText("Link não autorizado bloqueado.")).toBeInTheDocument();
   });
 });

@@ -197,7 +197,7 @@ describe("v2.2 Web UI — CRM Kanban, Documentos/RAG Local & Radar DJEN", () => 
 
     expect(await screen.findByText("Lead Editável")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Editar/i }));
-    const areaInput = screen.getByPlaceholderText(/Área de interesse/i);
+    const areaInput = screen.getByLabelText(/Área jurídica/i);
     fireEvent.change(areaInput, { target: { value: "Previdenciário" } });
     fireEvent.click(screen.getByRole("button", { name: /^Salvar$/i }));
 
@@ -235,7 +235,7 @@ describe("v2.2 Web UI — CRM Kanban, Documentos/RAG Local & Radar DJEN", () => 
       </ToastProvider>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: /Criar Lead no CRM/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Enviar para Triagem/i }));
     await waitFor(() => {
       expect(createLeadMock).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -369,7 +369,9 @@ describe("v2.2 Web UI — CRM Kanban, Documentos/RAG Local & Radar DJEN", () => 
 
     // Switch to WhatsApp tab
     fireEvent.click(screen.getByRole("tab", { name: /WhatsApp/i }));
-    expect(await screen.findByText(/WhatsApp \(Anti-ban e Fluxo\)/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/WhatsApp \(Proteção Anti-bloqueio e Fluxo\)/i),
+    ).toBeInTheDocument();
 
     // Switch to Security tab: verify Extension Clipper URL/token + rotate + localized retention
     fireEvent.click(screen.getByRole("tab", { name: /Segurança e Backup/i }));

@@ -58,3 +58,80 @@
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500;
   }
 }
+
+/* Tema Sol de Olinda — Claro Quente (algodão, azulejo colonial e terracota suave) */
+html[data-theme="olinda"] {
+  --color-white: #fffdf8;
+  --color-slate-50: #fdf7eb;
+  --color-slate-100: #f6ead4;
+  --color-slate-200: #e6d5b8;
+  --color-slate-300: #d1ba95;
+  --color-slate-400: #9a8162;
+  --color-slate-500: #6f5a41;
+  --color-slate-600: #55432e;
+  --color-slate-700: #423322;
+  --color-slate-800: #312518;
+  --color-slate-900: #23190f;
+  --color-brand-50: #f0f9ff;
+  --color-brand-100: #e0f2fe;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-500: #0284c7;
+  --color-brand-600: #0369a1;
+  --color-brand-700: #075985;
+  --color-brand-800: #0c4a6e;
+  --color-brand-900: #082f49;
+  --color-brand-950: #051e30;
+}
+
+/* Tema Manguebeat — Escuro Recife Cyber (noite no cais + verde-mangue) */
+html[data-theme="manguebeat"] {
+  --color-slate-950: #061113;
+  --color-slate-900: #0b1c1f;
+  --color-slate-800: #132c31;
+  --color-slate-700: #1f434a;
+  --color-slate-600: #33626b;
+  --color-slate-500: #6d9aa2;
+  --color-slate-400: #93bcc3;
+  --color-slate-300: #bedadd;
+  --color-slate-200: #d9eeef;
+  --color-slate-100: #eefaf7;
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-brand-800: #065f46;
+  --color-brand-900: #064e3b;
+  --color-brand-950: #022c22;
+}
+
+/* Tema Cordel & Xilogravura — Editorial Sépia de Alto Contraste */
+html[data-theme="cordel"] {
+  --color-white: #faf4e8;
+  --color-slate-50: #f2e8d5;
+  --color-slate-100: #e7dac2;
+  --color-slate-200: #cbbba0;
+  --color-slate-300: #b29d7e;
+  --color-slate-400: #7c6a53;
+  --color-slate-500: #5c4d3b;
+  --color-slate-600: #44382a;
+  --color-slate-700: #32281e;
+  --color-slate-800: #231c15;
+  --color-slate-900: #17120d;
+  --color-brand-50: #fef2f2;
+  --color-brand-100: #fee2e2;
+  --color-brand-200: #fecaca;
+  --color-brand-300: #fca5a5;
+  --color-brand-400: #f87171;
+  --color-brand-500: #dc2626;
+  --color-brand-600: #991b1b;
+  --color-brand-700: #7f1d1d;
+  --color-brand-800: #651717;
+  --color-brand-900: #450a0a;
+  --color-brand-950: #2a0606;
+}

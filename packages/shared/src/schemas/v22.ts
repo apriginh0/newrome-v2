@@ -113,6 +113,8 @@ export const AskDocumentsRequestSchema = z.object({
   question: z.string().trim().min(2).max(2000),
   caseId: z.string().trim().min(1).nullable().optional(),
   includeOfficeLibrary: z.boolean().optional(),
+  tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+  documentIds: z.array(z.string().trim().min(1).max(64)).max(50).optional(),
 });
 export type AskDocumentsRequest = z.infer<typeof AskDocumentsRequestSchema>;
 

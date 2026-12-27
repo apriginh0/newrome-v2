@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { KanbanSquare, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, KanbanSquare, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Lead, LeadSource, LeadStage, LeadUrgency } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -199,57 +199,80 @@ export function CrmPage({ api }: { api: ApiClient }) {
             {editingId ? t("crm.editLead") : t("crm.newLead")}
           </h2>
           <div className="grid gap-3 md:grid-cols-3">
-            <input
-              placeholder={t("crm.name")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <input
-              placeholder={t("crm.phone")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-            <input
-              placeholder={t("crm.email")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <input
-              placeholder={t("crm.area")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-            />
-            <select
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-              value={source}
-              onChange={(e) => setSource(e.target.value as LeadSource)}
-            >
-              <option value="whatsapp">{t("crm.source.whatsapp")}</option>
-              <option value="email">{t("crm.source.email")}</option>
-              <option value="manual">{t("crm.source.manual")}</option>
-              <option value="referral">{t("crm.source.referral")}</option>
-            </select>
-            <select
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-              value={urgency}
-              onChange={(e) => setUrgency(e.target.value as LeadUrgency)}
-            >
-              <option value="high">{t("crm.urgency.high")}</option>
-              <option value="medium">{t("crm.urgency.medium")}</option>
-              <option value="low">{t("crm.urgency.low")}</option>
-            </select>
-            <input
-              type="number"
-              min="0"
-              placeholder={t("crm.estimatedValue")}
-              className="rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-              value={estimatedValue}
-              onChange={(e) => setEstimatedValue(e.target.value)}
-            />
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("crm.name")}</span>
+              <input
+                placeholder={t("crm.name")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("crm.phone")}</span>
+              <input
+                placeholder={t("crm.phone")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("crm.email")}</span>
+              <input
+                placeholder={t("crm.email")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("crm.areaLabel")}</span>
+              <input
+                placeholder={t("crm.area")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+              />
+            </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("crm.sourceLabel")}</span>
+              <select
+                aria-label={t("crm.sourceLabel")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                value={source}
+                onChange={(e) => setSource(e.target.value as LeadSource)}
+              >
+                <option value="whatsapp">{t("crm.source.whatsapp")}</option>
+                <option value="email">{t("crm.source.email")}</option>
+                <option value="manual">{t("crm.source.manual")}</option>
+                <option value="referral">{t("crm.source.referral")}</option>
+              </select>
+            </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("crm.urgencyLabel")}</span>
+              <select
+                aria-label={t("crm.urgencyLabel")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                value={urgency}
+                onChange={(e) => setUrgency(e.target.value as LeadUrgency)}
+              >
+                <option value="high">{t("crm.urgency.high")}</option>
+                <option value="medium">{t("crm.urgency.medium")}</option>
+                <option value="low">{t("crm.urgency.low")}</option>
+              </select>
+            </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("crm.estimatedValue")}</span>
+              <input
+                type="number"
+                min="0"
+                placeholder={t("crm.estimatedValue")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
+                value={estimatedValue}
+                onChange={(e) => setEstimatedValue(e.target.value)}
+              />
+            </label>
           </div>
           <textarea
             rows={2}
@@ -333,18 +356,50 @@ export function CrmPage({ api }: { api: ApiClient }) {
                         </p>
                       )}
                       <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-                        <select
-                          aria-label={t("crm.stageSelectLabel", { name: lead.name })}
-                          className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
-                          value={lead.stage}
-                          onChange={(e) => void handleMoveStage(lead, e.target.value as LeadStage)}
-                        >
-                          {STAGES.map((s) => (
-                            <option key={s} value={s}>
-                              {t(`crm.stages.${s}`)}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex items-center gap-1">
+                          {STAGES.indexOf(lead.stage) > 0 && (
+                            <button
+                              type="button"
+                              aria-label={t("crm.movePrevStage")}
+                              title={t("crm.movePrevStage")}
+                              onClick={() => {
+                                const prev = STAGES[STAGES.indexOf(lead.stage) - 1];
+                                if (prev) void handleMoveStage(lead, prev);
+                              }}
+                              className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
+                            >
+                              <ArrowLeft className="h-3 w-3" />
+                            </button>
+                          )}
+                          <select
+                            aria-label={t("crm.stageSelectLabel", { name: lead.name })}
+                            className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                            value={lead.stage}
+                            onChange={(e) =>
+                              void handleMoveStage(lead, e.target.value as LeadStage)
+                            }
+                          >
+                            {STAGES.map((s) => (
+                              <option key={s} value={s}>
+                                {t(`crm.stages.${s}`)}
+                              </option>
+                            ))}
+                          </select>
+                          {STAGES.indexOf(lead.stage) < STAGES.length - 1 && (
+                            <button
+                              type="button"
+                              aria-label={t("crm.moveNextStage")}
+                              title={t("crm.moveNextStage")}
+                              onClick={() => {
+                                const next = STAGES[STAGES.indexOf(lead.stage) + 1];
+                                if (next) void handleMoveStage(lead, next);
+                              }}
+                              className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
+                            >
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1">
                           {!lead.clientId && lead.stage !== "lost" && (
                             <button

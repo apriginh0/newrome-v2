@@ -4,6 +4,26 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-26 — Melhorias Pós-Feedback Piloto Dia 1 (4 Frentes: IA/DataJud, Processos/DJEN, Filtros RAG/Triagem, 3 Temas + Português Limpo)
+
+- **Frente 1 — IA, Tokens CLI, Tradutor e Diagnóstico DataJud (`OnboardingCard.tsx`, `cli-provider.ts`, `ai-engine.ts`, `case-service.ts`, `DjenSyncPanel.tsx`):**
+  - `OnboardingCard` agora reconhece `provider === "cli"` como IA configurada.
+  - `extractCliUsage()` captura `usage.input_tokens`/`output_tokens` reais do JSON do `agy` e `claude` (com estimativa por caracteres quando ausente), gravando tokens reais em `ai_audit_logs` com custo `$0.00`.
+  - `CaseService.translateMovement()` deixou de enviar o número CNJ cru no prompt da IA (evitando que `[PROCESSO_CNJ]` acionasse falsamente o guardrail `leaked_pii_placeholder` e caísse na frase neutra genérica), reforçou a instrução de tradução prática e a UI passou a exibir aviso explícito se algum dia ocorrer fallback.
+  - `CaseService.syncWithDatajud()` normaliza chaves coladas com prefixo `Authorization:` / `APIKey ` da Wiki do CNJ, retorna diagnósticos claros de HTTP (`401/403/404/429/5xx` + trecho da resposta) e de erro de rede (`error.cause`), e `DjenSyncPanel` exibe painel detalhado de erros por processo em vez de omitir falhas no toast.
+- **Frente 2 — UX de Processos, Prazos e DJEN (`CasesPage.tsx`, `DjenSyncPanel.tsx`, `TeamSettingsTab.tsx`):**
+  - Separação visual explícita entre lista _"Processos cadastrados"_ e _"Processo em foco"_ (mesa de trabalho destacada).
+  - Seletor interativo de janela de prazos (**7 / 15 / 30 dias**), edição/remarcação inline de lembretes e separação entre **Pendentes** e seção recolhível **Concluídos**.
+  - Publicações do DJEN agora possuem botão **"Ver íntegra"** (texto completo + CNJ copiável + link direto para conferência no Portal Oficial `comunica.pje.jus.br`).
+  - Seletor de nível travado visualmente em **Nível 4** ao cadastrar o 1º usuário em Modo Equipe.
+- **Frente 3 — Filtros do Acervo Local e Clareza na Triagem (`v22.ts`, `document-service.ts`, `DocumentsPage.tsx`, `CrmPage.tsx`):**
+  - `POST /api/documents/ask` e `DocumentsPage` suportam filtros combináveis por **Processo**, **Etiquetas/Subáreas** (chips clicáveis) e **Arquivos específicos** marcados na lista.
+  - `CrmPage` recebeu rótulos explícitos (**Canal de Origem**, **Prioridade**, **Área jurídica**), terminologia **Painel de Triagem / Novo Cliente** e setas rápidas `←`/`→` para movimentação entre etapas.
+- **Frente 4 — 3 Temas Permanentes e Faxina 100% Português (`config.ts`, `index.css`, `App.tsx`, `SecuritySettingsTab.tsx`, `pt.json`, `en.json`):**
+  - Adicionados os temas permanentes **Sol de Olinda** (`olinda`), **Manguebeat** (`manguebeat`) e **Cordel & Xilogravura** (`cordel`) com contraste validado via CSS variables sobre Tailwind v4.
+  - Faxina de termos em inglês na UI `pt.json` (_Painel Geral_, _Caixa de Entrada_, _Painel de Triagem_, _Novo Cliente_, _Acervo e Pesquisa_, _Modelos de Mensagem_, _Travas de Segurança_, _Ocultar dados pessoais_, _Atalhos (1 clique)_).
+  - Temas sazonais (liberados apenas no período festivo com aviso na interface) e Camada 2 (_"Modo Arretado"_ Pernambucano) registrados no backlog pós-testes de E-mail/WhatsApp em `PRODUCT_STRATEGY.md`.
+
 ## 2026-12-26 — Correção do Antigravity CLI (`agy --print=<prompt>`) no Teste Piloto
 
 - **Bug encontrado no 1º teste real no Linux:** o parser de flags do `agy` trata `-p`/`--print` como flag de valor obrigatório (diferente do `claude -p`, que lê `stdin`), consumindo `--output-format` como texto do prompt (`exit code 2`).

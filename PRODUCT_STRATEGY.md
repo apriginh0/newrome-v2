@@ -73,3 +73,5 @@ Ferramentas altamente especializadas ou com custo de infraestrutura/dados própr
 4. **v2.4+ (Horizonte comercial / VPS):**
    - **Multiusuário, RBAC e delegação de tarefas** exclusivo para implantações em VPS/equipe.
    - **APIs de acoplamento** para os produtos satélites (_Jurisprudência Nacional_ e _Minutas Pro_).
+   - **Temas Sazonais / Festivos (pós-testes de E-mail e WhatsApp):** liberar temas como _Frevo no Marco Zero_ (Carnaval), _São João do Interior_ e _Halloween_ **exclusivamente durante o período festivo correspondente**, acompanhados de um aviso amigável na interface comunicando a novidade para reforçar a percepção de evolução contínua do produto.
+   - **Tom Regional Opcional — "Modo Arretado" (final do backlog):** camada opcional de micro-mensagens internas com tempero pernambucano, mantida separada da comunicação formal enviada aos clientes e planejada para depois da estabilização completa de E-mail e WhatsApp.

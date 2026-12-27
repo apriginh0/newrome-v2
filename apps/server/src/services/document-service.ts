@@ -359,43 +359,72 @@ export class DocumentService {
   async askDocuments(req: AskDocumentsRequest): Promise<AskDocumentsResponse> {
     const ftsQuery = buildSafeFtsQuery(req.question);
     const includeOffice = req.includeOfficeLibrary !== false;
+    const filterDocIds = (req.documentIds ?? []).map((id) => id.trim()).filter(Boolean);
+    const filterTags = new Set(
+      (req.tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean),
+    );
 
-    const scopeClause = req.caseId
-      ? includeOffice
-        ? "(d.case_id = ? OR d.case_id IS NULL)"
-        : "d.case_id = ?"
-      : "1 = 1";
-    const scopeParams: string[] = req.caseId ? [req.caseId] : [];
+    const clauses: string[] = [];
+    const scopeParams: string[] = [];
 
+    if (filterDocIds.length > 0) {
+      clauses.push(`d.id IN (${filterDocIds.map(() => "?").join(", ")})`);
+      scopeParams.push(...filterDocIds);
+    } else if (req.caseId) {
+      clauses.push(includeOffice ? "(d.case_id = ? OR d.case_id IS NULL)" : "d.case_id = ?");
+      scopeParams.push(req.caseId);
+    }
+
+    const scopeClause = clauses.length > 0 ? clauses.join(" AND ") : "1 = 1";
+    const matchesTags = (row: DocumentRow): boolean => {
+      if (filterTags.size === 0) return true;
+      try {
+        const parsed = JSON.parse(row.tags_json) as unknown;
+        if (!Array.isArray(parsed)) return false;
+        return parsed.some(
+          (item) => typeof item === "string" && filterTags.has(item.trim().toLowerCase()),
+        );
+      } catch {
+        return false;
+      }
+    };
+
+    const candidateLimit = filterTags.size > 0 ? 40 : 5;
     let matchedRows: DocumentRow[] = [];
     if (ftsQuery) {
       try {
-        matchedRows = this.db.all<DocumentRow>(
+        const ftsRows = this.db.all<DocumentRow>(
           `SELECT d.*
            FROM case_documents_fts f
            JOIN case_documents d ON d.id = f.document_id
            WHERE case_documents_fts MATCH ? AND ${scopeClause}
            ORDER BY bm25(case_documents_fts) ASC
-           LIMIT 5`,
+           LIMIT ?`,
           ftsQuery,
           ...scopeParams,
+          candidateLimit,
         );
+        matchedRows = ftsRows.filter(matchesTags).slice(0, 5);
       } catch {
         matchedRows = [];
       }
     }
 
     if (matchedRows.length === 0) {
-      matchedRows = this.db.all<DocumentRow>(
-        `SELECT d.* FROM case_documents d WHERE ${scopeClause} ORDER BY d.created_at DESC LIMIT 3`,
+      const fallbackRows = this.db.all<DocumentRow>(
+        `SELECT d.* FROM case_documents d WHERE ${scopeClause} ORDER BY d.created_at DESC LIMIT ?`,
         ...scopeParams,
+        filterTags.size > 0 ? 60 : 5,
       );
+      matchedRows = fallbackRows.filter(matchesTags).slice(0, filterDocIds.length > 0 ? 5 : 3);
     }
 
     if (matchedRows.length === 0) {
       return {
         answer:
-          "Nenhum documento cadastrado encontrado para responder esta pergunta. Suba PDFs, peças ou anotações do escritório primeiro.",
+          filterTags.size > 0 || filterDocIds.length > 0
+            ? "Nenhum documento encontrado com os filtros selecionados (etiquetas ou arquivos marcados). Ajuste os filtros e tente novamente."
+            : "Nenhum documento cadastrado encontrado para responder esta pergunta. Suba PDFs, peças ou anotações do escritório primeiro.",
         sources: [],
         usedFallback: true,
       };

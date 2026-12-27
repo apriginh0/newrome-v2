@@ -144,7 +144,7 @@ describe("App & TokenGate", () => {
     await user.click(screen.getByRole("button", { name: /Conectar/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Painel Geral" })).toBeInTheDocument();
     });
     expect(screen.getByText(/número dedicado/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Botão de Pânico/i })).toBeInTheDocument();

@@ -461,7 +461,13 @@ export class CaseService {
       };
     }
 
-    const apiKey = this.settingsService.getSecret(SECRET_NAMES.datajudApiKey);
+    const rawApiKey = this.settingsService.getSecret(SECRET_NAMES.datajudApiKey);
+    const apiKey = rawApiKey
+      ?.trim()
+      .replace(/^authorization:\s*/i, "")
+      .replace(/^apikey\s+/i, "")
+      .replace(/^["']|["']$/g, "")
+      .trim();
     if (!apiKey) {
       return {
         ok: false,
@@ -489,10 +495,24 @@ export class CaseService {
           size: 10,
           query: { match: { numeroProcesso: digits } },
         }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(15000),
       });
 
       if (!response.ok) {
+        const rawBody =
+          typeof response.text === "function" ? await response.text().catch(() => "") : "";
+        const snippet = rawBody.replace(/\s+/g, " ").trim().slice(0, 180);
+        let hint = "";
+        if (response.status === 401 || response.status === 403) {
+          hint =
+            " — Chave rejeitada pelo CNJ. Confira se copiou a chave pública atual da Wiki do DataJud (sem espaços extras).";
+        } else if (response.status === 404) {
+          hint = ` — Índice "${alias}" não encontrado na API do DataJud.`;
+        } else if (response.status === 429) {
+          hint = " — Limite temporário de consultas atingido no CNJ. Aguarde alguns minutos.";
+        } else if (response.status >= 500) {
+          hint = " — Instabilidade temporária no servidor do DataJud/CNJ.";
+        }
         return {
           ok: false,
           court,
@@ -500,7 +520,7 @@ export class CaseService {
           lastMovementText: legalCase.lastMovementText,
           lastMovementAt: legalCase.lastMovementAt,
           totalMovementsFound: 0,
-          message: `DataJud retornou HTTP ${response.status}`,
+          message: `DataJud retornou HTTP ${response.status} (${alias})${hint}${snippet ? ` [Detalhe: ${snippet}]` : ""}`,
         };
       }
 
@@ -559,6 +579,19 @@ export class CaseService {
           : "Consulta DataJud concluída (o caso já possui movimentação mais recente).",
       };
     } catch (error) {
+      const errObj = error as {
+        message?: string;
+        name?: string;
+        cause?: { code?: string; message?: string };
+      };
+      const causeDetail = errObj?.cause?.code || errObj?.cause?.message || "";
+      const baseMsg =
+        errObj?.name === "TimeoutError"
+          ? "Tempo esgotado (15s) ao consultar o servidor do DataJud/CNJ."
+          : errObj?.message || String(error);
+      const fullMessage = causeDetail
+        ? `Falha ao conectar no DataJud (${alias}): ${baseMsg} (${causeDetail})`
+        : `Falha ao conectar no DataJud (${alias}): ${baseMsg}`;
       return {
         ok: false,
         court,
@@ -566,7 +599,7 @@ export class CaseService {
         lastMovementText: legalCase.lastMovementText,
         lastMovementAt: legalCase.lastMovementAt,
         totalMovementsFound: 0,
-        message: error instanceof Error ? error.message : String(error),
+        message: fullMessage,
       };
     }
   }
@@ -593,15 +626,16 @@ export class CaseService {
     const system = [
       "Você é um assistente jurídico brasileiro especializado em traduzir andamentos processuais ('juridiquês') para linguagem clara, humana e acolhedora para clientes leigos.",
       "Regras obrigatórias:",
-      "- Escreva uma mensagem pronta para WhatsApp ou E-mail (máximo 5 linhas, tom respeitoso e objetivo).",
-      "- Explique o que a movimentação significa na prática sem termos técnicos complicados.",
+      "- Escreva uma mensagem pronta para WhatsApp ou E-mail (entre 3 e 6 linhas, tom respeitoso, claro e informativo).",
+      "- Explique de forma prática o que aconteceu nesta movimentação e qual costuma ser o próximo passo normal do processo, sem termos técnicos complicados.",
       "- NUNCA prometa vitória, prazos exatos do juiz ou resultados garantidos.",
+      "- NUNCA repita marcadores técnicos como [CPF], [CNPJ], [PROCESSO_CNJ], [TELEFONE] ou [EMAIL] na resposta.",
       "- Comece cumprimentando o cliente pelo primeiro nome e finalize dizendo que o escritório segue acompanhando e avisará sobre novidades.",
     ].join("\n");
 
     const userPrompt = [
       `Cliente: ${greetingName}`,
-      `Caso: ${legalCase.title}${legalCase.cnjNumber ? ` (CNJ ${legalCase.cnjNumber})` : ""}`,
+      `Caso: ${legalCase.title}`,
       `Andamento técnico: ${originalText}`,
     ].join("\n");
 

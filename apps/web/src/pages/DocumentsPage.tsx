@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { FileText, FolderSearch, Send, Sparkles, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FileText, FolderSearch, Send, Sparkles, Tag, Trash2, Upload, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AskDocumentsResponse, CaseDocument, LegalCase } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -42,9 +42,34 @@ export function DocumentsPage({ api }: { api: ApiClient }) {
 
   // RAG Q&A
   const [askCaseId, setAskCaseId] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [ragResponse, setRagResponse] = useState<AskDocumentsResponse | null>(null);
+
+  const availableTags = useMemo(() => {
+    const tagSet = new Set<string>();
+    for (const doc of docs) {
+      for (const tag of doc.tags) {
+        const clean = tag.trim();
+        if (clean) tagSet.add(clean);
+      }
+    }
+    return Array.from(tagSet).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [docs]);
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  };
+
+  const toggleDocSelection = (docId: string) => {
+    setSelectedDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((item) => item !== docId) : [...prev, docId],
+    );
+  };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -114,6 +139,8 @@ export function DocumentsPage({ api }: { api: ApiClient }) {
         question: question.trim(),
         caseId: askCaseId || null,
         includeOfficeLibrary: true,
+        tags: selectedTags.length > 0 ? selectedTags : undefined,
+        documentIds: selectedDocIds.length > 0 ? selectedDocIds : undefined,
       });
       setRagResponse(res);
     } catch (err) {
@@ -238,42 +265,64 @@ export function DocumentsPage({ api }: { api: ApiClient }) {
               />
             ) : (
               <div className="space-y-2">
-                {docs.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-sm shadow-2xs dark:border-slate-800 dark:bg-slate-900"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5 font-semibold">
-                        <FileText className="h-4 w-4 shrink-0 text-brand-600" />
-                        <span className="truncate">{doc.title}</span>
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {doc.filename} · {doc.caseTitle ?? t("documents.officeLibrary")}
-                      </div>
-                      {doc.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {doc.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] dark:bg-slate-800"
-                            >
-                              #{tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={t("common.delete")}
-                      onClick={() => setDeleteTarget(doc)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600"
+                {docs.map((doc) => {
+                  const isChecked = selectedDocIds.includes(doc.id);
+                  return (
+                    <div
+                      key={doc.id}
+                      className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 text-sm shadow-2xs transition ${
+                        isChecked
+                          ? "border-brand-500 bg-brand-50/40 dark:border-brand-600 dark:bg-brand-950/20"
+                          : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                      }`}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={t("documents.selectDocForAsk", { title: doc.title })}
+                          checked={isChecked}
+                          onChange={() => toggleDocSelection(doc.id)}
+                          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            <FileText className="h-4 w-4 shrink-0 text-brand-600" />
+                            <span className="truncate">{doc.title}</span>
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {doc.filename} · {doc.caseTitle ?? t("documents.officeLibrary")}
+                          </div>
+                          {doc.tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {doc.tags.map((tag) => (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  onClick={() => toggleTag(tag)}
+                                  className={`rounded px-1.5 py-0.5 text-[10px] transition ${
+                                    selectedTags.includes(tag)
+                                      ? "bg-brand-600 font-semibold text-white"
+                                      : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                                  }`}
+                                >
+                                  #{tag}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={t("common.delete")}
+                        onClick={() => setDeleteTarget(doc)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -287,19 +336,77 @@ export function DocumentsPage({ api }: { api: ApiClient }) {
           </div>
           <p className="text-xs text-slate-500">{t("common.aiReviewNotice")}</p>
 
-          <select
-            aria-label={t("documents.askFilterLabel")}
-            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-            value={askCaseId}
-            onChange={(e) => setAskCaseId(e.target.value)}
-          >
-            <option value="">{t("documents.officeLibrary")}</option>
-            {cases.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
+          <div className="space-y-2">
+            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>{t("documents.askFilterLabel")}</span>
+              <select
+                aria-label={t("documents.askFilterLabel")}
+                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                value={askCaseId}
+                onChange={(e) => setAskCaseId(e.target.value)}
+              >
+                <option value="">{t("documents.officeLibrary")}</option>
+                {cases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {availableTags.length > 0 && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Tag className="h-3 w-3" />
+                    {t("documents.filterByTagsLabel")}
+                  </span>
+                  {selectedTags.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTags([])}
+                      className="text-brand-600 hover:underline dark:text-brand-400"
+                    >
+                      {t("documents.clearFilters")}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableTags.map((tag) => {
+                    const active = selectedTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleTag(tag)}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                          active
+                            ? "bg-brand-600 text-white"
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                        }`}
+                      >
+                        #{tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {selectedDocIds.length > 0 && (
+              <div className="flex items-center justify-between rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-1.5 text-xs text-brand-900 dark:border-brand-800 dark:bg-brand-950/30 dark:text-brand-200">
+                <span>{t("documents.selectedDocsBadge", { count: selectedDocIds.length })}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDocIds([])}
+                  className="inline-flex items-center gap-0.5 font-semibold hover:underline"
+                >
+                  <X className="h-3 w-3" />
+                  {t("documents.clearFilters")}
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="flex gap-2">
             <input

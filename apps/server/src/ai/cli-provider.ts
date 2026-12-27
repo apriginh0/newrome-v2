@@ -287,6 +287,55 @@ export const defaultCliCommandRunner: CliCommandRunner = ({
   });
 };
 
+export interface CliUnwrappedOutput {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export function extractCliUsage(
+  tool: CliToolId,
+  rawStdout: string,
+  fallbackPromptChars = 0,
+): CliUnwrappedOutput {
+  const text = unwrapCliStdout(tool, rawStdout);
+  let inputTokens = 0;
+  let outputTokens = 0;
+
+  const trimmed = rawStdout.trim();
+  if (trimmed && (tool === "claude" || tool === "antigravity")) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        usage?: {
+          input_tokens?: unknown;
+          output_tokens?: unknown;
+          inputTokens?: unknown;
+          outputTokens?: unknown;
+        };
+      };
+      const u = parsed?.usage;
+      if (u && typeof u === "object") {
+        const rawIn = Number(u.input_tokens ?? u.inputTokens ?? 0);
+        const rawOut = Number(u.output_tokens ?? u.outputTokens ?? 0);
+        if (Number.isFinite(rawIn) && rawIn > 0) inputTokens = Math.round(rawIn);
+        if (Number.isFinite(rawOut) && rawOut > 0) outputTokens = Math.round(rawOut);
+      }
+    } catch {
+      // ignore non-JSON stdout
+    }
+  }
+
+  // Fallback character-based estimate (~4 chars/token) when a CLI omits token usage
+  if (inputTokens === 0 && fallbackPromptChars > 0) {
+    inputTokens = Math.max(1, Math.ceil(fallbackPromptChars / 4));
+  }
+  if (outputTokens === 0 && text.length > 0) {
+    outputTokens = Math.max(1, Math.ceil(text.length / 4));
+  }
+
+  return { text, inputTokens, outputTokens };
+}
+
 export function unwrapCliStdout(tool: CliToolId, rawStdout: string): string {
   const trimmed = rawStdout.trim();
   if (!trimmed) return "";
@@ -443,7 +492,11 @@ export async function runCliDecision(params: {
     );
   }
 
-  const unwrapped = unwrapCliStdout(params.cliTool, res.stdout);
+  const {
+    text: unwrapped,
+    inputTokens,
+    outputTokens,
+  } = extractCliUsage(params.cliTool, res.stdout, prompt.length);
   const json = extractJsonFromText(unwrapped);
   const parsed = AIDecisionSchema.safeParse(json);
   if (!parsed.success) {
@@ -452,8 +505,8 @@ export async function runCliDecision(params: {
 
   return {
     output: parsed.data,
-    inputTokens: 0,
-    outputTokens: 0,
+    inputTokens,
+    outputTokens,
   };
 }
 
@@ -464,7 +517,7 @@ export async function runCliPlainText(params: {
   userPrompt: string;
   timeoutMs: number;
   runner?: CliCommandRunner;
-}): Promise<string> {
+}): Promise<CliUnwrappedOutput> {
   const spec = CLI_TOOL_SPECS[params.cliTool];
   const executable =
     params.runner !== undefined ? spec.command : resolveExecutableInPath(spec.command);
@@ -491,5 +544,5 @@ export async function runCliPlainText(params: {
     );
   }
 
-  return unwrapCliStdout(params.cliTool, res.stdout);
+  return extractCliUsage(params.cliTool, res.stdout, fullPrompt.length);
 }

@@ -379,7 +379,8 @@ export class DjenService {
     }
 
     const system = [
-      "Você é um assistente jurídico brasileiro que resume publicações do Diário de Justiça em linguagem simples e clara para o advogado e seu cliente (máximo 5 linhas, sem prometer resultados).",
+      "Você é um assistente jurídico brasileiro que resume publicações do Diário de Justiça em linguagem simples e clara para o advogado e seu cliente (entre 3 e 6 linhas, explicando o que aconteceu e o próximo passo sem prometer resultados).",
+      "NUNCA repita marcadores técnicos como [CPF], [CNPJ], [PROCESSO_CNJ], [TELEFONE] ou [EMAIL] na resposta.",
     ].join("\n");
 
     let translatedText: string;

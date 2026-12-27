@@ -610,7 +610,7 @@ export class AIEngine {
       let outputTokens = 0;
 
       if (settings.ai.provider === "cli") {
-        text = await runCliPlainText({
+        const cliOut = await runCliPlainText({
           cliTool: settings.ai.cliTool ?? "antigravity",
           model: settings.ai.model,
           system,
@@ -618,6 +618,9 @@ export class AIEngine {
           timeoutMs: settings.ai.timeoutMs,
           runner: this.cliRunner,
         });
+        text = cliOut.text;
+        inputTokens = cliOut.inputTokens;
+        outputTokens = cliOut.outputTokens;
       } else {
         const model = this.modelFactory({
           provider: settings.ai.provider,

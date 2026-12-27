@@ -85,7 +85,10 @@ export function OnboardingCard({
   });
   const [loadingSamples, setLoadingSamples] = useState(false);
 
-  const aiReady = Boolean(settings && (settings.ai.hasApiKey || settings.ai.provider === "ollama"));
+  const aiReady = Boolean(
+    settings &&
+    (settings.ai.hasApiKey || settings.ai.provider === "ollama" || settings.ai.provider === "cli"),
+  );
   const guidelinesReady = guidelinesCount > 0;
   const channelReady =
     status.channels.email.status === "connected" || status.channels.whatsapp.status === "connected";

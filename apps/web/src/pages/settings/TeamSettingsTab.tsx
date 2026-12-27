@@ -288,8 +288,10 @@ export function TeamSettingsTab({
           />
           <select
             aria-label={t("team.permissionLevelLabel")}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-            value={permissionLevel}
+            disabled={users.length === 0}
+            title={users.length === 0 ? t("team.firstUserAdminHint") : undefined}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-70 dark:border-slate-700 dark:bg-slate-900"
+            value={users.length === 0 ? "level_4" : permissionLevel}
             onChange={(e) => setPermissionLevel(e.target.value as PermissionLevel)}
           >
             {LEVELS.map((lvl) => (

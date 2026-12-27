@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Briefcase,
   CalendarClock,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
+  FolderOpen,
   Pencil,
   Plus,
   RefreshCw,
   Send,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -51,6 +57,8 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
 
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [reminders, setReminders] = useState<CaseReminder[]>([]);
+  const [upcomingDays, setUpcomingDays] = useState<7 | 15 | 30>(15);
+  const [showCompletedReminders, setShowCompletedReminders] = useState(false);
 
   // Case form
   const [showForm, setShowForm] = useState(false);
@@ -68,14 +76,20 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
   // Translator
   const [movementInput, setMovementInput] = useState("");
   const [translatedPreview, setTranslatedPreview] = useState<string | null>(null);
+  const [translatedFallback, setTranslatedFallback] = useState(false);
   const [draftChannel, setDraftChannel] = useState<ChannelType>("whatsapp");
   const [translating, setTranslating] = useState(false);
   const [syncingDatajud, setSyncingDatajud] = useState(false);
+  const [datajudError, setDatajudError] = useState<string | null>(null);
 
-  // Reminder form
+  // Reminder form (create + inline reschedule/edit)
   const [remTitle, setRemTitle] = useState("");
   const [remDueAt, setRemDueAt] = useState("");
   const [remKind, setRemKind] = useState<CaseReminderKind>("deadline");
+  const [editingRemId, setEditingRemId] = useState<string | null>(null);
+  const [editRemTitle, setEditRemTitle] = useState("");
+  const [editRemDueAt, setEditRemDueAt] = useState("");
+  const [editRemKind, setEditRemKind] = useState<CaseReminderKind>("deadline");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -87,7 +101,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
           status: statusFilter || undefined,
         }),
         api.listClients(),
-        api.listUpcomingReminders(14),
+        api.listUpcomingReminders(upcomingDays),
       ]);
       setCases(caseList);
       setClients(clientList);
@@ -100,7 +114,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [api, search, statusFilter, t]);
+  }, [api, search, statusFilter, upcomingDays, t]);
 
   useEffect(() => {
     void loadAll();
@@ -125,10 +139,16 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
       setReminders([]);
       setMovementInput("");
       setTranslatedPreview(null);
+      setTranslatedFallback(false);
+      setDatajudError(null);
+      setEditingRemId(null);
       return;
     }
     setMovementInput(selectedCase.lastMovementText ?? "");
     setTranslatedPreview(null);
+    setTranslatedFallback(false);
+    setDatajudError(null);
+    setEditingRemId(null);
     void loadReminders(selectedCase.id);
   }, [selectedCase, loadReminders]);
 
@@ -200,6 +220,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
   const handleSyncDatajud = async () => {
     if (!selectedCase) return;
     setSyncingDatajud(true);
+    setDatajudError(null);
     try {
       const res = await api.syncCaseDatajud(selectedCase.id);
       if (res.ok) {
@@ -207,10 +228,13 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
         if (res.lastMovementText) setMovementInput(res.lastMovementText);
         await loadAll();
       } else {
+        setDatajudError(res.message);
         toast.warning(res.message);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setDatajudError(msg);
+      toast.error(msg);
     } finally {
       setSyncingDatajud(false);
     }
@@ -226,6 +250,7 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
         channel: draftChannel,
       });
       setTranslatedPreview(res.translatedText);
+      setTranslatedFallback(Boolean(res.usedFallback));
       if (res.draftId) {
         toast.success(t("cases.draftCreatedToast"));
         onDraftCreated?.();
@@ -234,6 +259,36 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       setTranslating(false);
+    }
+  };
+
+  const startEditReminder = (rem: CaseReminder) => {
+    setEditingRemId(rem.id);
+    setEditRemTitle(rem.title);
+    setEditRemDueAt(rem.dueAt.slice(0, 10));
+    setEditRemKind(rem.kind);
+  };
+
+  const handleSaveReminderEdit = async () => {
+    if (!editingRemId || !editRemTitle.trim() || !editRemDueAt || savingReminder) return;
+    setSavingReminder(true);
+    try {
+      await api.updateCaseReminder(editingRemId, {
+        title: editRemTitle.trim(),
+        dueAt: editRemDueAt,
+        kind: editRemKind,
+      });
+      setEditingRemId(null);
+      toast.success(t("cases.reminderUpdated"));
+      if (selectedCase) {
+        await Promise.all([loadReminders(selectedCase.id), loadAll()]);
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingReminder(false);
     }
   };
 
@@ -325,9 +380,27 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
 
       {/* Upcoming deadlines strip */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-          <CalendarClock className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-          <span>{t("cases.upcomingTitle")}</span>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <CalendarClock className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+            <span>{t("cases.upcomingTitle")}</span>
+          </div>
+          <div className="flex items-center gap-1 text-[11px] font-medium">
+            {([7, 15, 30] as const).map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => setUpcomingDays(days)}
+                className={`rounded-md px-2 py-0.5 transition ${
+                  upcomingDays === days
+                    ? "bg-brand-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                }`}
+              >
+                {t("cases.upcomingDaysOption", { days })}
+              </button>
+            ))}
+          </div>
         </div>
         {upcoming.length === 0 ? (
           <p className="text-xs text-slate-500">{t("cases.upcomingEmpty")}</p>
@@ -452,6 +525,11 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Left: searchable list */}
           <div className="space-y-3 lg:col-span-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                {t("cases.listHeading", { count: cases.length })}
+              </h2>
+            </div>
             <div className="flex gap-2">
               <input
                 placeholder={t("common.search")}
@@ -515,9 +593,16 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
             </div>
           </div>
 
-          {/* Right: selected case details */}
+          {/* Right: selected case workspace */}
           {selectedCase && (
-            <div className="space-y-4 lg:col-span-7">
+            <div className="space-y-4 rounded-2xl border-2 border-brand-200 bg-brand-50/25 p-4 lg:col-span-7 dark:border-brand-900/70 dark:bg-brand-950/15">
+              <div className="flex items-center gap-2 border-b border-brand-200/80 pb-2.5 text-xs font-semibold text-brand-700 dark:border-brand-900/60 dark:text-brand-300">
+                <FolderOpen className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {t("cases.activeCaseWorkspace", { title: selectedCase.title })}
+                </span>
+              </div>
+
               <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -565,6 +650,12 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                     </button>
                   </div>
                 </div>
+                {datajudError && (
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{datajudError}</span>
+                  </div>
+                )}
                 {selectedCase.notes && (
                   <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800/50 dark:text-slate-300">
                     {selectedCase.notes}
@@ -618,6 +709,12 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
 
                 {translatedPreview && (
                   <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-100">
+                    {translatedFallback && (
+                      <div className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{t("cases.translatorFallbackNotice")}</span>
+                      </div>
+                    )}
                     <div className="text-xs font-semibold">{t("cases.translatedPreview")}</div>
                     <p className="whitespace-pre-wrap">{translatedPreview}</p>
                     {onNavigate && (
@@ -673,52 +770,175 @@ export function CasesPage({ api, onDraftCreated, onNavigate }: CasesPageProps) {
                   </button>
                 </div>
 
-                <div className="space-y-1.5">
-                  {reminders.map((rem) => {
-                    const isOverdue = !rem.completed && isCivilDateOverdue(rem.dueAt);
-                    return (
-                      <div
-                        key={rem.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleReminder(rem)}
-                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                        >
-                          {rem.completed ? (
-                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                          ) : (
-                            <Circle className="h-4 w-4 shrink-0 text-slate-400" />
+                {(() => {
+                  const pendingRems = reminders.filter((r) => !r.completed);
+                  const completedRems = reminders.filter((r) => r.completed);
+                  return (
+                    <div className="space-y-2.5">
+                      {pendingRems.length === 0 ? (
+                        <p className="text-xs text-slate-500">{t("cases.noPendingReminders")}</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {pendingRems.map((rem) => {
+                            const isOverdue = isCivilDateOverdue(rem.dueAt);
+                            if (editingRemId === rem.id) {
+                              return (
+                                <div
+                                  key={rem.id}
+                                  className="grid gap-2 rounded-xl border border-brand-300 bg-brand-50/40 p-2.5 sm:grid-cols-12 dark:border-brand-800 dark:bg-brand-950/20"
+                                >
+                                  <input
+                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs sm:col-span-5 dark:border-slate-700 dark:bg-slate-900"
+                                    value={editRemTitle}
+                                    onChange={(e) => setEditRemTitle(e.target.value)}
+                                  />
+                                  <input
+                                    type="date"
+                                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs sm:col-span-3 dark:border-slate-700 dark:bg-slate-900"
+                                    value={editRemDueAt}
+                                    onChange={(e) => setEditRemDueAt(e.target.value)}
+                                  />
+                                  <select
+                                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs sm:col-span-2 dark:border-slate-700 dark:bg-slate-900"
+                                    value={editRemKind}
+                                    onChange={(e) =>
+                                      setEditRemKind(e.target.value as CaseReminderKind)
+                                    }
+                                  >
+                                    <option value="deadline">
+                                      {t("cases.reminderKind.deadline")}
+                                    </option>
+                                    <option value="hearing">
+                                      {t("cases.reminderKind.hearing")}
+                                    </option>
+                                    <option value="meeting">
+                                      {t("cases.reminderKind.meeting")}
+                                    </option>
+                                    <option value="task">{t("cases.reminderKind.task")}</option>
+                                  </select>
+                                  <div className="flex items-center justify-end gap-1 sm:col-span-2">
+                                    <button
+                                      type="button"
+                                      disabled={savingReminder}
+                                      aria-label={t("common.save")}
+                                      onClick={() => void handleSaveReminderEdit()}
+                                      className="rounded-lg bg-brand-600 p-1.5 text-white hover:bg-brand-700 disabled:opacity-50"
+                                    >
+                                      <Check className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={t("common.cancel")}
+                                      onClick={() => setEditingRemId(null)}
+                                      className="rounded-lg border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div
+                                key={rem.id}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
+                              >
+                                <button
+                                  type="button"
+                                  title={t("cases.markReminderDone")}
+                                  onClick={() => void handleToggleReminder(rem)}
+                                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                >
+                                  <Circle className="h-4 w-4 shrink-0 text-slate-400 hover:text-emerald-600" />
+                                  <span className="truncate">{rem.title}</span>
+                                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">
+                                    {t(`cases.reminderKind.${rem.kind}`)}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 text-xs ${
+                                      isOverdue ? "font-semibold text-rose-600" : "text-slate-500"
+                                    }`}
+                                  >
+                                    {formatCivilDate(rem.dueAt, locale)}
+                                  </span>
+                                </button>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    aria-label={t("cases.rescheduleReminder")}
+                                    title={t("cases.rescheduleReminder")}
+                                    onClick={() => startEditReminder(rem)}
+                                    className="rounded-lg p-1 text-slate-400 hover:text-brand-600"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={t("common.delete")}
+                                    onClick={() => setDeleteReminderTarget(rem)}
+                                    className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {completedRems.length > 0 && (
+                        <div className="border-t border-slate-200 pt-2 dark:border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => setShowCompletedReminders((v) => !v)}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                          >
+                            {showCompletedReminders ? (
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                            {t("cases.completedRemindersToggle", { count: completedRems.length })}
+                          </button>
+                          {showCompletedReminders && (
+                            <div className="mt-2 space-y-1.5">
+                              {completedRems.map((rem) => (
+                                <div
+                                  key={rem.id}
+                                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-1.5 text-xs dark:border-slate-800 dark:bg-slate-800/30"
+                                >
+                                  <button
+                                    type="button"
+                                    title={t("cases.reopenReminder")}
+                                    onClick={() => void handleToggleReminder(rem)}
+                                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                  >
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                                    <span className="truncate text-slate-400 line-through">
+                                      {rem.title}
+                                    </span>
+                                    <span className="shrink-0 text-slate-400">
+                                      {formatCivilDate(rem.dueAt, locale)}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={t("common.delete")}
+                                    onClick={() => setDeleteReminderTarget(rem)}
+                                    className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
                           )}
-                          <span
-                            className={`truncate ${rem.completed ? "text-slate-400 line-through" : ""}`}
-                          >
-                            {rem.title}
-                          </span>
-                          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">
-                            {t(`cases.reminderKind.${rem.kind}`)}
-                          </span>
-                          <span
-                            className={`shrink-0 text-xs ${
-                              isOverdue ? "font-semibold text-rose-600" : "text-slate-500"
-                            }`}
-                          >
-                            {formatCivilDate(rem.dueAt, locale)}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={t("common.delete")}
-                          onClick={() => setDeleteReminderTarget(rem)}
-                          className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </section>
             </div>
           )}

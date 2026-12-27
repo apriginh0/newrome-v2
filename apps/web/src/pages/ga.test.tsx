@@ -186,7 +186,7 @@ describe("Plano v2.0 GA — Frentes 2 & 3 (Presets, Auditoria, LGPD, CSV, ROI e 
     expect(screen.getByText("Resposta simulada completa aqui.")).toBeInTheDocument();
 
     // Filter guardrail blocks only
-    await user.click(screen.getByLabelText(/Apenas bloqueios de guardrail/i));
+    await user.click(screen.getByLabelText(/Apenas travas de segurança/i));
     expect(screen.queryByText("Coberto pela regra")).not.toBeInTheDocument();
     expect(screen.getByText("Bloqueado por placeholder [CPF]")).toBeInTheDocument();
   });
@@ -358,7 +358,7 @@ describe("Plano v2.0 GA — Frentes 2 & 3 (Presets, Auditoria, LGPD, CSV, ROI e 
     await user.selectOptions(await screen.findByRole("combobox"), "t1");
     await user.click(screen.getByLabelText(/whatsapp/i));
     await user.click(screen.getByLabelText("Contato Frio"));
-    await user.click(screen.getByRole("button", { name: /Disparar Agora/i }));
+    await user.click(screen.getByRole("button", { name: /Enviar Agora/i }));
 
     expect(
       await screen.findByText(/1 destinatário\(s\) de WhatsApp nunca interagiram antes/i),
