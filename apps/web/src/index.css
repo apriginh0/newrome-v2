@@ -59,6 +59,24 @@
   }
 }
 
+/* Emblemas SVG responsivos ao tema (Sidebar e estados vazios) */
+.theme-emblem {
+  display: none;
+}
+.theme-emblem-default {
+  display: block;
+}
+html[data-theme="olinda"] .theme-emblem-default,
+html[data-theme="manguebeat"] .theme-emblem-default,
+html[data-theme="cordel"] .theme-emblem-default {
+  display: none;
+}
+html[data-theme="olinda"] .theme-emblem-olinda,
+html[data-theme="manguebeat"] .theme-emblem-manguebeat,
+html[data-theme="cordel"] .theme-emblem-cordel {
+  display: block;
+}
+
 /* Tema Sol de Olinda — Claro Quente (algodão, azulejo colonial e terracota suave) */
 html[data-theme="olinda"] {
   --color-white: #fffdf8;
@@ -83,6 +101,14 @@ html[data-theme="olinda"] {
   --color-brand-800: #0c4a6e;
   --color-brand-900: #082f49;
   --color-brand-950: #051e30;
+}
+html[data-theme="olinda"] body {
+  background-image: radial-gradient(rgba(3, 105, 161, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+html[data-theme="olinda"] h1 {
+  font-family: Georgia, "Liberation Serif", "DejaVu Serif", serif;
+  letter-spacing: -0.015em;
 }
 
 /* Tema Manguebeat — Escuro Recife Cyber (noite no cais + verde-mangue) */
@@ -109,6 +135,15 @@ html[data-theme="manguebeat"] {
   --color-brand-900: #064e3b;
   --color-brand-950: #022c22;
 }
+html[data-theme="manguebeat"] body {
+  background-image:
+    linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+html[data-theme="manguebeat"] h1 {
+  letter-spacing: -0.025em;
+}
 
 /* Tema Cordel & Xilogravura — Editorial Sépia de Alto Contraste */
 html[data-theme="cordel"] {
@@ -134,4 +169,19 @@ html[data-theme="cordel"] {
   --color-brand-800: #651717;
   --color-brand-900: #450a0a;
   --color-brand-950: #2a0606;
+}
+html[data-theme="cordel"] body {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 23px,
+    rgba(68, 56, 42, 0.045) 24px
+  );
+}
+html[data-theme="cordel"] h1,
+html[data-theme="cordel"] h2 {
+  font-family: Georgia, "DejaVu Serif", "Liberation Serif", serif;
+}
+html[data-theme="cordel"] section {
+  box-shadow: 2px 2px 0 rgba(68, 56, 42, 0.14);
 }

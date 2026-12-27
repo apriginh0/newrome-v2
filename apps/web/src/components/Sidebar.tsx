@@ -10,12 +10,12 @@ import {
   MessageSquareText,
   Settings,
   ShieldAlert,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TeamUser } from "@newrome/shared";
+import { ThemeBrandMark } from "./ThemeArtwork";
 
 export type PageId =
   | "dashboard"
@@ -84,7 +84,7 @@ export function Sidebar({
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-white shadow-xs">
-            <Sparkles className="h-4 w-4" />
+            <ThemeBrandMark className="h-4 w-4" />
           </div>
           <div>
             <div className="text-base font-bold tracking-tight text-slate-900 dark:text-white">

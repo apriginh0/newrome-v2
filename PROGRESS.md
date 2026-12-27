@@ -27,6 +27,7 @@
 | Docs Web   | Portal Web Estático de Documentação e Guia do Piloto (`docs-site/`)                     | Concluída | 134/134 passando |
 | Piloto D1  | Teste prático Linux + fix `agy --print=<prompt>` (`PILOT_TEST_FEEDBACK.md`)             | Concluída | 134/134 passando |
 | Piloto D1+ | 4 Frentes pós-feedback (DataJud, Tokens CLI, UX Processos/DJEN/RAG/CRM, 3 Temas, PT-BR) | Concluída | 134/134 passando |
+| Auditoria+ | Ondas 1, 2 e 3 (RBAC, fail-closed, Saúde Backup, fatiamento, docs e identidade visual)  | Concluída | 135/135 passando |
 
 ---
 

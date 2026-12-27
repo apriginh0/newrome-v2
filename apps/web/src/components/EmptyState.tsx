@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { ThemeEmptyOrnament } from "./ThemeArtwork";
 
 export function EmptyState({
   icon: Icon,
@@ -21,6 +22,7 @@ export function EmptyState({
       {description && (
         <p className="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">{description}</p>
       )}
+      <ThemeEmptyOrnament />
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

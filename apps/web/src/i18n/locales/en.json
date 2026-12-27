@@ -84,7 +84,13 @@
     "dark": "Dark",
     "olinda": "Olinda Sun (Warm Light)",
     "manguebeat": "Manguebeat (Recife Dark)",
-    "cordel": "Cordel & Woodcut (Editorial)"
+    "cordel": "Cordel & Woodcut (Editorial)",
+    "descSystem": "Matches your OS appearance",
+    "descLight": "Clean classic white",
+    "descDark": "Low-glare night mode",
+    "descOlinda": "Warm cotton, blue tile & serif",
+    "descManguebeat": "Deep teal & green sonar grid",
+    "descCordel": "Sepia paper, ink borders & stamp"
   },
   "security": {
     "insecureStorageTitle": "Secrets stored without a secure OS keyring",

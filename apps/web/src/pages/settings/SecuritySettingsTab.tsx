@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Copy, Puzzle, RefreshCw, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AppSettings, EncryptedBackupEnvelope } from "@newrome/shared";
+import { ThemePicker } from "../../components/ThemePicker";
 import { useToast } from "../../components/ToastProvider";
 import type { ApiClient } from "../../lib/api";
 
@@ -73,31 +74,32 @@ export function SecuritySettingsTab({
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
       <h2 className="text-lg font-semibold">{t("settings.securitySection")}</h2>
-      <div className="grid gap-4 md:grid-cols-3">
-        <label className="block space-y-1 text-sm">
-          <span>{t("settings.theme")}</span>
-          <select
-            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-            value={settings.general.theme}
-            onChange={(e) => {
-              const nextTheme = e.target.value as AppSettings["general"]["theme"];
-              setSettings({
-                ...settings,
-                general: {
-                  ...settings.general,
-                  theme: nextTheme,
-                },
-              });
-            }}
-          >
-            <option value="system">{t("themes.system")}</option>
-            <option value="light">{t("themes.light")}</option>
-            <option value="dark">{t("themes.dark")}</option>
-            <option value="olinda">{t("themes.olinda")}</option>
-            <option value="manguebeat">{t("themes.manguebeat")}</option>
-            <option value="cordel">{t("themes.cordel")}</option>
-          </select>
-        </label>
+      <ThemePicker
+        value={settings.general.theme}
+        onChange={(nextTheme) => {
+          // Live-preview theme immediately when selected
+          const root = document.documentElement;
+          root.setAttribute("data-theme", nextTheme);
+          if (nextTheme === "dark" || nextTheme === "manguebeat") {
+            root.classList.add("dark");
+          } else if (nextTheme === "light" || nextTheme === "olinda" || nextTheme === "cordel") {
+            root.classList.remove("dark");
+          } else {
+            const prefersDark =
+              typeof window.matchMedia === "function" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches;
+            root.classList.toggle("dark", prefersDark);
+          }
+          setSettings({
+            ...settings,
+            general: {
+              ...settings.general,
+              theme: nextTheme,
+            },
+          });
+        }}
+      />
+      <div className="grid gap-4 md:grid-cols-2">
         <label className="block space-y-1 text-sm">
           <span>{t("settings.defaultCountryCode")}</span>
           <input

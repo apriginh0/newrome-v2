@@ -4,6 +4,20 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-27 — Execução das Ondas 1, 2 e 3 (Auditoria Cruzada ChatGPT + Claude)
+
+- **Onda 1 — Blindagem P0 (`69c3b76`):**
+  - `apps/server/src/api/rbac.ts`: corrigidos os nomes reais das rotas do Tradutor (`/api/cases/:id/translate-update` e `/api/djen/publications/:id/translate`) liberando `level_1+` (coberto por teste HTTP real em `team-lan-telemetry.test.ts`).
+  - `apps/server/src/services/orchestrator-service.ts`: `areMatchedGuidelinesAutoAllowed()` agora exige **fail-closed** (`matchedGuidelineIds.length > 0` e 100% dos IDs existentes, `enabled = 1` e `allow_auto_reply = 1`); respostas sem orientação válida vão automaticamente para o Copiloto (coberto em `orchestrator.test.ts` e `e2e-pipeline.test.ts`).
+  - `TeamSettingsTab.tsx`: aviso explícito sobre uso apenas em rede Wi-Fi/cabo privada (WPA2/WPA3) devido ao HTTP local sem TLS.
+- **Onda 2 — Saúde de Backup, Fatiamento e Fonte Única de Verdade (`76365a4`):**
+  - `server.ts` / `DashboardPage.tsx`: grava `last_backup_exported_at` em `configs` e exibe no painel _"Saúde Hoje"_ (alerta âmbar se nunca exportado ou `> 7 dias`).
+  - `CasesPage.tsx` fatiado (975 → 593 linhas) extraindo `CaseTranslatorCard.tsx` (135 linhas) e `CaseRemindersCard.tsx` (293 linhas).
+  - Reconciliados `PRODUCT_STRATEGY.md` (Modo Equipe em 4 níveis + LAN já entregues), `PILOT_TEST_FEEDBACK.md` (tabela de rastreamento por status) e `docs-site/` (Combinados do Piloto: PC desligado = sem monitoramento, limites do mascaramento LGPD para nomes/fatos na IA e roteiro de backup/atualização/rollback).
+- **Onda 3 — Identidade Visual dos Temas Offline:**
+  - `ThemePicker.tsx`: seletor visual em grade com miniaturas ao vivo (`role="radiogroup"`) e pré-visualização imediata em `SecuritySettingsTab.tsx`.
+  - `ThemeArtwork.tsx`: emblemas SVG originais na `Sidebar` e ornamento geométrico nos `EmptyState`s (100% local, zero CDN, zero risco de licença de fonte proprietária como _Xilosa_), somados a texturas sutis e serifas editoriais em `index.css` para **Sol de Olinda**, **Manguebeat** e **Cordel & Xilogravura**.
+
 ## 2026-12-26 — Melhorias Pós-Feedback Piloto Dia 1 (4 Frentes: IA/DataJud, Processos/DJEN, Filtros RAG/Triagem, 3 Temas + Português Limpo)
 
 - **Frente 1 — IA, Tokens CLI, Tradutor e Diagnóstico DataJud (`OnboardingCard.tsx`, `cli-provider.ts`, `ai-engine.ts`, `case-service.ts`, `DjenSyncPanel.tsx`):**

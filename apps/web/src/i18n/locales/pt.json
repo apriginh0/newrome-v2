@@ -84,7 +84,13 @@
     "dark": "Escuro",
     "olinda": "Sol de Olinda (Claro Quente)",
     "manguebeat": "Manguebeat (Escuro Recife)",
-    "cordel": "Cordel & Xilogravura (Papel)"
+    "cordel": "Cordel & Xilogravura (Papel)",
+    "descSystem": "Segue o modo do Windows/Linux",
+    "descLight": "Branco limpo e clássico",
+    "descDark": "Noturno de baixo brilho",
+    "descOlinda": "Algodão, azulejo e serifas suaves",
+    "descManguebeat": "Noite no cais e grade verde-mangue",
+    "descCordel": "Papel sépia, tinta forte e estampa"
   },
   "security": {
     "insecureStorageTitle": "Armazenamento de segredos sem cofre seguro do sistema",
