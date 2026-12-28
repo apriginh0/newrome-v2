@@ -494,9 +494,10 @@ describe("v2.2 Backend Suite — DJEN por OAB, DataJud Batch, Clipper, PDF/RAG L
     expect(djenStatus.lastOk).toBe(true);
     expect(djenStatus.lastSyncAt).toBeTruthy();
 
-    const firstAuto = await ctx.djenService.syncIfDue(12, new Date("2026-12-24T12:00:00Z"));
+    const lastSyncMs = Date.parse(djenStatus.lastSyncAt!);
+    const firstAuto = await ctx.djenService.syncIfDue(12, new Date(lastSyncMs + 2 * 3_600_000));
     expect(firstAuto).toBeNull(); // Already synced recently in earlier test!
-    const nextDayAuto = await ctx.djenService.syncIfDue(12, new Date("2026-12-28T12:00:00Z"));
+    const nextDayAuto = await ctx.djenService.syncIfDue(12, new Date(lastSyncMs + 24 * 3_600_000));
     expect(nextDayAuto?.ok).toBe(true);
 
     // 6. P1 #6: Invalid non-ISO reminder date '31/12/2026' is rejected with 400
