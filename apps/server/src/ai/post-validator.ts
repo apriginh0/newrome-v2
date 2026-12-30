@@ -38,6 +38,7 @@ export function validateReply(
   replyText: string,
   guidelines: readonly Guideline[],
   maxReplyChars = 1200,
+  extraAuthorizedCorpus?: string | null,
 ): ReplyValidationResult {
   const violations: string[] = [];
   const trimmed = replyText.trim();
@@ -63,10 +64,13 @@ export function validateReply(
     }
   }
 
-  const corpus = guidelines
+  const guidelineCorpus = guidelines
     .filter((g) => g.enabled)
     .map((g) => `${g.title}\n${g.question}\n${g.answer}`)
     .join("\n");
+  const corpus = extraAuthorizedCorpus?.trim()
+    ? `${guidelineCorpus}\n${extraAuthorizedCorpus.trim()}`
+    : guidelineCorpus;
 
   const allowedUrls = new Set([
     ...(corpus.match(URL_REGEX) ?? []).map(normalizeUrl),

@@ -12,13 +12,9 @@ import type {
 } from "@newrome/shared";
 import type { DatabaseDriver } from "../db/driver.js";
 import { ensureSecureDir, writeFileAtomic } from "../paths.js";
+import { ClientChecklistRepo, DEFAULT_ESSENTIAL_CHECKLIST } from "./client-checklist-repo.js";
 
-export const DEFAULT_ESSENTIAL_CHECKLIST: readonly string[] = [
-  "Contrato Assinado",
-  "RG / CNH",
-  "CPF",
-  "Comprovante de Residência",
-];
+export { DEFAULT_ESSENTIAL_CHECKLIST } from "./client-checklist-repo.js";
 
 const MAX_CLIENT_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const ALLOWED_VAULT_EXTENSIONS = new Set([
@@ -49,21 +45,6 @@ interface ClientFileRow {
   created_at: string;
 }
 
-interface ChecklistRow {
-  id: string;
-  client_id: string | null;
-  lead_id: string | null;
-  label: string;
-  status: ChecklistItemStatus;
-  is_essential: number;
-  file_id: string | null;
-  received_origin: ClientFileOrigin | null;
-  received_at: string | null;
-  notes: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
 function mapFile(row: ClientFileRow): ClientFile {
   return {
     id: row.id,
@@ -82,31 +63,10 @@ function mapFile(row: ClientFileRow): ClientFile {
   };
 }
 
-function mapChecklist(row: ChecklistRow): ClientChecklistItem {
-  return {
-    id: row.id,
-    clientId: row.client_id,
-    leadId: row.lead_id,
-    label: row.label,
-    status: row.status,
-    isEssential: row.is_essential === 1,
-    fileId: row.file_id,
-    receivedOrigin: row.received_origin,
-    receivedAt: row.received_at,
-    notes: row.notes,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
 export function sanitizeVaultFilename(
   rawFilename: string,
   fallbackMime?: string,
-): {
-  safeName: string;
-  extension: string;
-  mimeType: string;
-} {
+): { safeName: string; extension: string; mimeType: string } {
   const base = path.basename(rawFilename.replace(/\\/g, "/"));
   const cleaned = Array.from(base)
     .filter((ch) => ch.charCodeAt(0) >= 32 && !'<>:"|?*'.includes(ch))
@@ -133,6 +93,11 @@ export function sanitizeVaultFilename(
 
   if (!safeName || safeName === "." || safeName === "..") {
     throw new Error(`Invalid filename: "${rawFilename}"`);
+  }
+  if (ext === ".doc") {
+    throw new Error(
+      'Legacy Word 97-2003 (.doc) binary format is not supported. Save the file as ".docx" or ".pdf".',
+    );
   }
   if (!ALLOWED_VAULT_EXTENSIONS.has(ext)) {
     throw new Error(
@@ -163,10 +128,14 @@ function sanitizeOwnerSegment(ownerType: "client" | "lead", ownerId: string): st
 }
 
 export class ClientFileVaultService {
+  private readonly checklistRepo: ClientChecklistRepo;
+
   constructor(
     private readonly db: DatabaseDriver,
     private readonly baseDir: string,
-  ) {}
+  ) {
+    this.checklistRepo = new ClientChecklistRepo(db);
+  }
 
   resolveAbsolutePath(relativePath: string): string {
     const resolvedBase = path.resolve(this.baseDir);
@@ -182,69 +151,33 @@ export class ClientFileVaultService {
     return this.resolveAbsolutePath(folder);
   }
 
+  private assertChecklistMatchesOwner(
+    checklistItemId: string,
+    owner: { clientId?: string | null; leadId?: string | null },
+  ): void {
+    const item = this.checklistRepo.getById(checklistItemId);
+    if (!item) {
+      throw new Error(`Checklist item not found: "${checklistItemId}"`);
+    }
+    const sameClient = Boolean(owner.clientId && item.clientId === owner.clientId);
+    const sameLead = Boolean(owner.leadId && item.leadId === owner.leadId);
+    if (!sameClient && !sameLead) {
+      throw new Error("Checklist item belongs to a different client or lead");
+    }
+  }
+
   ensureEssentialChecklist(
     owner: { clientId?: string | null; leadId?: string | null },
     labels: readonly string[] = DEFAULT_ESSENTIAL_CHECKLIST,
   ): ClientChecklistItem[] {
-    const existing = this.listChecklist(owner);
-    const existingKeys = new Set(existing.map((item) => item.label.trim().toLowerCase()));
-    const now = new Date().toISOString();
-
-    for (const rawLabel of labels) {
-      const label = rawLabel.trim();
-      if (!label || existingKeys.has(label.toLowerCase())) continue;
-      this.db.run(
-        `INSERT INTO client_checklist_items
-         (id, client_id, lead_id, label, status, is_essential, file_id, received_origin, received_at, notes, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'pending', 1, NULL, NULL, NULL, NULL, ?, ?)`,
-        nanoid(),
-        owner.clientId ?? null,
-        owner.leadId ?? null,
-        label,
-        now,
-        now,
-      );
-      existingKeys.add(label.toLowerCase());
-    }
-    return this.listChecklist(owner);
+    return this.checklistRepo.ensureEssential(owner, labels);
   }
 
   listChecklist(owner: {
     clientId?: string | null;
     leadId?: string | null;
   }): ClientChecklistItem[] {
-    if (owner.clientId && owner.leadId) {
-      return this.db
-        .all<ChecklistRow>(
-          `SELECT * FROM client_checklist_items
-           WHERE client_id = ? OR lead_id = ?
-           ORDER BY is_essential DESC, created_at ASC`,
-          owner.clientId,
-          owner.leadId,
-        )
-        .map(mapChecklist);
-    }
-    if (owner.clientId) {
-      return this.db
-        .all<ChecklistRow>(
-          `SELECT * FROM client_checklist_items
-           WHERE client_id = ?
-           ORDER BY is_essential DESC, created_at ASC`,
-          owner.clientId,
-        )
-        .map(mapChecklist);
-    }
-    if (owner.leadId) {
-      return this.db
-        .all<ChecklistRow>(
-          `SELECT * FROM client_checklist_items
-           WHERE lead_id = ?
-           ORDER BY is_essential DESC, created_at ASC`,
-          owner.leadId,
-        )
-        .map(mapChecklist);
-    }
-    return [];
+    return this.checklistRepo.list(owner);
   }
 
   addChecklistItem(input: {
@@ -254,27 +187,7 @@ export class ClientFileVaultService {
     isEssential?: boolean;
     notes?: string | null;
   }): ClientChecklistItem {
-    if (!input.clientId && !input.leadId) {
-      throw new Error("Checklist item must belong to a client or lead");
-    }
-    const id = nanoid();
-    const now = new Date().toISOString();
-    this.db.run(
-      `INSERT INTO client_checklist_items
-       (id, client_id, lead_id, label, status, is_essential, file_id, received_origin, received_at, notes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'pending', ?, NULL, NULL, NULL, ?, ?, ?)`,
-      id,
-      input.clientId ?? null,
-      input.leadId ?? null,
-      input.label.trim(),
-      input.isEssential ? 1 : 0,
-      input.notes?.trim() || null,
-      now,
-      now,
-    );
-    const row = this.db.get<ChecklistRow>("SELECT * FROM client_checklist_items WHERE id = ?", id);
-    if (!row) throw new Error("Failed to read created checklist item");
-    return mapChecklist(row);
+    return this.checklistRepo.add(input);
   }
 
   updateChecklistItem(
@@ -287,48 +200,18 @@ export class ClientFileVaultService {
       notes?: string | null;
     },
   ): ClientChecklistItem | null {
-    const existing = this.db.get<ChecklistRow>(
-      "SELECT * FROM client_checklist_items WHERE id = ?",
-      id,
-    );
-    if (!existing) return null;
-
-    const now = new Date().toISOString();
-    const nextStatus = patch.status ?? existing.status;
-    const isNowReceived = nextStatus === "received" || nextStatus === "in_person";
-    const nextReceivedAt = isNowReceived ? (existing.received_at ?? now) : null;
-    const nextOrigin =
-      patch.receivedOrigin !== undefined
-        ? patch.receivedOrigin
-        : nextStatus === "in_person"
-          ? "in_person"
-          : isNowReceived
-            ? (existing.received_origin ?? "upload")
-            : null;
-
-    this.db.run(
-      `UPDATE client_checklist_items
-       SET label = ?, status = ?, file_id = ?, received_origin = ?, received_at = ?, notes = ?, updated_at = ?
-       WHERE id = ?`,
-      patch.label?.trim() ?? existing.label,
-      nextStatus,
-      patch.fileId !== undefined ? patch.fileId : existing.file_id,
-      nextOrigin,
-      nextReceivedAt,
-      patch.notes !== undefined ? patch.notes?.trim() || null : existing.notes,
-      now,
-      id,
-    );
-
-    const updated = this.db.get<ChecklistRow>(
-      "SELECT * FROM client_checklist_items WHERE id = ?",
-      id,
-    );
-    return updated ? mapChecklist(updated) : null;
+    return this.checklistRepo.update(id, patch);
   }
 
   deleteChecklistItem(id: string): boolean {
-    return this.db.run("DELETE FROM client_checklist_items WHERE id = ?", id).changes > 0;
+    return this.checklistRepo.delete(id);
+  }
+
+  buildPendingDocsReminderMessage(
+    clientName: string,
+    owner: { clientId?: string; leadId?: string },
+  ): { message: string; pendingLabels: string[] } {
+    return this.checklistRepo.buildPendingReminderMessage(clientName, owner);
   }
 
   saveFile(input: {
@@ -346,6 +229,12 @@ export class ClientFileVaultService {
     if (!input.clientId && !input.leadId) {
       throw new Error("Client file must belong to a client or lead");
     }
+    if (input.checklistItemId) {
+      this.assertChecklistMatchesOwner(input.checklistItemId, {
+        clientId: input.clientId,
+        leadId: input.leadId,
+      });
+    }
     if (input.data.byteLength === 0) {
       throw new Error("File content is empty");
     }
@@ -356,7 +245,6 @@ export class ClientFileVaultService {
     const { safeName, mimeType } = sanitizeVaultFilename(input.filename, input.mimeType);
     const sha256 = crypto.createHash("sha256").update(input.data).digest("hex");
 
-    // Deduplicate identical file uploaded twice for the same owner
     const existingDup = input.clientId
       ? this.db.get<ClientFileRow>(
           "SELECT * FROM client_files WHERE client_id = ? AND sha256 = ? LIMIT 1",
@@ -425,7 +313,7 @@ export class ClientFileVaultService {
       checklistItemId,
       fileId,
     );
-    this.updateChecklistItem(checklistItemId, {
+    this.checklistRepo.update(checklistItemId, {
       status: origin === "in_person" ? "in_person" : "received",
       fileId,
       receivedOrigin: origin,
@@ -481,6 +369,12 @@ export class ClientFileVaultService {
   ): ClientFile | null {
     const existing = this.db.get<ClientFileRow>("SELECT * FROM client_files WHERE id = ?", id);
     if (!existing) return null;
+    if (patch.checklistItemId) {
+      this.assertChecklistMatchesOwner(patch.checklistItemId, {
+        clientId: existing.client_id,
+        leadId: existing.lead_id,
+      });
+    }
     this.db.run(
       `UPDATE client_files SET category = ?, status = ?, checklist_item_id = ?, notes = ? WHERE id = ?`,
       patch.category?.trim() ?? existing.category,
@@ -490,7 +384,7 @@ export class ClientFileVaultService {
       id,
     );
     if (patch.checklistItemId) {
-      this.updateChecklistItem(patch.checklistItemId, {
+      this.checklistRepo.update(patch.checklistItemId, {
         status: existing.origin === "in_person" ? "in_person" : "received",
         fileId: id,
         receivedOrigin: existing.origin,
@@ -537,10 +431,6 @@ export class ClientFileVaultService {
     };
   }
 
-  /**
-   * Migrates lead files & checklist items to the newly created/linked Client record
-   * when the contract closes, physically moving files into `client_<clientId>` safely.
-   */
   linkLeadAssetsToClient(leadId: string, clientId: string): void {
     const leadFiles = this.db.all<ClientFileRow>(
       "SELECT * FROM client_files WHERE lead_id = ?",
@@ -570,73 +460,9 @@ export class ClientFileVaultService {
       );
     }
 
-    const existingClientLabels = new Set(
-      this.listChecklist({ clientId }).map((i) => i.label.trim().toLowerCase()),
-    );
-    const leadItems = this.db.all<ChecklistRow>(
-      "SELECT * FROM client_checklist_items WHERE lead_id = ?",
-      leadId,
-    );
-    for (const item of leadItems) {
-      if (existingClientLabels.has(item.label.trim().toLowerCase())) {
-        // Prefer received state if lead item already has a file/status
-        if (item.status === "received" || item.status === "in_person") {
-          this.db.run(
-            `UPDATE client_checklist_items
-             SET status = ?, file_id = COALESCE(?, file_id), received_origin = COALESCE(?, received_origin),
-                 received_at = COALESCE(?, received_at), updated_at = ?
-             WHERE client_id = ? AND lower(label) = ?`,
-            item.status,
-            item.file_id,
-            item.received_origin,
-            item.received_at,
-            new Date().toISOString(),
-            clientId,
-            item.label.trim().toLowerCase(),
-          );
-        }
-        this.db.run("DELETE FROM client_checklist_items WHERE id = ?", item.id);
-      } else {
-        this.db.run(
-          "UPDATE client_checklist_items SET client_id = ? WHERE id = ?",
-          clientId,
-          item.id,
-        );
-        existingClientLabels.add(item.label.trim().toLowerCase());
-      }
-    }
+    this.checklistRepo.migrateLeadToClient(leadId, clientId);
   }
 
-  buildPendingDocsReminderMessage(
-    clientName: string,
-    owner: { clientId?: string; leadId?: string },
-  ): {
-    message: string;
-    pendingLabels: string[];
-  } {
-    const pending = this.listChecklist(owner).filter((i) => i.status === "pending");
-    const pendingLabels = pending.map((i) => i.label);
-    if (pendingLabels.length === 0) {
-      return {
-        message: `Olá, ${clientName}! Conferimos sua pasta e no momento já recebemos todos os documentos solicitados.`,
-        pendingLabels: [],
-      };
-    }
-    const bullets = pendingLabels.map((l) => `• ${l}`).join("\n");
-    const message = [
-      `Olá, ${clientName}! Tudo bem?`,
-      `Para darmos continuidade ao seu atendimento, ainda precisamos dos seguintes documentos pendentes:`,
-      "",
-      bullets,
-      "",
-      "Você pode enviar por aqui mesmo (foto nítida ou PDF) ou entregar pessoalmente no escritório. Qualquer dúvida, estamos à disposição!",
-    ].join("\n");
-    return { message, pendingLabels };
-  }
-
-  /**
-   * LGPD Art. 18 physical + DB erasure of all files and checklist entries for a client.
-   */
   purgeForClient(clientId: string): { purgedFiles: number; purgedChecklist: number } {
     const rows = this.db.all<ClientFileRow>(
       "SELECT * FROM client_files WHERE client_id = ?",

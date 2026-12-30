@@ -160,23 +160,86 @@ window.NEWROME_DOCS_SECTIONS.push(
   },
   {
     id: "crm-rag-orientacoes",
-    tocTitle: "7. Triagem, Acervo, Orientações e Modelos",
-    kicker: "Produtividade do Escritório",
-    title: "7. Painel de Triagem, Acervo e Pesquisa, Orientações e Modelos de Mensagem",
+    tocTitle: "7. Triagem, Contratos, Pasta e Acervo",
+    kicker: "Captação, Contratos & Conhecimento Local",
+    title: "7. Painel de Triagem, Contratos Prontos, Pasta do Cliente, Acervo e Orientações",
     roles: ["all", "team", "admin"],
-    badges: ["Captação & Conhecimento Local"],
+    badges: ["Captação Guiada & Cofre Local", "Níveis 1 a 4"],
     intro:
-      "Organize a entrada de novos clientes, pesquise contratos e peças em PDF filtrando por etiquetas ou arquivos específicos e ensine exatamente o que a IA pode ou não responder.",
+      "Conduza novos clientes da primeira mensagem até a assinatura do contrato, guarde todos os documentos recebidos em pasta local com checklist enxuto, pesquise seu acervo PDF e calibre as orientações da IA.",
     html: `
-      <h3>Painel de Triagem (Funil de Novos Clientes)</h3>
+      <h3>1. Contratos Prontos do Escritório e Roteiros de Fábrica (Nível 3 e 4)</h3>
       <p>
-        Cadastre novos contatos com <strong>Canal de Origem</strong> e <strong>Prioridade</strong> e organize em 6
-        colunas simples: <code>Novo → Triagem → Reunião → Proposta → Fechado / Descartado</code> (com setas rápidas
-        <code>←</code> / <code>→</code>). Quando fechar contrato, clique em <strong>Converter em Cliente</strong>
-        (a partir do <strong>Nível 2</strong>): o sistema cria o Cliente e já abre o processo inicial vinculado.
+        Na tela <strong>Painel de Triagem</strong>, você encontra três sub-abas integradas:
+        <strong>Painel de Triagem</strong>, <strong>Contratos do Escritório</strong> e
+        <strong>Roteiros de Triagem</strong>.
       </p>
+      <ul>
+        <li>
+          <strong>Contratos do Escritório (<code>.pdf</code>, <code>.docx</code>, <code>.txt</code> ou <code>.md</code> até 10 MB):</strong>
+          cadastre seus contratos reais já fechados. A IA <strong>nunca calcula nem inventa preços</strong>: ela usa apenas
+          a explicação em linguagem simples ancorada nas cláusulas do seu contrato (honorários, condições e deveres) para
+          esclarecer dúvidas do cliente sem juridiquês. <em>(Arquivos antigos <code>.doc</code> Word 97–2003 devem ser salvos
+          como <code>.docx</code> ou <code>.pdf</code> antes do envio.)</em>
+        </li>
+        <li>
+          <strong>Roteiros de Triagem Prontos de Fábrica:</strong> o sistema já entrega 4 roteiros pré-curados
+          (<em>Previdenciário / INSS</em>, <em>Trabalhista</em>, <em>Família e Sucessões</em> e
+          <em>Consumidor / Cível Geral</em>) organizados em 3 fases naturais (<strong>Abertura</strong>,
+          <strong>Triagem</strong> e <strong>Dados p/ Contrato</strong>). Você pode desmarcar qualquer pergunta que quiser
+          bloquear, adicionar novas perguntas e vincular o contrato correspondente (perfis <strong>Nível 1 e 2</strong>
+          consultam os modelos em modo somente leitura; <strong>Nível 3 e 4</strong> editam).
+        </li>
+      </ul>
 
-      <h3>Acervo e Pesquisa (PDFs e Documentos Locais com IA)</h3>
+      <h3>2. Proposta em 10 Segundos no Copiloto e Fechamento Assinado</h3>
+      <ol>
+        <li>
+          <strong>Avanço automático na triagem:</strong> conforme o potencial cliente conversa no WhatsApp ou E-mail, o
+          cartão avança de <code>Novo → Triagem</code> e os documentos enviados já caem na pasta dele.
+        </li>
+        <li>
+          <strong>Preparar Contrato → Copiloto (a partir do Nível 1):</strong> abra <strong>Contrato &amp; Pasta</strong>
+          no cartão, confira a qualificação do contratante (Nome, Estado Civil, Profissão, RG, CPF, Endereço e cidade
+          opcional do escritório) e clique em <strong>Preparar Contrato → Copiloto</strong>. O NewRome gera o PDF
+          preenchido (ou anexa o PDF original), move o cartão para <code>Proposta</code> e envia o rascunho com anexo PDF
+          para a <strong>Fila do Copiloto</strong> — onde o responsável confere em 10 segundos e clica em
+          <strong>Aprovar e Enviar</strong> (a partir do <strong>Nível 2</strong>).
+        </li>
+        <li>
+          <strong>Confirmar Contrato Assinado → Fechado (a partir do Nível 2):</strong> assim que o cliente devolver o
+          contrato assinado — seja por <strong>foto/scan no WhatsApp</strong>, <strong>scan/PDF por E-mail</strong>,
+          <strong>assinatura digital (ex.: Gov.br)</strong> ou <strong>assinado/entregue em mãos no escritório</strong> —
+          selecione o arquivo recebido (ou anexe na hora) e clique em <strong>Confirmar Assinado e Fechar</strong>. O
+          sistema move para <code>Fechado</code>, cria/vincula a ficha em <strong>Clientes</strong>, migra toda a pasta de
+          arquivos e abre o processo inicial automaticamente.
+        </li>
+      </ol>
+
+      <h3>3. Pasta Local do Cliente e Checklist Essencial Extensível</h3>
+      <ul>
+        <li>
+          <strong>Captura automática WhatsApp + E-mail:</strong> fotos e PDFs enviados pelo cliente entram sozinhos na
+          pasta local dele (acessível em <strong>Clientes → Pasta &amp; Docs</strong> ou em
+          <strong>Contrato &amp; Pasta</strong> na Triagem).
+        </li>
+        <li>
+          <strong>Checklist enxuto + documentos sob demanda:</strong> toda pasta nasce apenas com os 4 itens essenciais
+          (<em>Contrato Assinado</em>, <em>RG / CNH</em>, <em>CPF</em> e <em>Comprovante de Residência</em>) para não
+          poluir a tela. Sempre que precisar de um documento específico do caso (ex.: <em>Laudo médico</em>,
+          <em>Notas de produtor rural</em>, <em>CNIS</em>, <em>CTPS</em>), digite no campo e clique em
+          <strong>Adicionar pendente</strong>. Quando o cliente entregar, anexe o arquivo ou marque
+          <strong>Em mãos</strong>.
+        </li>
+        <li>
+          <strong>Cobrar pendentes em 1 clique (a partir do Nível 2):</strong> o botão
+          <strong>Cobrar pendente(s)</strong> monta automaticamente uma mensagem educada listando apenas o que ainda falta
+          e coloca na Fila do Copiloto para revisão. Exclusões de arquivos ou itens personalizados exigem confirmação e
+          permissão de <strong>Nível 3 ou 4</strong>.
+        </li>
+      </ul>
+
+      <h3>4. Acervo e Pesquisa (PDFs e Documentos Locais com IA)</h3>
       <ul>
         <li>
           Envie arquivos <code>.pdf</code> (até 5 MB — incluindo PDFs do PJe, e-SAJ e Word), <code>.txt</code>,
@@ -185,35 +248,25 @@ window.NEWROME_DOCS_SECTIONS.push(
           <strong>Biblioteca Geral do Escritório</strong>.
         </li>
         <li>
-          No quadro <strong>Consultar Acervo com IA</strong>, você pode combinar filtros por <strong>Processo</strong>,
-          clicar em <strong>etiquetas</strong> ou marcar <strong>arquivos específicos</strong> na lista para restringir
-          exatamente o que a IA vai ler, recebendo a resposta com citação direta dos documentos locais usados.
+          No quadro <strong>Consultar Acervo com IA</strong>, combine filtros por <strong>Processo</strong>,
+          <strong>etiquetas</strong> ou <strong>arquivos específicos</strong> para restringir o que a IA vai ler,
+          recebendo resposta com citação direta das fontes locais.
         </li>
       </ul>
 
-      <h3>Orientações da IA, Autonomia Gradual e Bateria de Testes (Nível 3 e 4)</h3>
+      <h3>5. Orientações da IA, Bateria de Testes e Modelos de Mensagem (Nível 3 e 4)</h3>
       <ul>
         <li>
-          <strong>A IA só responde automaticamente quando ancorada em uma Orientação ativa e liberada:</strong> se a IA
-          não citar nenhuma orientação válida ou se a orientação estiver marcada como <em>Somente Copiloto</em>, o
-          sistema bloqueia o envio automático e encaminha para revisão humana.
+          <strong>Autonomia gradual ancorada:</strong> a IA só responde automaticamente quando ancorada em uma Orientação
+          ativa e liberada (ou encaminha para o Copiloto se marcada como <em>Somente Copiloto</em>). Valores e condições
+          presentes no resumo do Contrato vinculado também são reconhecidos pelo validador de segurança.
         </li>
         <li>
-          <strong>Bateria de Testes da IA:</strong> cadastre perguntas simuladas e a ação esperada
-          (<code>reply</code>, <code>draft</code>, <code>escalate</code>, <code>ignore</code>) e clique em executar para
-          validar automaticamente suas orientações.
+          <strong>Bateria de Testes e Modelos de Mensagem:</strong> valide perguntas simuladas antes de ativar respostas
+          automáticas e crie comunicados reutilizáveis com <code>{CLIENTE}</code> respeitando a fila anti-bloqueio, além
+          dos temas visuais offline em <strong>Configurações → Segurança e Backup</strong>.
         </li>
       </ul>
-
-      <h3>Modelos de Mensagem e Envio Rápido (Nível 3 e 4)</h3>
-      <p>
-        Crie modelos reutilizáveis de comunicados (ex.: solicitação de documentos, lembrete de audiência, boas-vindas)
-        com campos como <code>{CLIENTE}</code>, visualize a prévia real antes do envio e dispare por E-mail ou WhatsApp
-        respeitando automaticamente a fila de cadência anti-bloqueio. Em <strong>Configurações → Segurança e Backup</strong>,
-        você também pode personalizar a aparência com temas offline (<strong>Claro</strong>, <strong>Escuro</strong>,
-        <strong>Sol de Olinda</strong>, <strong>Manguebeat</strong> e <strong>Cordel &amp; Xilogravura</strong>) com
-        prévia visual ao vivo.
-      </p>
     `,
   },
 );

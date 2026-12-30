@@ -12,6 +12,19 @@ const MARGIN_BOTTOM = 60;
 const LINE_HEIGHT = 15;
 const MAX_CHARS_PER_LINE = 82;
 
+function normalizeTextForPdf(raw: string): string {
+  return raw
+    .normalize("NFC")
+    .replace(/\uFB00/g, "ff")
+    .replace(/\uFB01/g, "fi")
+    .replace(/\uFB02/g, "fl")
+    .replace(/\uFB03/g, "ffi")
+    .replace(/\uFB04/g, "ffl")
+    .replace(/\u20AC/g, "EUR")
+    .replace(/\u00A0/g, " ")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "");
+}
+
 function toWinAnsiHex(text: string): string {
   const bytes: number[] = [];
   for (const ch of text) {
@@ -64,9 +77,10 @@ function wrapParagraph(paragraph: string, maxChars: number): string[] {
 }
 
 export function generateSimpleContractPdf(title: string, bodyText: string): Buffer {
-  const rawParagraphs = bodyText.replace(/\r\n/g, "\n").split("\n");
+  const cleanTitle = normalizeTextForPdf(title);
+  const rawParagraphs = normalizeTextForPdf(bodyText).replace(/\r\n/g, "\n").split("\n");
   const allLines: Array<{ text: string; bold: boolean; size: number }> = [
-    { text: title.trim().toUpperCase(), bold: true, size: 13 },
+    { text: cleanTitle.trim().toUpperCase(), bold: true, size: 13 },
     { text: "", bold: false, size: 10 },
   ];
 

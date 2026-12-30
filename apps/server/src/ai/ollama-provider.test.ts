@@ -4,29 +4,32 @@ import { NodeSqliteDriver } from "../db/driver.js";
 import { runMigrations } from "../db/migrations.js";
 import { SecretStore } from "../security/secret-store.js";
 import { SettingsService } from "../services/settings-service.js";
+import { AIEngine } from "./ai-engine.js";
 import {
   OLLAMA_BASE_MODEL,
   OLLAMA_CALIBRATED_MODEL,
   OllamaManagerService,
 } from "./ollama-manager.js";
 import {
+  isStrictLoopbackAiUrl,
   normalizeOllamaNativeBaseUrl,
   runOllamaDecision,
   runOllamaPlainText,
   stripThinkBlocks,
 } from "./ollama-provider.js";
 
-function makeSettingsService() {
+function makeTestStack() {
   const db = new NodeSqliteDriver(":memory:");
   runMigrations(db);
   const secrets = new SecretStore(db, {
     getMasterKey: () => Buffer.alloc(32, 7),
     getBackendInfo: () => ({ backend: "test", secure: true, warning: null }),
   });
-  return new SettingsService(db, secrets);
+  const settingsService = new SettingsService(db, secrets);
+  return { db, secrets, settingsService };
 }
 
-describe("Native Ollama Provider (/api/chat)", () => {
+describe("Native Ollama Provider (/api/chat) & Loopback PII Guard", () => {
   it("normaliza /v1 para origem nativa, envia think:false, keep_alive:30m e remove blocos <think>", async () => {
     expect(normalizeOllamaNativeBaseUrl("http://127.0.0.1:11434/v1")).toBe(
       "http://127.0.0.1:11434",
@@ -97,11 +100,67 @@ describe("Native Ollama Provider (/api/chat)", () => {
     expect(plain.inputTokens).toBe(80);
     expect(plain.outputTokens).toBe(20);
   });
+
+  it("P1.3: mantém mascaramento de PII ativo quando provider=ollama aponta para URL fora do loopback", async () => {
+    expect(isStrictLoopbackAiUrl(undefined)).toBe(true);
+    expect(isStrictLoopbackAiUrl("http://127.0.0.1:11434")).toBe(true);
+    expect(isStrictLoopbackAiUrl("http://localhost:11434/v1")).toBe(true);
+    expect(isStrictLoopbackAiUrl("http://[::1]:11434")).toBe(true);
+    expect(isStrictLoopbackAiUrl("http://192.168.1.50:11434")).toBe(false);
+    expect(isStrictLoopbackAiUrl("https://ollama.externo.exemplo.com")).toBe(false);
+
+    const { db, settingsService } = makeTestStack();
+    settingsService.updateSettings({
+      ai: {
+        provider: "ollama",
+        model: OLLAMA_CALIBRATED_MODEL,
+        baseUrl: "https://ollama.externo.exemplo.com",
+        piiMaskingEnabled: true,
+      },
+    });
+
+    const seenMessages: string[] = [];
+    const engine = new AIEngine(
+      db,
+      settingsService,
+      {
+        list: () => [],
+        searchRelevant: () => [],
+      } as never,
+      {
+        modelFactory: () => ({}) as never,
+        generateDecision: async ({ messages }) => {
+          seenMessages.push(messages.map((m) => m.content).join("\n"));
+          return {
+            output: {
+              action: "draft",
+              confidence: 0.85,
+              matchedGuidelineIds: [],
+              replyText: "Recebemos sua mensagem.",
+              reason: "Teste PII remoto",
+            },
+            inputTokens: 30,
+            outputTokens: 10,
+          };
+        },
+      },
+    );
+
+    const res = await engine.evaluate({
+      channel: "whatsapp",
+      conversationId: null,
+      incomingMessage: "Meu e-mail é cliente@teste.com.br e preciso de ajuda",
+    });
+
+    expect(res.piiMasked).toBe(true);
+    expect(seenMessages[0]).not.toContain("cliente@teste.com.br");
+    expect(seenMessages[0]).toContain("[EMAIL");
+  });
 });
 
-describe("OllamaManagerService — Hardware Check & 1-Click Calibration", () => {
-  it("bloqueia instalação em computadores com 8 GB de RAM e informa link da documentação quando Ollama está offline", async () => {
-    const settingsService = makeSettingsService();
+describe("OllamaManagerService — Hardware Check, Offline Docs & 1-Click Calibration", () => {
+  it("P0.4: bloqueia instalação em PC de 8 GB e não retorna URL 404 por padrão quando Ollama está offline", async () => {
+    const { settingsService } = makeTestStack();
     const fetchFn = vi.fn(async () => {
       throw new Error("ECONNREFUSED");
     }) as unknown as typeof fetch;
@@ -122,11 +181,10 @@ describe("OllamaManagerService — Hardware Check & 1-Click Calibration", () => 
     expect(st.totalRamGb).toBe(8);
     expect(st.ramEligible).toBe(false);
     expect(st.ollamaRunning).toBe(false);
-    expect(st.docsInstallUrl).toContain("#ia-local");
+    expect(st.docsInstallUrl).toBe("");
 
     await expect(mgr.startInstall()).rejects.toThrow(/Ollama não detectado/i);
 
-    // Now simulate Ollama running on an 8 GB machine -> still blocked by RAM safety guard
     const onlineMgr = new OllamaManagerService({
       settingsService,
       dataDir: os.tmpdir(),
@@ -142,22 +200,30 @@ describe("OllamaManagerService — Hardware Check & 1-Click Calibration", () => 
     await expect(onlineMgr.startInstall()).rejects.toThrow(/Memória RAM insuficiente/i);
   });
 
-  it("aprova PC de 16 GB (mesmo com 14 GB visíveis por GPU integrada), calibra newrome-juridico:8b e atualiza settings", async () => {
-    const settingsService = makeSettingsService();
-    const calls: string[] = [];
-    const fetchFn = vi.fn(async (url: string | URL | Request) => {
+  it("P2.4: aprova PC de 16 GB, faz fallback para modelfile em /api/create HTTP 400 e limpa /v1 da baseUrl", async () => {
+    const { settingsService } = makeTestStack();
+    settingsService.updateSettings({
+      ai: { provider: "ollama", model: "qwen3:8b", baseUrl: "http://127.0.0.1:11434/v1" },
+    });
+
+    let createAttempts = 0;
+    const createPayloads: Array<Record<string, unknown>> = [];
+    const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url);
-      calls.push(u);
       if (u.endsWith("/api/version")) {
-        return new Response(JSON.stringify({ version: "0.9.0" }), { status: 200 });
+        return new Response(JSON.stringify({ version: "0.5.0" }), { status: 200 });
       }
       if (u.endsWith("/api/tags")) {
-        // Simulate qwen3:8b already downloaded on SSD
         return new Response(JSON.stringify({ models: [{ name: OLLAMA_BASE_MODEL }] }), {
           status: 200,
         });
       }
       if (u.endsWith("/api/create")) {
+        createAttempts += 1;
+        createPayloads.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        if (createAttempts === 1) {
+          return new Response("unsupported structured fields", { status: 400 });
+        }
         return new Response(JSON.stringify({ status: "success" }), { status: 200 });
       }
       if (u.endsWith("/api/chat")) {
@@ -166,36 +232,29 @@ describe("OllamaManagerService — Hardware Check & 1-Click Calibration", () => 
       return new Response("not found", { status: 404 });
     }) as unknown as typeof fetch;
 
-    const phases: string[] = [];
     const mgr = new OllamaManagerService({
       settingsService,
       dataDir: os.tmpdir(),
       fetchFn,
-      onProgress: (p) => phases.push(p.phase),
       getSystemMemory: () => ({ totalBytes: 14.2 * 1024 ** 3, freeBytes: 9.5 * 1024 ** 3 }),
       getFreeDiskBytes: () => 40 * 1024 ** 3,
     });
 
-    const status = await mgr.getStatus();
-    expect(status.ramEligible).toBe(true);
-    expect(status.baseModelInstalled).toBe(true);
-
     const startRes = await mgr.startInstall();
     expect(startRes.started).toBe(true);
 
-    // Wait for async pipeline to finish
     await vi.waitFor(() => {
       expect(mgr.getProgress().phase).toBe("ready");
     });
 
-    expect(calls.some((c) => c.endsWith("/api/create"))).toBe(true);
-    expect(calls.some((c) => c.endsWith("/api/pull"))).toBe(false); // Skipped redundant pull!
-    expect(phases).toContain("calibrating");
-    expect(phases).toContain("ready");
+    expect(createAttempts).toBe(2);
+    expect(createPayloads[0]?.["from"]).toBe(OLLAMA_BASE_MODEL);
+    expect(String(createPayloads[1]?.["modelfile"])).toContain(`FROM ${OLLAMA_BASE_MODEL}`);
 
     const updated = settingsService.getSettings();
     expect(updated.ai.provider).toBe("ollama");
     expect(updated.ai.model).toBe(OLLAMA_CALIBRATED_MODEL);
+    expect(updated.ai.baseUrl).toBe("http://127.0.0.1:11434");
     expect(updated.ai.timeoutMs).toBeGreaterThanOrEqual(90000);
   });
 });

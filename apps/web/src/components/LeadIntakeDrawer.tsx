@@ -1,7 +1,16 @@
-import { useEffect, useState } from "react";
-import { CheckCircle2, FileSignature, Send, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, FileSignature, Send, Upload, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ContractTemplate, Lead, LeadQualification, SignatureMethod } from "@newrome/shared";
+import {
+  hasPermissionLevel,
+  type ClientFile,
+  type ClientFolderSummary,
+  type ContractTemplate,
+  type Lead,
+  type LeadQualification,
+  type SignatureMethod,
+  type TeamUser,
+} from "@newrome/shared";
 import { ClientFilesChecklistPanel } from "./ClientFilesChecklistPanel";
 import { useToast } from "./ToastProvider";
 import type { ApiClient } from "../lib/api";
@@ -15,14 +24,29 @@ function parseQualification(raw?: string | null): LeadQualification {
   }
 }
 
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Falha ao ler arquivo"));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function LeadIntakeDrawer({
   api,
   lead,
+  currentUser,
   onClose,
   onUpdated,
 }: {
   api: ApiClient;
   lead: Lead;
+  currentUser?: TeamUser | null;
   onClose: () => void;
   onUpdated: () => Promise<void>;
 }) {
@@ -31,7 +55,11 @@ export function LeadIntakeDrawer({
   const [contracts, setContracts] = useState<ContractTemplate[]>([]);
   const [contractId, setContractId] = useState(lead.contractTemplateId ?? "");
   const [useOriginalPdf, setUseOriginalPdf] = useState(false);
+  const [officeCity, setOfficeCity] = useState("");
   const [sigMethod, setSigMethod] = useState<SignatureMethod>("whatsapp_photo");
+  const [folderFiles, setFolderFiles] = useState<ClientFile[]>([]);
+  const [selectedSignedFileId, setSelectedSignedFileId] = useState("");
+  const [inlineSignedFile, setInlineSignedFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
 
   const initialQual = parseQualification(lead.qualificationJson);
@@ -42,15 +70,46 @@ export function LeadIntakeDrawer({
   const [cpf, setCpf] = useState(initialQual.cpf ?? "");
   const [address, setAddress] = useState(initialQual.address ?? "");
 
+  const canConfirmSigned =
+    !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_2");
+
+  // Reset form fields whenever the selected lead or its stored qualification changes (anti-PII leak)
+  useEffect(() => {
+    const q = parseQualification(lead.qualificationJson);
+    setFullName(q.fullName ?? lead.name);
+    setMaritalStatus(q.maritalStatus ?? "");
+    setProfession(q.profession ?? "");
+    setRg(q.rg ?? "");
+    setCpf(q.cpf ?? "");
+    setAddress(q.address ?? "");
+    setContractId((cur) => lead.contractTemplateId ?? cur);
+    setSelectedSignedFileId("");
+    setInlineSignedFile(null);
+  }, [lead.id, lead.name, lead.contractTemplateId, lead.qualificationJson]);
+
   useEffect(() => {
     void api
       .listContracts()
       .then((list) => {
         setContracts(list);
-        if (!contractId && list[0]) setContractId(list[0].id);
+        setContractId((cur) => cur || (list[0]?.id ?? ""));
       })
       .catch(() => {});
-  }, [api, contractId]);
+  }, [api]);
+
+  const handleFolderChanged = useCallback((summary: ClientFolderSummary) => {
+    setFolderFiles(summary.files);
+    setSelectedSignedFileId((cur) => {
+      if (cur && summary.files.some((f) => f.id === cur)) return cur;
+      const candidate = summary.files.find(
+        (f) =>
+          f.category === "Possível Contrato Assinado" ||
+          f.category === "Contrato Assinado" ||
+          /assinad/i.test(f.filename),
+      );
+      return candidate?.id ?? "";
+    });
+  }, []);
 
   const handleSaveQualification = async () => {
     if (busy) return;
@@ -94,6 +153,7 @@ export function LeadIntakeDrawer({
       await api.prepareContractProposal(lead.id, {
         contractTemplateId: contractId,
         useOriginalPdf,
+        officeCity: officeCity.trim() || undefined,
       });
       toast.success(t("intake.proposalPreparedToast"));
       await onUpdated();
@@ -106,12 +166,29 @@ export function LeadIntakeDrawer({
 
   const handleConfirmSigned = async () => {
     if (busy) return;
+    if (inlineSignedFile && inlineSignedFile.size > 10 * 1024 * 1024) {
+      toast.error(t("intake.fileTooLarge"));
+      return;
+    }
     setBusy(true);
     try {
+      let contentBase64: string | undefined;
+      if (sigMethod !== "in_person" && inlineSignedFile) {
+        contentBase64 = await fileToBase64(inlineSignedFile);
+      }
       await api.confirmSignedContract(lead.id, {
         signatureMethod: sigMethod,
+        fileId:
+          sigMethod !== "in_person" && !inlineSignedFile && selectedSignedFileId
+            ? selectedSignedFileId
+            : undefined,
+        filename: sigMethod !== "in_person" ? inlineSignedFile?.name : undefined,
+        mimeType:
+          sigMethod !== "in_person" && inlineSignedFile?.type ? inlineSignedFile.type : undefined,
+        contentBase64,
         createInitialCase: true,
       });
+      setInlineSignedFile(null);
       toast.success(t("intake.signedConfirmedToast"));
       await onUpdated();
     } catch (err) {
@@ -203,6 +280,12 @@ export function LeadIntakeDrawer({
               </option>
             ))}
           </select>
+          <input
+            placeholder={t("intake.officeCityPlaceholder")}
+            className="rounded-xl border border-slate-300 bg-transparent px-3 py-1.5 text-xs dark:border-slate-700"
+            value={officeCity}
+            onChange={(e) => setOfficeCity(e.target.value)}
+          />
           <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
             <input
               type="checkbox"
@@ -232,8 +315,8 @@ export function LeadIntakeDrawer({
       </div>
 
       {/* Confirm Signed Contract (Photo/Scan, Digital, or In-Person) -> Won + Client */}
-      {lead.stage !== "won" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+      {canConfirmSigned && lead.stage !== "won" && (
+        <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
           <div className="space-y-1">
             <h3 className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
               {t("intake.confirmSignedTitle")}
@@ -253,6 +336,43 @@ export function LeadIntakeDrawer({
               <option value="digital_pdf">{t("intake.sigMethods.digital_pdf")}</option>
               <option value="in_person">{t("intake.sigMethods.in_person")}</option>
             </select>
+
+            {sigMethod !== "in_person" && (
+              <>
+                {folderFiles.length > 0 && (
+                  <select
+                    aria-label={t("intake.selectSignedFileLabel")}
+                    className="rounded-xl border border-emerald-300 bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-slate-900"
+                    value={inlineSignedFile ? "" : selectedSignedFileId}
+                    onChange={(e) => {
+                      setSelectedSignedFileId(e.target.value);
+                      if (e.target.value) setInlineSignedFile(null);
+                    }}
+                  >
+                    <option value="">{t("intake.noSignedFileSelected")}</option>
+                    {folderFiles.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.filename} ({f.category})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200">
+                  <Upload className="h-3.5 w-3.5" />
+                  {inlineSignedFile ? inlineSignedFile.name : t("intake.uploadSignedFileBtn")}
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setInlineSignedFile(f);
+                    }}
+                  />
+                </label>
+              </>
+            )}
+
             <button
               type="button"
               disabled={busy}
@@ -272,6 +392,8 @@ export function LeadIntakeDrawer({
         ownerType={lead.clientId ? "client" : "lead"}
         ownerId={lead.clientId ?? lead.id}
         ownerName={lead.name}
+        currentUser={currentUser}
+        onFolderChanged={handleFolderChanged}
       />
     </section>
   );

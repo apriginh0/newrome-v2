@@ -340,8 +340,11 @@ export class ApiClient {
   getCliToolsStatus(): Promise<{ tools: CliToolStatus[] }> {
     return this.request("/api/ai/cli-status");
   }
-  getOllamaStatus(): Promise<OllamaSystemStatus> {
-    return this.request("/api/ai/ollama/status");
+  getOllamaStatus(backgroundPoll = false): Promise<OllamaSystemStatus> {
+    return this.request(
+      "/api/ai/ollama/status",
+      backgroundPoll ? { headers: { "X-Background-Poll": "1" } } : {},
+    );
   }
   startOllamaInstall(forceOnLowRam = false): Promise<{
     started: boolean;

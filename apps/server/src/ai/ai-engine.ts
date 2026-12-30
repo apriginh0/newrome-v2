@@ -20,7 +20,7 @@ import {
 import { runCliDecision, runCliPlainText, type CliCommandRunner } from "./cli-provider.js";
 import { estimateCostUsd } from "./cost-estimator.js";
 import { maskPii } from "./pii-masker.js";
-import { runOllamaDecision, runOllamaPlainText } from "./ollama-provider.js";
+import { isStrictLoopbackAiUrl, runOllamaDecision, runOllamaPlainText } from "./ollama-provider.js";
 import { validateReply } from "./post-validator.js";
 import { defaultModelFactory, type ModelFactory, type ProviderConfig } from "./provider-factory.js";
 
@@ -125,7 +125,9 @@ export class AIEngine {
     const settings = this.settingsService.getSettings();
     const mode = input.modeOverride ?? settings.operation.mode;
     const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
-    const shouldMask = settings.ai.piiMaskingEnabled && settings.ai.provider !== "ollama";
+    const isLocalOllama =
+      settings.ai.provider === "ollama" && isStrictLoopbackAiUrl(settings.ai.baseUrl);
+    const shouldMask = settings.ai.piiMaskingEnabled && !isLocalOllama;
     const maxOutputTokens = settings.ai.maxOutputTokens ?? 1024;
     const dailyCostLimitUsd = settings.ai.dailyCostLimitUsd ?? 5;
 
@@ -255,6 +257,7 @@ export class AIEngine {
           decision.replyText,
           allEnabledGuidelines,
           settings.ai.maxReplyChars,
+          input.extraSystemContext,
         );
         if (!validation.valid) {
           guardrailBlocked = true;
@@ -459,7 +462,9 @@ export class AIEngine {
       throw new Error(guardError);
     }
     const apiKey = this.settingsService.getSecret(SECRET_NAMES.aiApiKey);
-    const shouldMask = settings.ai.piiMaskingEnabled && settings.ai.provider !== "ollama";
+    const isLocalOllama =
+      settings.ai.provider === "ollama" && isStrictLoopbackAiUrl(settings.ai.baseUrl);
+    const shouldMask = settings.ai.piiMaskingEnabled && !isLocalOllama;
     const maskResult = shouldMask
       ? maskPii(userPrompt)
       : { maskedText: userPrompt, replacementsCount: 0 };

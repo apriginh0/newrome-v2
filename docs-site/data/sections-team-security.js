@@ -76,14 +76,14 @@ window.NEWROME_DOCS_SECTIONS.push(
               <td>Sim</td>
             </tr>
             <tr>
-              <td>Subir PDFs, pesquisar RAG, traduzir DJEN/DataJud e <strong>Salvar Rascunho</strong> no Copiloto</td>
+              <td>Subir PDFs/arquivos na Pasta, marcar checklist, preparar Proposta PDF e <strong>Salvar Rascunho</strong> no Copiloto</td>
               <td>Sim</td>
               <td>Sim</td>
               <td>Sim</td>
               <td>Sim</td>
             </tr>
             <tr>
-              <td><strong>Enviar respostas</strong> a clientes (Inbox e Aprovar Copiloto) + Cadastrar/Converter Clientes e Leads</td>
+              <td><strong>Enviar respostas</strong> (Inbox / Aprovar Copiloto) + Cobrar pendentes + Confirmar Contrato Assinado / Converter Lead</td>
               <td>—</td>
               <td>Sim</td>
               <td>Sim</td>
@@ -97,7 +97,7 @@ window.NEWROME_DOCS_SECTIONS.push(
               <td>Sim</td>
             </tr>
             <tr>
-              <td><strong>Desativar</strong> Pânico + Criar Orientações/Templates + Disparar Templates + Excluir itens operacionais</td>
+              <td><strong>Desativar</strong> Pânico + Contratos/Roteiros + Orientações/Templates + Excluir arquivos/itens operacionais</td>
               <td>—</td>
               <td>—</td>
               <td>Sim</td>
@@ -240,7 +240,7 @@ window.NEWROME_DOCS_SECTIONS.push(
         </li>
       </ul>
 
-      <h3>Backup Criptografado (até 50 MB) e Troca de Computador</h3>
+      <h3>Backup Criptografado (até 64 MB) e Troca de Computador</h3>
       <p>
         Em <strong>Configurações → Segurança e Backup</strong>, defina uma senha forte (mínimo 8 caracteres —
         <strong>guarde-a em seu gerenciador de senhas, pois sem ela é matematicamente impossível abrir o backup</strong>)
@@ -249,7 +249,10 @@ window.NEWROME_DOCS_SECTIONS.push(
       <ul>
         <li>
           <strong>O que o backup restaura:</strong> clientes, orientações, templates, casos, prazos, documentos/RAG,
-          leads, publicações DJEN, usuários da equipe, configurações e (se marcado) histórico completo de conversas.
+          leads, contratos do escritório, roteiros de triagem, checklist e arquivos físicos da pasta de clientes (até
+          35 MB comprimidos diretamente no backup; acima disso, os registros vão completos e basta copiar a pasta
+          <code>client-files/</code>), publicações DJEN, usuários da equipe, configurações e (se marcado) histórico de
+          conversas.
         </li>
         <li>
           <strong>O que fica de fora por segurança:</strong> a fila de mensagens pendentes e a sessão QR do WhatsApp — ao

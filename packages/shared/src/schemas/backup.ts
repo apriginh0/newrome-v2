@@ -10,6 +10,8 @@ export const EncryptedBackupEnvelopeSchema = z.object({
   ivB64: z.string().min(1),
   authTagB64: z.string().min(1),
   ciphertextB64: z.string().min(1),
+  embeddedBlobsCount: z.number().int().nonnegative().optional(),
+  skippedLargeBlobsCount: z.number().int().nonnegative().optional(),
 });
 export type EncryptedBackupEnvelope = z.infer<typeof EncryptedBackupEnvelopeSchema>;
 

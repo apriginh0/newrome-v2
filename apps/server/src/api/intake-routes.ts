@@ -32,6 +32,8 @@ export interface IntakeRoutesDeps {
   orchestrator: OrchestratorService;
 }
 
+const UPLOAD_BODY_LIMIT_BYTES = 16 * 1024 * 1024; // 16 MB JSON covers 10 MB binary in Base64
+
 export function registerIntakeRoutes(app: FastifyInstance, deps: IntakeRoutesDeps): void {
   const { vault, intakeService, clientService, leadService, conversationService, orchestrator } =
     deps;
@@ -42,7 +44,7 @@ export function registerIntakeRoutes(app: FastifyInstance, deps: IntakeRoutesDep
     return intakeService.listContracts();
   });
 
-  app.post("/api/contracts", async (request, reply) => {
+  app.post("/api/contracts", { bodyLimit: UPLOAD_BODY_LIMIT_BYTES }, async (request, reply) => {
     const parsed = CreateContractTemplateSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply
@@ -57,22 +59,26 @@ export function registerIntakeRoutes(app: FastifyInstance, deps: IntakeRoutesDep
     }
   });
 
-  app.patch("/api/contracts/:id", async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const parsed = UpdateContractTemplateSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: "Invalid contract update", details: parsed.error.flatten() });
-    }
-    try {
-      const updated = await intakeService.updateContract(id, parsed.data);
-      if (!updated) return reply.code(404).send({ error: "Contract template not found" });
-      return updated;
-    } catch (err) {
-      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
-    }
-  });
+  app.patch(
+    "/api/contracts/:id",
+    { bodyLimit: UPLOAD_BODY_LIMIT_BYTES },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const parsed = UpdateContractTemplateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: "Invalid contract update", details: parsed.error.flatten() });
+      }
+      try {
+        const updated = await intakeService.updateContract(id, parsed.data);
+        if (!updated) return reply.code(404).send({ error: "Contract template not found" });
+        return updated;
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+      }
+    },
+  );
 
   app.delete("/api/contracts/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
@@ -167,21 +173,26 @@ export function registerIntakeRoutes(app: FastifyInstance, deps: IntakeRoutesDep
     }
   });
 
-  app.post("/api/leads/:id/confirm-signed", async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const parsed = ConfirmSignedContractRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: "Invalid signature confirmation payload", details: parsed.error.flatten() });
-    }
-    try {
-      return intakeService.confirmSignedContract(id, parsed.data);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return reply.code(msg.includes("not found") ? 404 : 400).send({ error: msg });
-    }
-  });
+  app.post(
+    "/api/leads/:id/confirm-signed",
+    { bodyLimit: UPLOAD_BODY_LIMIT_BYTES },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const parsed = ConfirmSignedContractRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: "Invalid signature confirmation payload",
+          details: parsed.error.flatten(),
+        });
+      }
+      try {
+        return intakeService.confirmSignedContract(id, parsed.data);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return reply.code(msg.includes("not found") ? 404 : 400).send({ error: msg });
+      }
+    },
+  );
 
   // --- Client & Lead Local Folder + Extensible Essential Checklist ---
 
@@ -197,60 +208,68 @@ export function registerIntakeRoutes(app: FastifyInstance, deps: IntakeRoutesDep
     return vault.getFolderSummary("lead", id, true);
   });
 
-  app.post("/api/clients/:id/files", async (request, reply) => {
-    const { id } = request.params as { id: string };
-    if (!clientService.getById(id)) return reply.code(404).send({ error: "Client not found" });
-    const parsed = UploadClientFileRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: "Invalid file payload", details: parsed.error.flatten() });
-    }
-    try {
-      const saved = vault.saveFile({
-        clientId: id,
-        filename: parsed.data.filename,
-        mimeType: parsed.data.mimeType,
-        data: Buffer.from(parsed.data.contentBase64, "base64"),
-        category: parsed.data.category,
-        origin: parsed.data.origin ?? "upload",
-        checklistItemId: parsed.data.checklistItemId ?? null,
-        notes: parsed.data.notes ?? null,
-      });
-      return reply.code(201).send(saved);
-    } catch (err) {
-      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
-    }
-  });
+  app.post(
+    "/api/clients/:id/files",
+    { bodyLimit: UPLOAD_BODY_LIMIT_BYTES },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      if (!clientService.getById(id)) return reply.code(404).send({ error: "Client not found" });
+      const parsed = UploadClientFileRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: "Invalid file payload", details: parsed.error.flatten() });
+      }
+      try {
+        const saved = vault.saveFile({
+          clientId: id,
+          filename: parsed.data.filename,
+          mimeType: parsed.data.mimeType,
+          data: Buffer.from(parsed.data.contentBase64, "base64"),
+          category: parsed.data.category,
+          origin: parsed.data.origin ?? "upload",
+          checklistItemId: parsed.data.checklistItemId ?? null,
+          notes: parsed.data.notes ?? null,
+        });
+        return reply.code(201).send(saved);
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+      }
+    },
+  );
 
-  app.post("/api/leads/:id/files", async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const lead = leadService.getById(id);
-    if (!lead) return reply.code(404).send({ error: "Lead not found" });
-    const parsed = UploadClientFileRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: "Invalid file payload", details: parsed.error.flatten() });
-    }
-    try {
-      const saved = vault.saveFile({
-        clientId: lead.clientId,
-        leadId: id,
-        conversationId: lead.conversationId,
-        filename: parsed.data.filename,
-        mimeType: parsed.data.mimeType,
-        data: Buffer.from(parsed.data.contentBase64, "base64"),
-        category: parsed.data.category,
-        origin: parsed.data.origin ?? "upload",
-        checklistItemId: parsed.data.checklistItemId ?? null,
-        notes: parsed.data.notes ?? null,
-      });
-      return reply.code(201).send(saved);
-    } catch (err) {
-      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
-    }
-  });
+  app.post(
+    "/api/leads/:id/files",
+    { bodyLimit: UPLOAD_BODY_LIMIT_BYTES },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const lead = leadService.getById(id);
+      if (!lead) return reply.code(404).send({ error: "Lead not found" });
+      const parsed = UploadClientFileRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: "Invalid file payload", details: parsed.error.flatten() });
+      }
+      try {
+        const saved = vault.saveFile({
+          clientId: lead.clientId,
+          leadId: id,
+          conversationId: lead.conversationId,
+          filename: parsed.data.filename,
+          mimeType: parsed.data.mimeType,
+          data: Buffer.from(parsed.data.contentBase64, "base64"),
+          category: parsed.data.category,
+          origin: parsed.data.origin ?? "upload",
+          checklistItemId: parsed.data.checklistItemId ?? null,
+          notes: parsed.data.notes ?? null,
+        });
+        return reply.code(201).send(saved);
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+      }
+    },
+  );
 
   app.get("/api/files/:id/download", async (request, reply) => {
     const { id } = request.params as { id: string };

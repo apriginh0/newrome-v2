@@ -124,7 +124,16 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   const guidelineService = new GuidelineService(db);
   const templateService = new TemplateService(db);
   const conversationService = new ConversationService(db);
-  const backupService = new BackupService(db, secretStore);
+  const backupService = new BackupService(
+    db,
+    secretStore,
+    isMemoryDb
+      ? undefined
+      : {
+          clientFilesDir: paths.clientFilesDir,
+          contractTemplatesDir: paths.contractTemplatesDir,
+        },
+  );
   const userService = new UserService(db);
   const wsHub = new WsHub();
   const rateLimiter = options.authRateLimiter ?? new AuthRateLimiter();

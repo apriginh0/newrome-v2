@@ -23,6 +23,18 @@ const AI_DECISION_JSON_SCHEMA = {
   required: ["action", "confidence", "matchedGuidelineIds", "replyText", "reason"],
 } as const;
 
+export function isStrictLoopbackAiUrl(rawUrl?: string | null): boolean {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return true; // Defaults to http://127.0.0.1:11434
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return host === "127.0.0.1" || host === "localhost" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeOllamaNativeBaseUrl(rawUrl?: string | null): string {
   const validated = validateAiBaseUrl(rawUrl);
   const base = (validated ?? OLLAMA_DEFAULT_ORIGIN).replace(/\/+$/, "");

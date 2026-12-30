@@ -13,7 +13,14 @@ import {
   Upload,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ClientChecklistItem, ClientFile, ClientFolderSummary } from "@newrome/shared";
+import {
+  hasPermissionLevel,
+  type ClientChecklistItem,
+  type ClientFile,
+  type ClientFolderSummary,
+  type TeamUser,
+} from "@newrome/shared";
+import { ConfirmModal } from "./ConfirmModal";
 import { useToast } from "./ToastProvider";
 import type { ApiClient } from "../lib/api";
 
@@ -41,12 +48,14 @@ export function ClientFilesChecklistPanel({
   ownerType,
   ownerId,
   ownerName,
+  currentUser,
   onFolderChanged,
 }: {
   api: ApiClient;
   ownerType: "client" | "lead";
   ownerId: string;
   ownerName: string;
+  currentUser?: TeamUser | null;
   onFolderChanged?: (summary: ClientFolderSummary) => void;
 }) {
   const { t } = useTranslation();
@@ -56,6 +65,13 @@ export function ClientFilesChecklistPanel({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [newItemLabel, setNewItemLabel] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deleteFileTarget, setDeleteFileTarget] = useState<ClientFile | null>(null);
+  const [deleteChecklistTarget, setDeleteChecklistTarget] = useState<ClientChecklistItem | null>(
+    null,
+  );
+
+  const canRequestDocs = !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_2");
+  const canDelete = !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_3");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -137,8 +153,10 @@ export function ClientFilesChecklistPanel({
     }
   };
 
-  const handleDeleteChecklistItem = async (id: string) => {
-    if (busy) return;
+  const handleConfirmDeleteChecklistItem = async () => {
+    if (!deleteChecklistTarget || busy) return;
+    const id = deleteChecklistTarget.id;
+    setDeleteChecklistTarget(null);
     setBusy(true);
     try {
       await api.deleteChecklistItem(id);
@@ -150,8 +168,10 @@ export function ClientFilesChecklistPanel({
     }
   };
 
-  const handleDeleteFile = async (id: string) => {
-    if (busy) return;
+  const handleConfirmDeleteFile = async () => {
+    if (!deleteFileTarget || busy) return;
+    const id = deleteFileTarget.id;
+    setDeleteFileTarget(null);
     setBusy(true);
     try {
       await api.deleteClientFile(id);
@@ -214,7 +234,7 @@ export function ClientFilesChecklistPanel({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {summary.pendingChecklist > 0 && (
+          {canRequestDocs && summary.pendingChecklist > 0 && (
             <button
               type="button"
               disabled={busy}
@@ -313,11 +333,11 @@ export function ClientFilesChecklistPanel({
                     <Hand className="h-3 w-3" />
                     {done ? t("intake.markPendingBtn") : t("intake.markInPersonBtn")}
                   </button>
-                  {!item.isEssential && (
+                  {canDelete && !item.isEssential && (
                     <button
                       type="button"
                       aria-label={t("common.delete")}
-                      onClick={() => void handleDeleteChecklistItem(item.id)}
+                      onClick={() => setDeleteChecklistTarget(item)}
                       className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -388,14 +408,16 @@ export function ClientFilesChecklistPanel({
                   >
                     <Download className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    aria-label={t("common.delete")}
-                    onClick={() => void handleDeleteFile(f.id)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      aria-label={t("common.delete")}
+                      onClick={() => setDeleteFileTarget(f)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -405,6 +427,30 @@ export function ClientFilesChecklistPanel({
           {t("intake.folderPathLabel")}: {summary.folderPath}
         </p>
       </div>
+
+      <ConfirmModal
+        open={deleteFileTarget !== null}
+        title={t("intake.deleteFileConfirmTitle")}
+        message={t("intake.deleteFileConfirmMessage", {
+          filename: deleteFileTarget?.filename ?? "",
+        })}
+        confirmLabel={t("common.delete")}
+        variant="danger"
+        onConfirm={() => void handleConfirmDeleteFile()}
+        onCancel={() => setDeleteFileTarget(null)}
+      />
+
+      <ConfirmModal
+        open={deleteChecklistTarget !== null}
+        title={t("intake.deleteChecklistConfirmTitle")}
+        message={t("intake.deleteChecklistConfirmMessage", {
+          label: deleteChecklistTarget?.label ?? "",
+        })}
+        confirmLabel={t("common.delete")}
+        variant="danger"
+        onConfirm={() => void handleConfirmDeleteChecklistItem()}
+        onCancel={() => setDeleteChecklistTarget(null)}
+      />
     </div>
   );
 }

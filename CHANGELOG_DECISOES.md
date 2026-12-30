@@ -4,6 +4,26 @@ Memória técnica e arquitetural do **NewRome v2**: registra o _porquê_ das dec
 
 ---
 
+## 2026-12-30 — Auditoria Crítica & Blindagem `v2.4.0-pilot.1` (4 Ondas sobre Contratos/Pasta/Triagem e IA Local Ollama)
+
+- **Onda 1 — Correção dos 4 Bloqueadores Críticos (`P0.1`–`P0.4`):**
+  - `P0.1` (`intake-routes.ts`): aplicado `{ bodyLimit: 16 * 1024 * 1024 }` nas 5 rotas de upload Base64 (`/api/contracts`, `PATCH /api/contracts/:id`, `/api/leads/:id/confirm-signed`, `/api/clients/:id/files`, `/api/leads/:id/files`), eliminando o `HTTP 413` padrão de 2 MB do Fastify ao enviar fotos/PDFs de até 10 MB.
+  - `P0.2` (`docx-extractor.ts` + `contract-template-service.ts` + `client-file-vault.ts`): extração real de texto de contratos `.docx` (ZIP OOXML `word/document.xml` via `node:zlib.inflateRawSync` com `maxOutputLength: 10 MB`, zero novas dependências) e rejeição explícita de `.doc` binário legado (`0xD0CF11E0`).
+  - `P0.3` (`post-validator.ts` + `ai-engine.ts`): adicionado `extraAuthorizedCorpus` em `validateReply` recebendo `extraSystemContext`, autorizando valores `R$`, datas, telefones, e-mails e domínios presentes no resumo do contrato vinculado sem abrir brecha para valores inventados.
+  - `P0.4` (`ollama-manager.ts` + `OllamaSetupCard.tsx`): removido o default `https://apriginh0.github.io/newrome-v2/#ia-local` (`404`) em favor de um guia passo a passo Windows + Linux 100% offline embutido no próprio cartão (com link oficial `https://ollama.com/download/windows` compatível com a política `https:` do Electron e cópia em 1 clique do comando Linux, mantendo link externo opcional via `NEWROME_DOCS_URL`).
+- **Onda 2 — Segurança, Backup Físico, Estado UI e RBAC (`P1.1`–`P1.6`):**
+  - `P1.1` (`CrmPage.tsx` + `LeadIntakeDrawer.tsx`): `key={selectedLead.id}` + `useEffect` resetando qualificação ao alternar entre leads (eliminando vazamento cruzado de CPF/RG/endereço).
+  - `P1.2` (`SettingsPage.tsx` + `OllamaSetupCard.tsx` + `api.ts`): preservado `settings.ai.timeoutMs` ao salvar configurações, sincronizado `savedSettings` após calibragem 1-clique do Ollama (`isDirty = false`) e enviado `X-Background-Poll: 1` durante polling de download.
+  - `P1.3` (`ollama-provider.ts` + `ai-engine.ts`): `maskPii` só é desabilitado no provedor `ollama` quando `isStrictLoopbackAiUrl(baseUrl)` confirma `127.0.0.1`/`localhost`/`::1`; qualquer URL externa mantém mascaramento LGPD ativo.
+  - `P1.4` (`backup-blobs.ts` + `backup-service.ts` + `backup.ts` + `core-routes.ts`): backup criptografado embute e restaura em disco os binários físicos de `contract-templates/` e `client-files/` comprimidos com gzip (teto de 35 MB comprimidos, `bodyLimit: 64 MB` em `/api/backup/import`, verificação SHA-256 e anti-path-traversal).
+  - `P1.5` (`client-file-vault.ts` + `ClientFilesChecklistPanel.tsx` + `ContractsAndPlaybooksPanel.tsx` + `LeadIntakeDrawer.tsx` + `CrmPage.tsx` + `ClientsPage.tsx`): validação de propriedade cruzada em `checklistItemId`, adaptação visual aos níveis `level_1..level_4` e `ConfirmModal` antes de excluir contratos, arquivos ou itens do checklist.
+  - `P1.6` (`intake-playbook-service.ts` + `factory-intake-playbooks.ts` + `contract-intake-service.ts`): matching por fronteira de palavra (`(?<![a-z0-9])...`), remoção dos gatilhos ambíguos `"empresa"` e `"banco"`, fim da criação espúria de lead ao receber imagem avulsa de desconhecido e listagem dos arquivos já recebidos no prompt de triagem.
+- **Onda 3 & Onda 4 — Fatiamento `< 500` Linhas, UX de Assinatura, PDF/Disco e Unificação `2.4.0-pilot.1` (`P2.1`–`P2.4`):**
+  - Fatiados todos os arquivos novos acima de 500 linhas (`contract-intake-service.ts` → `contract-template-service.ts` + `intake-playbook-service.ts`; `client-file-vault.ts` → `client-checklist-repo.ts`; `CrmPage.tsx` → `crm/LeadFormSection.tsx`).
+  - Seletor de arquivo assinado (pré-selecionando `"Possível Contrato Assinado"`) + upload inline no fechamento, campo opcional `officeCity` e normalização Unicode `NFC` + ligaduras em `simple-pdf.ts`.
+  - `resolveOllamaStorageProbePath()` verificando espaço livre no volume real do Ollama (`OLLAMA_MODELS` / `/usr/share/ollama/.ollama` / `~/.ollama`) + fallback `modelfile` em `POST /api/create`.
+  - Versão unificada para `2.4.0-pilot.1` e Capítulo 7 do `docs-site/` atualizado com o fluxo completo da `v2.4`.
+
 ## 2026-12-27 — Fechamento dos 3 Passos Complementares (Fatiamento <500L, TLS LAN, Fontes OFL Offline, SVGs por Tema e Sync `docs-site/`)
 
 - **Passo 1 — Arquitetura Limpa, TLS Opcional na LAN e Clareza no Expurgo LGPD:**

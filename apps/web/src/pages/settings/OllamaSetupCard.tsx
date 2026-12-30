@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
+  Copy,
   Cpu,
   Download,
   ExternalLink,
@@ -9,6 +11,7 @@ import {
   RefreshCw,
   ShieldAlert,
   Sparkles,
+  X,
   XCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -21,11 +24,19 @@ interface OllamaSetupCardProps {
   api: ApiClient;
   onSelectPreset: (preset: AIPreset) => void;
   onActivatedModel: (modelName: string) => void;
+  onCalibrationSynced?: () => Promise<void> | void;
 }
 
 const ACTIVE_PHASES = new Set(["checking", "pulling", "calibrating", "warming_up"]);
+const LINUX_INSTALL_CMD = "curl -fsSL https://ollama.com/install.sh | sh";
+const WINDOWS_DOWNLOAD_URL = "https://ollama.com/download/windows";
 
-export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: OllamaSetupCardProps) {
+export function OllamaSetupCard({
+  api,
+  onSelectPreset,
+  onActivatedModel,
+  onCalibrationSynced,
+}: OllamaSetupCardProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const [status, setStatus] = useState<OllamaSystemStatus | null>(null);
@@ -33,24 +44,32 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [allowLowRamOverride, setAllowLowRamOverride] = useState(false);
+  const [showOfflineGuide, setShowOfflineGuide] = useState(false);
+  const prevPhaseRef = useRef<string>("idle");
 
-  const loadStatus = useCallback(async () => {
-    setError(null);
-    try {
-      const next = await api.getOllamaStatus();
-      setStatus(next);
-      if (next.installProgress.phase === "ready") {
-        onActivatedModel(next.calibratedModelName);
+  const loadStatus = useCallback(
+    async (backgroundPoll = false) => {
+      setError(null);
+      try {
+        const next = await api.getOllamaStatus(backgroundPoll);
+        setStatus(next);
+        const nextPhase = next.installProgress.phase;
+        if (nextPhase === "ready" && prevPhaseRef.current !== "ready") {
+          onActivatedModel(next.calibratedModelName);
+          await onCalibrationSynced?.();
+        }
+        prevPhaseRef.current = nextPhase;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("common.loadError"));
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("common.loadError"));
-    } finally {
-      setLoading(false);
-    }
-  }, [api, onActivatedModel, t]);
+    },
+    [api, onActivatedModel, onCalibrationSynced, t],
+  );
 
   useEffect(() => {
-    void loadStatus();
+    void loadStatus(false);
   }, [loadStatus]);
 
   const isInstalling = status ? ACTIVE_PHASES.has(status.installProgress.phase) : false;
@@ -58,7 +77,7 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
   useEffect(() => {
     if (!isInstalling) return;
     const timer = window.setInterval(() => {
-      void loadStatus();
+      void loadStatus(true);
     }, 1200);
     return () => window.clearInterval(timer);
   }, [isInstalling, loadStatus]);
@@ -69,7 +88,7 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
     try {
       await api.startOllamaInstall(allowLowRamOverride);
       toast.info(t("ollamaSetup.installStartedToast"));
-      await loadStatus();
+      await loadStatus(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -81,9 +100,18 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
     try {
       await api.cancelOllamaInstall();
       toast.info(t("ollamaSetup.installCancelledToast"));
-      await loadStatus();
+      await loadStatus(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCopyLinuxCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(LINUX_INSTALL_CMD);
+      toast.success(t("ollamaSetup.cmdCopiedToast"));
+    } catch {
+      toast.info(LINUX_INSTALL_CMD);
     }
   };
 
@@ -106,7 +134,7 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
         <span>{error ?? t("common.loadError")}</span>
         <button
           type="button"
-          onClick={() => void loadStatus()}
+          onClick={() => void loadStatus(false)}
           className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white"
         >
           {t("common.retry")}
@@ -124,7 +152,7 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
         </div>
         <button
           type="button"
-          onClick={() => void loadStatus()}
+          onClick={() => void loadStatus(false)}
           className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
         >
           <RefreshCw className="h-3.5 w-3.5" />
@@ -208,9 +236,9 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
         </div>
       )}
 
-      {/* Case 2: Ollama engine NOT detected -> direct user to Docs guide (Windows + Linux) */}
+      {/* Case 2: Ollama engine NOT detected -> embedded offline Windows/Linux guide + optional web docs */}
       {!status.ollamaRunning && (
-        <div className="space-y-2.5 rounded-xl border border-brand-200 bg-white p-3.5 text-xs dark:border-brand-900/50 dark:bg-slate-900">
+        <div className="space-y-3 rounded-xl border border-brand-200 bg-white p-3.5 text-xs dark:border-brand-900/50 dark:bg-slate-900">
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
             <div className="space-y-1">
@@ -223,23 +251,85 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={status.docsInstallUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              {t("ollamaSetup.openDocsGuideBtn")}
-            </a>
             <button
               type="button"
-              onClick={() => void loadStatus()}
+              onClick={() => setShowOfflineGuide((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              {t("ollamaSetup.openDocsGuideBtn")}
+            </button>
+            {status.docsInstallUrl && (
+              <a
+                href={status.docsInstallUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-xl border border-brand-300 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:border-brand-800 dark:text-brand-300"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                {t("ollamaSetup.openWebDocsLink")}
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadStatus(false)}
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               {t("ollamaSetup.installedRecheckBtn")}
             </button>
           </div>
+
+          {showOfflineGuide && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {t("ollamaSetup.guideModalTitle")}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("common.cancel")}
+                  onClick={() => setShowOfflineGuide(false)}
+                  className="rounded-lg p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                  <h4 className="font-semibold">{t("ollamaSetup.guideWinTitle")}</h4>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    {t("ollamaSetup.guideWinSteps")}
+                  </p>
+                  <a
+                    href={WINDOWS_DOWNLOAD_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-700"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    {t("ollamaSetup.guideWinDownloadBtn")}
+                  </a>
+                </div>
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                  <h4 className="font-semibold">{t("ollamaSetup.guideLinuxTitle")}</h4>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    {t("ollamaSetup.guideLinuxSteps")}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-100 px-2.5 py-1.5 font-mono text-[11px] dark:bg-slate-950">
+                    <code className="truncate">{LINUX_INSTALL_CMD}</code>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyLinuxCmd()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[10px] font-sans font-semibold shadow-2xs hover:bg-slate-50 dark:bg-slate-800"
+                    >
+                      <Copy className="h-3 w-3" />
+                      {t("ollamaSetup.copyCmdBtn")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -308,7 +398,6 @@ export function OllamaSetupCard({ api, onSelectPreset, onActivatedModel }: Ollam
             </div>
           )}
 
-          {/* Progress Bar */}
           {(isInstalling ||
             status.installProgress.phase === "error" ||
             status.installProgress.phase === "ready") && (

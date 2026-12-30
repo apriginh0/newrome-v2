@@ -54,7 +54,7 @@ window.NEWROME_DOCS_SECTIONS.push(
 
       <div class="callout callout-info">
         <strong>Sobre esta Fase Piloto (Em Desenvolvimento)</strong>
-        Você está utilizando uma versão piloto controlada (<code>v2.3.0-pilot.2</code>). Tanto o software quanto
+        Você está utilizando uma versão piloto controlada (<code>v2.4.0-pilot.1</code>). Tanto o software quanto
         esta documentação estão em evolução ativa. Sempre que encontrar uma dúvida, sugestão de melhoria ou
         comportamento inesperado, anote o horário aproximado e avise o responsável técnico — sua experiência real
         no escritório molda diretamente os próximos ajustes.
@@ -76,8 +76,8 @@ window.NEWROME_DOCS_SECTIONS.push(
         O canal público de download ainda está sendo definido. Durante os testes fechados, utilize
         <strong>exclusivamente o arquivo instalador oficial entregue diretamente pelo responsável do projeto</strong>:
         <ul>
-          <li><strong>Windows 10 / 11 (64 bits):</strong> instalador <code>NewRome-Setup-2.3.0-pilot.2.exe</code></li>
-          <li><strong>Linux (Ubuntu / Zorin / Debian):</strong> pacote <code>newrome_2.3.0-pilot.2_amd64.deb</code> ou portátil <code>NewRome-2.3.0-pilot.2.AppImage</code></li>
+          <li><strong>Windows 10 / 11 (64 bits):</strong> instalador <code>NewRome-Setup-2.4.0-pilot.1.exe</code></li>
+          <li><strong>Linux (Ubuntu / Zorin / Debian):</strong> pacote <code>newrome_2.4.0-pilot.1_amd64.deb</code> ou portátil <code>NewRome-2.4.0-pilot.1.AppImage</code></li>
         </ul>
       </div>
 

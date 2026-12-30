@@ -14,9 +14,9 @@ O **NewRome v2** é um assistente jurídico **simples, econômico e local-first*
   - **Radar DJEN / Comunica PJe (por OAB + UF):** varre publicações oficiais com paginação completa, deduplicação e tradução em 1 clique.
   - **Extensão de Navegador (Manifest V3 — `apps/browser-extension/`):** captura pontual de despachos/andamentos em 1 clique via token dedicado revogável.
   - **Documentos PDF + RAG Local (SQLite FTS5):** leitura real de PDFs forenses (`unpdf` com proteção anti-Zip-Bomb) e busca local no acervo do escritório.
-  - **Painel de Triagem, Contratos Prontos e Pasta Local do Cliente:** roteiros de triagem prontos de fábrica (editáveis/bloqueáveis por área), cadastro de contratos prontos do escritório com explicação sem juridiquês e geração de PDF preenchido no Copiloto, fechamento realista (foto/scan no WhatsApp ou E-mail, PDF digital ou entrega em mãos), cofre físico por cliente (`NEWROME_DATA_DIR/client-files/`) e checklist essencial extensível com cobrança de pendentes em 1 clique.
+  - **Painel de Triagem, Contratos Prontos e Pasta Local do Cliente:** roteiros de triagem prontos de fábrica (editáveis/bloqueáveis por área), cadastro de contratos prontos do escritório (`.pdf`, `.docx`, `.txt`, `.md`) com explicação sem juridiquês e geração de PDF preenchido no Copiloto, fechamento realista (foto/scan no WhatsApp ou E-mail, PDF digital ou entrega em mãos), cofre físico por cliente (`NEWROME_DATA_DIR/client-files/`) e checklist essencial extensível com cobrança de pendentes em 1 clique.
 - **Modo Rede Local (LAN) e Equipe (4 Níveis de Permissão):** funciona sozinho sem senha (_Modo Solo_) ou em equipe na rede do escritório (_Modo Equipe_), com 4 níveis progressivos (`Nível 1` Básico → `Nível 4` Administrador), auditoria nominal (_quem preparou/aprovou/enviou_), expiração dupla de sessão (inatividade + corte diário de madrugada às `04:00`) e `powerSaveBlocker` no Desktop para manter a rede ativa mesmo ao bloquear a tela (`Win+L`).
-- **Protege privacidade, LGPD e observabilidade:** tudo salvo localmente em SQLite com chaves criptografadas (`AES-256-GCM` / cofre do SO — recomenda-se BitLocker/LUKS no disco), backup criptografado de até 50 MB, snapshot pré-migração via `VACUUM INTO`, dossiê individual exportável, expurgo sob demanda e telemetria opcional 100% sanitizada (`apps/telemetry-worker/` em Cloudflare Workers + D1, desligada por padrão, com captura de erros de servidor e UI + botão de pulso de teste).
+- **Protege privacidade, LGPD e observabilidade:** tudo salvo localmente em SQLite com chaves criptografadas (`AES-256-GCM` / cofre do SO — recomenda-se BitLocker/LUKS no disco), backup criptografado de até 64 MB (incluindo os arquivos físicos de contratos e pastas de clientes até 35 MB comprimidos), snapshot pré-migração via `VACUUM INTO`, dossiê individual exportável, expurgo sob demanda e telemetria opcional 100% sanitizada (`apps/telemetry-worker/` em Cloudflare Workers + D1, desligada por padrão, com captura de erros de servidor e UI + botão de pulso de teste).
 
 > O projeto legado em Python/CustomTkinter permanece preservado em `../NewRome/`.
 
@@ -63,7 +63,7 @@ npm run pack:win -w @newrome/desktop
 npm run pack:linux -w @newrome/desktop
 ```
 
-> **Aviso da fase piloto (Windows SmartScreen):** os instaladores piloto (`2.3.0-pilot.1`, também geráveis via workflow manual [`.github/workflows/release-pilot.yml`](.github/workflows/release-pilot.yml)) ainda não possuem certificado pago de _Code Signing_. No Windows, ao abrir o instalador pela primeira vez, clique em **"Mais informações" → "Executar assim mesmo"**. O _Code Signing_ e o _auto-update_ assinado serão ativados antes da distribuição comercial aberta.
+> **Aviso da fase piloto (Windows SmartScreen):** os instaladores piloto (`2.4.0-pilot.1`, também geráveis via workflow manual [`.github/workflows/release-pilot.yml`](.github/workflows/release-pilot.yml)) ainda não possuem certificado pago de _Code Signing_. No Windows, ao abrir o instalador pela primeira vez, clique em **"Mais informações" → "Executar assim mesmo"**. O _Code Signing_ e o _auto-update_ assinado serão ativados antes da distribuição comercial aberta.
 
 ---
 

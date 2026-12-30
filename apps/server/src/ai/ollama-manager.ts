@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import type { OllamaInstallProgress, OllamaSystemStatus } from "@newrome/shared";
 import type { SettingsService } from "../services/settings-service.js";
 import {
@@ -16,7 +17,7 @@ export const OLLAMA_CALIBRATED_MODEL = "newrome-juridico:8b";
  */
 export const OLLAMA_MIN_RAM_GB = 13.5;
 export const OLLAMA_MIN_DISK_GB = 8;
-export const DEFAULT_OLLAMA_DOCS_URL = "https://apriginh0.github.io/newrome-v2/#ia-local";
+export const DEFAULT_OLLAMA_DOCS_URL = "";
 
 const BYTES_PER_GB = 1024 * 1024 * 1024;
 
@@ -35,9 +36,26 @@ function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
 
+export function resolveOllamaStorageProbePath(fallbackDataDir: string): string {
+  const candidates = [
+    process.env["OLLAMA_MODELS"]?.trim(),
+    process.platform === "linux" ? "/usr/share/ollama/.ollama" : undefined,
+    path.join(os.homedir(), ".ollama"),
+    fallbackDataDir,
+    os.homedir(),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return os.homedir();
+}
+
 function defaultGetFreeDiskBytes(dirPath: string): number | null {
   try {
-    const stat = fs.statfsSync(fs.existsSync(dirPath) ? dirPath : os.homedir());
+    const probePath = resolveOllamaStorageProbePath(dirPath);
+    const stat = fs.statfsSync(probePath);
     return Number(stat.bavail) * Number(stat.bsize);
   } catch {
     return null;
@@ -348,12 +366,29 @@ export class OllamaManagerService {
       }),
       signal,
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new Error(
-        `Falha ao criar perfil calibrado (HTTP ${res.status}): ${text.slice(0, 160)}`,
-      );
+    if (res.ok) return;
+
+    // Fallback for older Ollama 0.3/0.4 daemons that expect raw `modelfile` syntax
+    if (res.status === 400 || res.status === 422) {
+      const modelfileLines = [
+        `FROM ${OLLAMA_BASE_MODEL}`,
+        ...Object.entries(OLLAMA_CALIBRATED_OPTIONS).map(([k, v]) => `PARAMETER ${k} ${v}`),
+      ].join("\n");
+      const fallbackRes = await this.fetchFn(`${OLLAMA_DEFAULT_ORIGIN}/api/create`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: OLLAMA_CALIBRATED_MODEL,
+          modelfile: modelfileLines,
+          stream: false,
+        }),
+        signal,
+      });
+      if (fallbackRes.ok) return;
     }
+
+    const text = await res.text().catch(() => "");
+    throw new Error(`Falha ao criar perfil calibrado (HTTP ${res.status}): ${text.slice(0, 160)}`);
   }
 
   private async warmUpCalibratedModel(signal: AbortSignal): Promise<void> {

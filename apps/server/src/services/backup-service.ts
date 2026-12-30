@@ -2,6 +2,12 @@ import crypto from "node:crypto";
 import type { EncryptedBackupEnvelope, RetentionRunResult } from "@newrome/shared";
 import type { DatabaseDriver } from "../db/driver.js";
 import type { SecretStore } from "../security/secret-store.js";
+import {
+  collectVaultBlobsForBackup,
+  restoreVaultBlobsFromBackup,
+  type BackupVaultDirs,
+  type EmbeddedBackupBlob,
+} from "./backup-blobs.js";
 
 interface BackupPayload {
   clients: Record<string, unknown>[];
@@ -18,6 +24,7 @@ interface BackupPayload {
   intake_playbooks?: Record<string, unknown>[];
   client_files?: Record<string, unknown>[];
   client_checklist_items?: Record<string, unknown>[];
+  vault_blobs?: EmbeddedBackupBlob[];
   configs: Record<string, unknown>[];
   conversations?: Record<string, unknown>[];
   messages?: Record<string, unknown>[];
@@ -27,10 +34,19 @@ interface BackupPayload {
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
 
 export class BackupService {
+  private vaultDirs?: BackupVaultDirs;
+
   constructor(
     private readonly db: DatabaseDriver,
     private readonly secretStore: SecretStore,
-  ) {}
+    vaultDirs?: BackupVaultDirs,
+  ) {
+    this.vaultDirs = vaultDirs;
+  }
+
+  setVaultDirs(dirs: BackupVaultDirs): void {
+    this.vaultDirs = dirs;
+  }
 
   exportEncrypted(
     password: string,
@@ -71,6 +87,15 @@ export class BackupService {
       payload.secrets = secrets;
     }
 
+    const { blobs, skippedLargeBlobsCount } = collectVaultBlobsForBackup(
+      this.vaultDirs,
+      payload.contract_templates ?? [],
+      payload.client_files ?? [],
+    );
+    if (blobs.length > 0) {
+      payload.vault_blobs = blobs;
+    }
+
     const salt = crypto.randomBytes(16);
     const iv = crypto.randomBytes(12);
     const key = crypto.scryptSync(password, salt, 32, SCRYPT_PARAMS);
@@ -91,6 +116,9 @@ export class BackupService {
       ivB64: iv.toString("base64"),
       authTagB64: authTag.toString("base64"),
       ciphertextB64: ciphertext.toString("base64"),
+      ...(blobs.length > 0 || skippedLargeBlobsCount > 0
+        ? { embeddedBlobsCount: blobs.length, skippedLargeBlobsCount }
+        : {}),
     };
   }
 
@@ -635,6 +663,8 @@ export class BackupService {
         }
       }
     });
+
+    restoreVaultBlobsFromBackup(this.vaultDirs, payload.vault_blobs);
 
     return {
       clients: payload.clients?.length ?? 0,

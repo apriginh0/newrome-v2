@@ -28,16 +28,18 @@
 | Piloto D1  | Teste prático Linux + fix `agy --print=<prompt>` (`PILOT_TEST_FEEDBACK.md`)             | Concluída | 134/134 passando |
 | Piloto D1+ | 4 Frentes pós-feedback (DataJud, Tokens CLI, UX Processos/DJEN/RAG/CRM, 3 Temas, PT-BR) | Concluída | 134/134 passando |
 | Auditoria+ | Ondas 1, 2 e 3 (RBAC, fail-closed, Saúde Backup, fatiamento, docs e identidade visual)  | Concluída | 135/135 passando |
+| v2.4       | Triagem Guiada, Contratos Prontos, Pasta do Cliente e Checklist Essencial Extensível    | Concluída | 140/140 passando |
+| v2.4.1     | IA Local Privada Calibrada (Ollama Nativo `/api/chat` + `Qwen3 8B` em 1 Clique)         | Concluída | 145/145 passando |
+| v2.4-p1    | Blindagem Pós-Auditoria Crítica v2.4 (`2.4.0-pilot.1`: P0.1–P0.4, P1.1–P1.6, P2.1–P2.4) | Concluída | 152/152 passando |
 
 ---
 
 ## Resumo de Validação Final
 
 - `npm run check` (`format:check` + `lint` + `typecheck` + `test` + `build`): **exit code 0**
-  - Vite build com `React.lazy()` por rota: chunk principal **355 kB** — **zero avisos de tamanho de chunk**.
-  - Bundle standalone `@newrome/server` incluindo `unpdf` aprovado no `bundle-smoke.test.ts` em `/tmp` sem `node_modules`.
-- `npm run test:coverage`: **45 arquivos, 134/134 testes passando** (thresholds mínimos ativos no Vitest: `60/50/52/62`)
-  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **63.42% Stmts | 54.43% Branch | 55.54% Funcs | 65.18% Lines**
+  - Vite build com `React.lazy()` por rota e bundle standalone `@newrome/server` incluindo `unpdf` aprovado no `bundle-smoke.test.ts` em `/tmp` sem `node_modules`.
+- `npm run test:coverage`: **50 arquivos, 152/152 testes passando** (thresholds mínimos ativos no Vitest: `60/50/52/62`)
+  - Cobertura global (incluindo `.css`/`.json`/entrypoints Electron): **62.78% Stmts | 53.84% Branch | 54.48% Funcs | 64.72% Lines**
   - `apps/server/src/services/plan-capabilities.ts`: **100%**
   - `apps/server/src/db/driver.ts`: **100%**
   - `apps/server/src/ai/pii-masker.ts`: **97.43% Stmts / 100% Funcs / 100% Lines**
@@ -313,3 +315,12 @@
 - **UI Guiada & Documentação (`OllamaSetupCard.tsx` + `docs-site/data/sections-intro.js`):**
   - Painel integrado em `AiSettingsTab.tsx` com semáforo de RAM/Disco/Ollama, link de 1 clique para o guia ilustrado Windows/Linux (`docs-site/#ia-local`) quando o Ollama não está instalado, atalhos para Assinatura CLI / API Gemini em PCs fracos e calibragem instantânea quando `qwen3:8b` já está no SSD.
 - **Validação Final v2.4.1:** `npm run check` com **exit code 0** (**49/49 arquivos, 145/145 testes**).
+
+---
+
+## v2.4.0-pilot.1 — Blindagem Pós-Auditoria Crítica (4 Ondas: P0.1–P0.4, P1.1–P1.6, P2.1–P2.4 e Documentação)
+
+- **Onda 1 (`P0.1`–`P0.4`):** `{ bodyLimit: 16 MB }` nas 5 rotas de upload Base64 (`intake-routes.ts`), extrator `.docx` OOXML nativo via `node:zlib` (`docx-extractor.ts`) com rejeição clara de `.doc` binário, autorização do resumo do contrato vinculado (`extraAuthorizedCorpus`) em `validateReply` (`post-validator.ts` + `ai-engine.ts`) e guia passo a passo Windows/Linux 100% offline embutido em `OllamaSetupCard.tsx` (eliminando o link `404` padrão).
+- **Onda 2 (`P1.1`–`P1.6`):** reset anti-vazamento de dados entre leads (`LeadIntakeDrawer.tsx`), preservação de `timeoutMs` + sincronização limpa pós-calibragem + `X-Background-Poll: 1` (`SettingsPage.tsx` + `OllamaSetupCard.tsx`), `isStrictLoopbackAiUrl` mantendo `maskPii` ativo caso `ollama` aponte para URL externa, inclusão e restauração física dos binários comprimidos de contratos e pastas no Backup Criptografado até 35 MB comprimidos / `bodyLimit: 64 MB` (`backup-blobs.ts`), validação de propriedade cruzada em `checklistItemId` + adaptação visual RBAC + `ConfirmModal`s de exclusão, e matching por fronteira de palavra sem gatilhos ambíguos nem criação espúria de lead por imagem avulsa.
+- **Onda 3 & Onda 4 (`P2.1`–`P2.4` + Docs):** todos os novos módulos fatiados abaixo de 500 linhas (`contract-template-service.ts`, `intake-playbook-service.ts`, `client-checklist-repo.ts`, `IntakePlaybooksTab.tsx`, `crm/LeadFormSection.tsx`), vínculo/upload do contrato assinado + `officeCity` no fechamento, normalização Unicode `NFC`/ligaduras em `simple-pdf.ts`, sonda do volume real do Ollama + fallback `modelfile`, unificação da versão `2.4.0-pilot.1` e atualização completa do Capítulo 7 de `docs-site/`.
+- **Validação Final v2.4.0-pilot.1:** `npm run check` e `npm run test:coverage` com **exit code 0** (**50/50 arquivos, 152/152 testes**, **62.78% Stmts / 64.72% Lines**).

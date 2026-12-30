@@ -335,7 +335,7 @@ export function registerCoreRoutes(ctx: AppContext): void {
     return envelope;
   });
 
-  app.post("/api/backup/import", { bodyLimit: 50 * 1024 * 1024 }, async (req, reply) => {
+  app.post("/api/backup/import", { bodyLimit: 64 * 1024 * 1024 }, async (req, reply) => {
     const parsed = BackupImportRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "Validation failed", details: parsed.error.issues });

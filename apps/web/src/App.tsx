@@ -439,13 +439,15 @@ function AppShell() {
                   onNavigate={handleSelectPage}
                 />
               )}
-              {activePage === "crm" && <CrmPage api={api} />}
+              {activePage === "crm" && <CrmPage api={api} currentUser={status.currentUser} />}
               {activePage === "documents" && <DocumentsPage api={api} />}
               {activePage === "guidelines" && <GuidelinesPage api={api} />}
               {activePage === "templates" && (
                 <TemplatesPage api={api} refreshTick={dispatchesTick} />
               )}
-              {activePage === "clients" && <ClientsPage api={api} />}
+              {activePage === "clients" && (
+                <ClientsPage api={api} currentUser={status.currentUser} />
+              )}
               {activePage === "settings" && (
                 <SettingsPage
                   api={api}

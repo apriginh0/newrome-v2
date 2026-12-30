@@ -23,6 +23,7 @@ interface AiSettingsTabProps {
   setApiKey: (val: string) => void;
   cliTools: CliToolStatus[];
   onApplyPreset: (preset: AIPreset) => void;
+  onReloadSavedSettings?: () => Promise<void> | void;
 }
 
 export function AiSettingsTab({
@@ -33,6 +34,7 @@ export function AiSettingsTab({
   setApiKey,
   cliTools,
   onApplyPreset,
+  onReloadSavedSettings,
 }: AiSettingsTabProps) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -209,6 +211,7 @@ export function AiSettingsTab({
           <OllamaSetupCard
             api={api}
             onSelectPreset={onApplyPreset}
+            onCalibrationSynced={onReloadSavedSettings}
             onActivatedModel={(modelName) =>
               setSettings({
                 ...settings,
@@ -216,7 +219,7 @@ export function AiSettingsTab({
                   ...settings.ai,
                   provider: "ollama",
                   model: modelName,
-                  baseUrl: settings.ai.baseUrl || "http://127.0.0.1:11434",
+                  baseUrl: "http://127.0.0.1:11434",
                   timeoutMs: Math.max(settings.ai.timeoutMs, 90000),
                 },
               })

@@ -91,6 +91,17 @@ export function SettingsPage({
     }
   }, [api]);
 
+  const reloadSavedSettings = useCallback(async () => {
+    try {
+      const fresh = await api.getSettings();
+      setSettings(fresh);
+      setSavedSettings(fresh);
+      onSettingsChanged(fresh);
+    } catch {
+      // ignore reload error
+    }
+  }, [api, onSettingsChanged]);
+
   useEffect(() => {
     void api.getSettings().then((loaded) => {
       setSettings(loaded);
@@ -187,6 +198,7 @@ export function SettingsPage({
           model: settings.ai.model,
           baseUrl: settings.ai.baseUrl,
           cliTool: settings.ai.cliTool ?? "antigravity",
+          timeoutMs: settings.ai.timeoutMs,
           maxOutputTokens: settings.ai.maxOutputTokens ?? 1024,
           dailyCostLimitUsd: settings.ai.dailyCostLimitUsd ?? 5,
           piiMaskingEnabled: settings.ai.piiMaskingEnabled,
@@ -431,6 +443,7 @@ export function SettingsPage({
             setApiKey={setApiKey}
             cliTools={cliTools}
             onApplyPreset={applyAiPreset}
+            onReloadSavedSettings={reloadSavedSettings}
           />
         )}
 

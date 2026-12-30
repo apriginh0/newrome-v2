@@ -11,7 +11,13 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Lead, LeadSource, LeadStage, LeadUrgency } from "@newrome/shared";
+import {
+  hasPermissionLevel,
+  type Lead,
+  type LeadStage,
+  type LeadUrgency,
+  type TeamUser,
+} from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ContractsLibraryTab, IntakePlaybooksTab } from "../components/ContractsAndPlaybooksPanel";
 import { EmptyState } from "../components/EmptyState";
@@ -19,10 +25,22 @@ import { LeadIntakeDrawer } from "../components/LeadIntakeDrawer";
 import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
+import { LeadFormSection, type LeadFormValues } from "./crm/LeadFormSection";
 
 type CrmSubTab = "board" | "contracts" | "playbooks";
 
 const STAGES: readonly LeadStage[] = ["new", "triage", "meeting", "proposal", "won", "lost"];
+
+const INITIAL_FORM_VALUES: LeadFormValues = {
+  name: "",
+  phone: "",
+  email: "",
+  area: "",
+  source: "whatsapp",
+  urgency: "medium",
+  estimatedValue: "",
+  notes: "",
+};
 
 function urgencyBadgeClass(urgency: LeadUrgency): string {
   if (urgency === "high") {
@@ -34,7 +52,7 @@ function urgencyBadgeClass(urgency: LeadUrgency): string {
   return "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200";
 }
 
-export function CrmPage({ api }: { api: ApiClient }) {
+export function CrmPage({ api, currentUser }: { api: ApiClient; currentUser?: TeamUser | null }) {
   const { t } = useTranslation();
   const toast = useToast();
 
@@ -46,18 +64,13 @@ export function CrmPage({ api }: { api: ApiClient }) {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [formValues, setFormValues] = useState<LeadFormValues>(INITIAL_FORM_VALUES);
   const [saving, setSaving] = useState(false);
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null);
 
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [area, setArea] = useState("");
-  const [source, setSource] = useState<LeadSource>("whatsapp");
-  const [urgency, setUrgency] = useState<LeadUrgency>("medium");
-  const [estimatedValue, setEstimatedValue] = useState("");
-  const [notes, setNotes] = useState("");
+  const canOperateLead = !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_2");
+  const canDeleteLead = !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_3");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -78,44 +91,41 @@ export function CrmPage({ api }: { api: ApiClient }) {
 
   const resetForm = () => {
     setEditingId(null);
-    setName("");
-    setPhone("");
-    setEmail("");
-    setArea("");
-    setSource("whatsapp");
-    setUrgency("medium");
-    setEstimatedValue("");
-    setNotes("");
+    setFormValues(INITIAL_FORM_VALUES);
     setShowForm(false);
   };
 
   const startEdit = (lead: Lead) => {
     setEditingId(lead.id);
-    setName(lead.name);
-    setPhone(lead.phone ?? "");
-    setEmail(lead.email ?? "");
-    setArea(lead.area ?? "");
-    setSource(lead.source);
-    setUrgency(lead.urgency);
-    setEstimatedValue(lead.estimatedValueBrl !== null ? String(lead.estimatedValueBrl) : "");
-    setNotes(lead.notes ?? "");
+    setFormValues({
+      name: lead.name,
+      phone: lead.phone ?? "",
+      email: lead.email ?? "",
+      area: lead.area ?? "",
+      source: lead.source,
+      urgency: lead.urgency,
+      estimatedValue: lead.estimatedValueBrl !== null ? String(lead.estimatedValueBrl) : "",
+      notes: lead.notes ?? "",
+    });
     setShowForm(true);
   };
 
   const handleSave = async () => {
-    if (!name.trim() || saving) return;
+    if (!formValues.name.trim() || saving) return;
     setSaving(true);
     try {
-      const parsedVal = estimatedValue.trim() ? Number(estimatedValue.replace(",", ".")) : null;
+      const parsedVal = formValues.estimatedValue.trim()
+        ? Number(formValues.estimatedValue.replace(",", "."))
+        : null;
       const payload = {
-        name: name.trim(),
-        phone: phone.trim() || null,
-        email: email.trim() || null,
-        area: area.trim() || null,
-        source,
-        urgency,
+        name: formValues.name.trim(),
+        phone: formValues.phone.trim() || null,
+        email: formValues.email.trim() || null,
+        area: formValues.area.trim() || null,
+        source: formValues.source,
+        urgency: formValues.urgency,
         estimatedValueBrl: parsedVal !== null && Number.isFinite(parsedVal) ? parsedVal : null,
-        notes: notes.trim() || null,
+        notes: formValues.notes.trim() || null,
       };
       if (editingId) {
         await api.updateLead(editingId, payload);
@@ -240,12 +250,14 @@ export function CrmPage({ api }: { api: ApiClient }) {
         )}
       </div>
 
-      {subTab === "contracts" && <ContractsLibraryTab api={api} />}
-      {subTab === "playbooks" && <IntakePlaybooksTab api={api} />}
+      {subTab === "contracts" && <ContractsLibraryTab api={api} currentUser={currentUser} />}
+      {subTab === "playbooks" && <IntakePlaybooksTab api={api} currentUser={currentUser} />}
       {subTab === "board" && selectedLead && (
         <LeadIntakeDrawer
+          key={selectedLead.id}
           api={api}
           lead={selectedLead}
+          currentUser={currentUser}
           onClose={() => setSelectedLeadId(null)}
           onUpdated={load}
         />
@@ -265,111 +277,14 @@ export function CrmPage({ api }: { api: ApiClient }) {
       )}
 
       {subTab === "board" && showForm && (
-        <section className="space-y-3 rounded-2xl border border-brand-200 bg-white p-5 shadow-2xs dark:border-brand-900/60 dark:bg-slate-900">
-          <h2 className="text-base font-semibold">
-            {editingId ? t("crm.editLead") : t("crm.newLead")}
-          </h2>
-          <div className="grid gap-3 md:grid-cols-3">
-            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>{t("crm.name")}</span>
-              <input
-                placeholder={t("crm.name")}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>{t("crm.phone")}</span>
-              <input
-                placeholder={t("crm.phone")}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>{t("crm.email")}</span>
-              <input
-                placeholder={t("crm.email")}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>{t("crm.areaLabel")}</span>
-              <input
-                placeholder={t("crm.area")}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-              />
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>{t("crm.sourceLabel")}</span>
-              <select
-                aria-label={t("crm.sourceLabel")}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                value={source}
-                onChange={(e) => setSource(e.target.value as LeadSource)}
-              >
-                <option value="whatsapp">{t("crm.source.whatsapp")}</option>
-                <option value="email">{t("crm.source.email")}</option>
-                <option value="manual">{t("crm.source.manual")}</option>
-                <option value="referral">{t("crm.source.referral")}</option>
-              </select>
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>{t("crm.urgencyLabel")}</span>
-              <select
-                aria-label={t("crm.urgencyLabel")}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                value={urgency}
-                onChange={(e) => setUrgency(e.target.value as LeadUrgency)}
-              >
-                <option value="high">{t("crm.urgency.high")}</option>
-                <option value="medium">{t("crm.urgency.medium")}</option>
-                <option value="low">{t("crm.urgency.low")}</option>
-              </select>
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span>{t("crm.estimatedValue")}</span>
-              <input
-                type="number"
-                min="0"
-                placeholder={t("crm.estimatedValue")}
-                className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:text-slate-100"
-                value={estimatedValue}
-                onChange={(e) => setEstimatedValue(e.target.value)}
-              />
-            </label>
-          </div>
-          <textarea
-            rows={2}
-            placeholder={t("crm.notes")}
-            className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSave()}
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-            >
-              {t("common.save")}
-            </button>
-            <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm dark:border-slate-700"
-            >
-              {t("common.cancel")}
-            </button>
-          </div>
-        </section>
+        <LeadFormSection
+          editingId={editingId}
+          values={formValues}
+          saving={saving}
+          onChange={(patch) => setFormValues((prev) => ({ ...prev, ...patch }))}
+          onSave={() => void handleSave()}
+          onCancel={resetForm}
+        />
       )}
 
       {subTab === "board" &&
@@ -428,50 +343,56 @@ export function CrmPage({ api }: { api: ApiClient }) {
                           </p>
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-                          <div className="flex items-center gap-1">
-                            {STAGES.indexOf(lead.stage) > 0 && (
-                              <button
-                                type="button"
-                                aria-label={t("crm.movePrevStage")}
-                                title={t("crm.movePrevStage")}
-                                onClick={() => {
-                                  const prev = STAGES[STAGES.indexOf(lead.stage) - 1];
-                                  if (prev) void handleMoveStage(lead, prev);
-                                }}
-                                className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
+                          {canOperateLead ? (
+                            <div className="flex items-center gap-1">
+                              {STAGES.indexOf(lead.stage) > 0 && (
+                                <button
+                                  type="button"
+                                  aria-label={t("crm.movePrevStage")}
+                                  title={t("crm.movePrevStage")}
+                                  onClick={() => {
+                                    const prev = STAGES[STAGES.indexOf(lead.stage) - 1];
+                                    if (prev) void handleMoveStage(lead, prev);
+                                  }}
+                                  className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
+                                >
+                                  <ArrowLeft className="h-3 w-3" />
+                                </button>
+                              )}
+                              <select
+                                aria-label={t("crm.stageSelectLabel", { name: lead.name })}
+                                className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                                value={lead.stage}
+                                onChange={(e) =>
+                                  void handleMoveStage(lead, e.target.value as LeadStage)
+                                }
                               >
-                                <ArrowLeft className="h-3 w-3" />
-                              </button>
-                            )}
-                            <select
-                              aria-label={t("crm.stageSelectLabel", { name: lead.name })}
-                              className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
-                              value={lead.stage}
-                              onChange={(e) =>
-                                void handleMoveStage(lead, e.target.value as LeadStage)
-                              }
-                            >
-                              {STAGES.map((s) => (
-                                <option key={s} value={s}>
-                                  {t(`crm.stages.${s}`)}
-                                </option>
-                              ))}
-                            </select>
-                            {STAGES.indexOf(lead.stage) < STAGES.length - 1 && (
-                              <button
-                                type="button"
-                                aria-label={t("crm.moveNextStage")}
-                                title={t("crm.moveNextStage")}
-                                onClick={() => {
-                                  const next = STAGES[STAGES.indexOf(lead.stage) + 1];
-                                  if (next) void handleMoveStage(lead, next);
-                                }}
-                                className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
-                              >
-                                <ArrowRight className="h-3 w-3" />
-                              </button>
-                            )}
-                          </div>
+                                {STAGES.map((s) => (
+                                  <option key={s} value={s}>
+                                    {t(`crm.stages.${s}`)}
+                                  </option>
+                                ))}
+                              </select>
+                              {STAGES.indexOf(lead.stage) < STAGES.length - 1 && (
+                                <button
+                                  type="button"
+                                  aria-label={t("crm.moveNextStage")}
+                                  title={t("crm.moveNextStage")}
+                                  onClick={() => {
+                                    const next = STAGES[STAGES.indexOf(lead.stage) + 1];
+                                    if (next) void handleMoveStage(lead, next);
+                                  }}
+                                  className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
+                                >
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {t(`crm.stages.${lead.stage}`)}
+                            </span>
+                          )}
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
@@ -483,7 +404,7 @@ export function CrmPage({ api }: { api: ApiClient }) {
                               <FileSignature className="h-3 w-3" />
                               {t("intake.openFolderContractBtn")}
                             </button>
-                            {!lead.clientId && lead.stage !== "lost" && (
+                            {canOperateLead && !lead.clientId && lead.stage !== "lost" && (
                               <button
                                 type="button"
                                 disabled={convertingId === lead.id}
@@ -494,22 +415,26 @@ export function CrmPage({ api }: { api: ApiClient }) {
                                 {t("crm.convertBtn")}
                               </button>
                             )}
-                            <button
-                              type="button"
-                              aria-label={t("common.edit")}
-                              onClick={() => startEdit(lead)}
-                              className="rounded-lg p-1 text-slate-400 hover:text-brand-600"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={t("common.delete")}
-                              onClick={() => setDeleteTarget(lead)}
-                              className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            {canOperateLead && (
+                              <button
+                                type="button"
+                                aria-label={t("common.edit")}
+                                onClick={() => startEdit(lead)}
+                                className="rounded-lg p-1 text-slate-400 hover:text-brand-600"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDeleteLead && (
+                              <button
+                                type="button"
+                                aria-label={t("common.delete")}
+                                onClick={() => setDeleteTarget(lead)}
+                                className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       </article>

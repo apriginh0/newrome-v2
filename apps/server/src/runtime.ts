@@ -146,6 +146,7 @@ export async function createFullServer(
         ? path.join(ephemeralVaultRoot, "contract-templates")
         : paths.contractTemplatesDir;
       const clientFileVault = new ClientFileVaultService(appCtx.db, clientFilesDir);
+      appCtx.backupService.setVaultDirs({ clientFilesDir, contractTemplatesDir });
       const contractIntakeService = new ContractIntakeService(
         appCtx.db,
         contractTemplatesDir,

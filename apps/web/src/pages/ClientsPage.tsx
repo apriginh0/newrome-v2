@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Download, FileDown, FolderOpen, Pencil, Trash2, Upload, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { Client } from "@newrome/shared";
+import { hasPermissionLevel, type Client, type TeamUser } from "@newrome/shared";
 import { ClientFilesChecklistPanel } from "../components/ClientFilesChecklistPanel";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
 
-export function ClientsPage({ api }: { api: ApiClient }) {
+export function ClientsPage({
+  api,
+  currentUser,
+}: {
+  api: ApiClient;
+  currentUser?: TeamUser | null;
+}) {
   const { t } = useTranslation();
   const toast = useToast();
+  const canEditClients = !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_2");
+  const canAdminClients =
+    !currentUser || hasPermissionLevel(currentUser.permissionLevel, "level_4");
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -163,28 +172,32 @@ export function ClientsPage({ api }: { api: ApiClient }) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
-            <Upload className="h-3.5 w-3.5" />
-            {t("clients.importCsv")}
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleImportCsv(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => void handleExportCsv()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
-          >
-            <Download className="h-3.5 w-3.5" />
-            {t("clients.exportCsv")}
-          </button>
+          {canAdminClients && (
+            <>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+                <Upload className="h-3.5 w-3.5" />
+                {t("clients.importCsv")}
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleImportCsv(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleExportCsv()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t("clients.exportCsv")}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -232,40 +245,46 @@ export function ClientsPage({ api }: { api: ApiClient }) {
                       <FolderOpen className="h-3.5 w-3.5" />
                       {t("intake.clientFolderBtn")}
                     </button>
-                    <button
-                      type="button"
-                      title={t("clients.exportDossier")}
-                      aria-label={t("clients.exportDossier")}
-                      onClick={() => void handleExportDossier(c)}
-                      className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                    >
-                      <FileDown className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t("common.edit")}
-                      onClick={() => {
-                        setEditingId(c.id);
-                        setName(c.name);
-                        setEmail(c.email ?? "");
-                        setWhatsapp(c.whatsapp ? `+${c.whatsapp}` : "");
-                        setNotes(c.notes ?? "");
-                      }}
-                      className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t("common.delete")}
-                      onClick={() => {
-                        setPurgeHistory(false);
-                        setDeleteId(c.id);
-                      }}
-                      className="rounded-lg p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {canAdminClients && (
+                      <button
+                        type="button"
+                        title={t("clients.exportDossier")}
+                        aria-label={t("clients.exportDossier")}
+                        onClick={() => void handleExportDossier(c)}
+                        className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <FileDown className="h-4 w-4" />
+                      </button>
+                    )}
+                    {canEditClients && (
+                      <button
+                        type="button"
+                        aria-label={t("common.edit")}
+                        onClick={() => {
+                          setEditingId(c.id);
+                          setName(c.name);
+                          setEmail(c.email ?? "");
+                          setWhatsapp(c.whatsapp ? `+${c.whatsapp}` : "");
+                          setNotes(c.notes ?? "");
+                        }}
+                        className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
+                    {canAdminClients && (
+                      <button
+                        type="button"
+                        aria-label={t("common.delete")}
+                        onClick={() => {
+                          setPurgeHistory(false);
+                          setDeleteId(c.id);
+                        }}
+                        className="rounded-lg p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
                 {folderClientId === c.id && (
@@ -274,6 +293,7 @@ export function ClientsPage({ api }: { api: ApiClient }) {
                     ownerType="client"
                     ownerId={c.id}
                     ownerName={c.name}
+                    currentUser={currentUser}
                   />
                 )}
               </div>

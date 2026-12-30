@@ -6,12 +6,12 @@ import { ToastProvider } from "../../components/ToastProvider";
 import type { ApiClient } from "../../lib/api";
 import { OllamaSetupCard } from "./OllamaSetupCard";
 
-describe("OllamaSetupCard — Diagnóstico de Hardware, Docs e Calibragem 1-Clique", () => {
+describe("OllamaSetupCard — Diagnóstico de Hardware, Guia Offline e Calibragem 1-Clique", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("pt");
   });
 
-  it("exibe aviso de segurança em PC de 8 GB e direciona para a documentação quando Ollama está ausente", async () => {
+  it("P0.4: exibe aviso em PC de 8 GB e abre guia offline Windows/Linux sem link 404 quando Ollama está ausente", async () => {
     const onSelectPreset = vi.fn();
     const mockApi = {
       getOllamaStatus: vi.fn().mockResolvedValue({
@@ -30,7 +30,7 @@ describe("OllamaSetupCard — Diagnóstico de Hardware, Docs e Calibragem 1-Cliq
         calibratedModelInstalled: false,
         installedModels: [],
         platform: "win32",
-        docsInstallUrl: "https://apriginh0.github.io/newrome-v2/#ia-local",
+        docsInstallUrl: "",
         installProgress: {
           phase: "idle",
           percent: 0,
@@ -56,14 +56,56 @@ describe("OllamaSetupCard — Diagnóstico de Hardware, Docs e Calibragem 1-Cliq
       screen.getByText(/Detectamos que você ainda não possui uma IA local/i),
     ).toBeInTheDocument();
 
-    const docsLink = screen.getByRole("link", { name: /Abrir Guia de Instalação/i });
-    expect(docsLink).toHaveAttribute("href", "https://apriginh0.github.io/newrome-v2/#ia-local");
+    const guideBtn = screen.getByRole("button", { name: /Abrir Guia de Instalação/i });
+    fireEvent.click(guideBtn);
+
+    expect(screen.getByText(/Windows 10 ou 11/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Baixar Ollama oficial para Windows/i }),
+    ).toHaveAttribute("href", "https://ollama.com/download/windows");
+    expect(
+      screen.getByText(/curl -fsSL https:\/\/ollama\.com\/install\.sh \| sh/i),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/Usar minha Assinatura CLI/i));
     expect(onSelectPreset).toHaveBeenCalledWith(expect.objectContaining({ id: "cli-antigravity" }));
   });
 
-  it("permite calibragem instantânea quando PC tem 16 GB e qwen3:8b já está no SSD", async () => {
+  it("P1.2: permite calibragem instantânea em PC de 16 GB e dispara onCalibrationSynced ao concluir", async () => {
+    const onActivatedModel = vi.fn();
+    const onCalibrationSynced = vi.fn();
+    let callCount = 0;
+    const getOllamaStatus = vi.fn().mockImplementation(async () => {
+      callCount += 1;
+      const isReady = callCount >= 2;
+      return {
+        totalRamGb: 16,
+        freeRamGb: 10.5,
+        minRamGb: 13.5,
+        ramEligible: true,
+        freeDiskGb: 80,
+        minDiskGb: 8,
+        diskEligible: true,
+        ollamaRunning: true,
+        ollamaVersion: "0.9.0",
+        baseModelName: "qwen3:8b",
+        calibratedModelName: "newrome-juridico:8b",
+        baseModelInstalled: true,
+        calibratedModelInstalled: isReady,
+        installedModels: isReady ? ["qwen3:8b", "newrome-juridico:8b"] : ["qwen3:8b"],
+        platform: "linux",
+        docsInstallUrl: "",
+        installProgress: {
+          phase: isReady ? "ready" : "idle",
+          percent: isReady ? 100 : 0,
+          downloadedGb: 5.2,
+          totalGb: 5.2,
+          message: isReady ? "Pronto!" : "",
+          error: null,
+          updatedAt: "2026-12-30T00:00:00Z",
+        },
+      };
+    });
     const startOllamaInstall = vi.fn().mockResolvedValue({
       started: true,
       progress: {
@@ -77,45 +119,26 @@ describe("OllamaSetupCard — Diagnóstico de Hardware, Docs e Calibragem 1-Cliq
       },
     });
     const mockApi = {
-      getOllamaStatus: vi.fn().mockResolvedValue({
-        totalRamGb: 16,
-        freeRamGb: 10.5,
-        minRamGb: 13.5,
-        ramEligible: true,
-        freeDiskGb: 80,
-        minDiskGb: 8,
-        diskEligible: true,
-        ollamaRunning: true,
-        ollamaVersion: "0.9.0",
-        baseModelName: "qwen3:8b",
-        calibratedModelName: "newrome-juridico:8b",
-        baseModelInstalled: true,
-        calibratedModelInstalled: false,
-        installedModels: ["qwen3:8b"],
-        platform: "linux",
-        docsInstallUrl: "https://apriginh0.github.io/newrome-v2/#ia-local",
-        installProgress: {
-          phase: "idle",
-          percent: 0,
-          downloadedGb: 0,
-          totalGb: 0,
-          message: "",
-          error: null,
-          updatedAt: "2026-12-30T00:00:00Z",
-        },
-      }),
+      getOllamaStatus,
       startOllamaInstall,
       cancelOllamaInstall: vi.fn(),
     } as unknown as ApiClient;
 
     render(
       <ToastProvider>
-        <OllamaSetupCard api={mockApi} onSelectPreset={vi.fn()} onActivatedModel={vi.fn()} />
+        <OllamaSetupCard
+          api={mockApi}
+          onSelectPreset={vi.fn()}
+          onActivatedModel={onActivatedModel}
+          onCalibrationSynced={onCalibrationSynced}
+        />
       </ToastProvider>,
     );
 
     const btn = await screen.findByText(/Calibrar IA Jurídica Agora/i);
     fireEvent.click(btn);
     await waitFor(() => expect(startOllamaInstall).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onActivatedModel).toHaveBeenCalledWith("newrome-juridico:8b"));
+    expect(onCalibrationSynced).toHaveBeenCalledTimes(1);
   });
 });
