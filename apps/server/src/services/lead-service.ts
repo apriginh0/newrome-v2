@@ -26,6 +26,11 @@ interface LeadRow {
   notes: string | null;
   conversation_id: string | null;
   client_id: string | null;
+  playbook_id?: string | null;
+  contract_template_id?: string | null;
+  qualification_json?: string | null;
+  signature_method?: "whatsapp_photo" | "email_scan" | "digital_pdf" | "in_person" | null;
+  signed_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -44,6 +49,11 @@ function mapLead(row: LeadRow): Lead {
     notes: row.notes,
     conversationId: row.conversation_id,
     clientId: row.client_id,
+    playbookId: row.playbook_id ?? null,
+    contractTemplateId: row.contract_template_id ?? null,
+    qualificationJson: row.qualification_json ?? null,
+    signatureMethod: row.signature_method ?? null,
+    signedAt: row.signed_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -88,6 +98,14 @@ export class LeadService {
 
   getById(id: string): Lead | null {
     const row = this.db.get<LeadRow>("SELECT * FROM leads WHERE id = ?", id);
+    return row ? mapLead(row) : null;
+  }
+
+  findByConversationId(conversationId: string): Lead | null {
+    const row = this.db.get<LeadRow>(
+      "SELECT * FROM leads WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1",
+      conversationId,
+    );
     return row ? mapLead(row) : null;
   }
 

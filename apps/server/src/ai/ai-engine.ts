@@ -197,7 +197,7 @@ export class AIEngine {
     }
 
     const guidelines = this.guidelineService.searchRelevant(sanitizedMessage);
-    const system = buildSystemPrompt(guidelines);
+    const system = buildSystemPrompt(guidelines, input.extraSystemContext);
     const messages: ConversationTurn[] = [
       ...sanitizedHistory,
       { role: "user", content: wrapUntrustedUserMessage(sanitizedMessage) },

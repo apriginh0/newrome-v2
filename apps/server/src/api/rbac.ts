@@ -67,11 +67,17 @@ export function resolveRequiredPermission(method: string, urlPath: string): Perm
         /^\/api\/cases\/[^/]+\/reminders$/.test(urlPath) ||
         /^\/api\/cases\/[^/]+\/sync-datajud$/.test(urlPath) ||
         /^\/api\/cases\/[^/]+\/translate-update$/.test(urlPath) ||
-        /^\/api\/djen\/publications\/[^/]+\/translate$/.test(urlPath))) ||
+        /^\/api\/djen\/publications\/[^/]+\/translate$/.test(urlPath) ||
+        /^\/api\/(clients|leads)\/[^/]+\/files$/.test(urlPath) ||
+        /^\/api\/(clients|leads)\/[^/]+\/checklist$/.test(urlPath) ||
+        /^\/api\/leads\/[^/]+\/prepare-proposal$/.test(urlPath))) ||
     (m === "PATCH" &&
       (/^\/api\/reminders\/[^/]+$/.test(urlPath) ||
         /^\/api\/djen\/publications\/[^/]+$/.test(urlPath) ||
-        /^\/api\/drafts\/[^/]+$/.test(urlPath)))
+        /^\/api\/drafts\/[^/]+$/.test(urlPath) ||
+        /^\/api\/files\/[^/]+$/.test(urlPath) ||
+        /^\/api\/checklist\/[^/]+$/.test(urlPath) ||
+        /^\/api\/leads\/[^/]+\/qualification$/.test(urlPath)))
   ) {
     return "level_1";
   }
@@ -86,7 +92,9 @@ export function resolveRequiredPermission(method: string, urlPath: string): Perm
         /^\/api\/conversations\/[^/]+\/resume$/.test(urlPath) ||
         /^\/api\/drafts\/[^/]+\/approve$/.test(urlPath) ||
         /^\/api\/drafts\/[^/]+\/reject$/.test(urlPath) ||
-        /^\/api\/leads\/[^/]+\/convert$/.test(urlPath))) ||
+        /^\/api\/leads\/[^/]+\/convert$/.test(urlPath) ||
+        /^\/api\/leads\/[^/]+\/confirm-signed$/.test(urlPath) ||
+        /^\/api\/(clients|leads)\/[^/]+\/request-pending-docs$/.test(urlPath))) ||
     (m === "PATCH" &&
       (/^\/api\/clients\/[^/]+$/.test(urlPath) ||
         /^\/api\/cases\/[^/]+$/.test(urlPath) ||
@@ -95,7 +103,7 @@ export function resolveRequiredPermission(method: string, urlPath: string): Perm
     return "level_2";
   }
 
-  // Level 3 coordination writes (guidelines, evals, templates & dispatch, operational deletes)
+  // Level 3 coordination writes (guidelines, evals, templates & dispatch, contracts/playbooks, operational deletes)
   if (
     urlPath === "/api/ai/chat" ||
     urlPath === "/api/guidelines" ||
@@ -105,11 +113,18 @@ export function resolveRequiredPermission(method: string, urlPath: string): Perm
     /^\/api\/evals\/[^/]+$/.test(urlPath) ||
     urlPath === "/api/templates" ||
     /^\/api\/templates\/[^/]+(\/(preview|dispatch))?$/.test(urlPath) ||
+    urlPath === "/api/contracts" ||
+    /^\/api\/contracts\/[^/]+$/.test(urlPath) ||
+    urlPath === "/api/intake/playbooks" ||
+    urlPath === "/api/intake/playbooks/reset-defaults" ||
+    /^\/api\/intake\/playbooks\/[^/]+$/.test(urlPath) ||
     (m === "DELETE" &&
       (/^\/api\/cases\/[^/]+$/.test(urlPath) ||
         /^\/api\/reminders\/[^/]+$/.test(urlPath) ||
         /^\/api\/documents\/[^/]+$/.test(urlPath) ||
-        /^\/api\/leads\/[^/]+$/.test(urlPath)))
+        /^\/api\/leads\/[^/]+$/.test(urlPath) ||
+        /^\/api\/files\/[^/]+$/.test(urlPath) ||
+        /^\/api\/checklist\/[^/]+$/.test(urlPath)))
   ) {
     return "level_3";
   }

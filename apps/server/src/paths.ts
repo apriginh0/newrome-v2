@@ -13,6 +13,8 @@ export interface AppPaths {
   waAuthDir: string;
   waAuthDbPath: string;
   logFilePath: string;
+  clientFilesDir: string;
+  contractTemplatesDir: string;
 }
 
 export function ensureSecureDir(dirPath: string): void {
@@ -73,6 +75,8 @@ export function resolveAppPaths(overrideDataDir?: string): AppPaths {
       waAuthDir: path.join(resolved, "wa_auth"),
       waAuthDbPath: path.join(resolved, "wa_auth.db"),
       logFilePath: path.join(resolved, "logs", "newrome.log"),
+      clientFilesDir: path.join(resolved, "client-files"),
+      contractTemplatesDir: path.join(resolved, "contract-templates"),
     };
   }
 
@@ -87,5 +91,7 @@ export function resolveAppPaths(overrideDataDir?: string): AppPaths {
     waAuthDir: path.join(paths.data, "wa_auth"),
     waAuthDbPath: path.join(paths.data, "wa_auth.db"),
     logFilePath: path.join(paths.log, "newrome.log"),
+    clientFilesDir: path.join(paths.data, "client-files"),
+    contractTemplatesDir: path.join(paths.data, "contract-templates"),
   };
 }

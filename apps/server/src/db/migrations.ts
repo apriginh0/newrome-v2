@@ -376,6 +376,93 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE messages ADD COLUMN actor_name TEXT;
     `,
   },
+  {
+    version: 10,
+    name: "010_intake_contracts_and_client_files",
+    sql: `
+      CREATE TABLE IF NOT EXISTS contract_templates (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        area TEXT NOT NULL,
+        description TEXT,
+        filename TEXT,
+        mime_type TEXT,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        relative_path TEXT,
+        extracted_text TEXT NOT NULL DEFAULT '',
+        plain_language_summary TEXT NOT NULL DEFAULT '',
+        fillable_template_text TEXT,
+        essential_checklist_json TEXT NOT NULL DEFAULT '[]',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_contract_templates_area ON contract_templates(area, active);
+
+      CREATE TABLE IF NOT EXISTS intake_playbooks (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        area TEXT NOT NULL,
+        description TEXT,
+        contract_template_id TEXT REFERENCES contract_templates(id) ON DELETE SET NULL,
+        trigger_keywords_json TEXT NOT NULL DEFAULT '[]',
+        questions_json TEXT NOT NULL DEFAULT '[]',
+        essential_checklist_json TEXT NOT NULL DEFAULT '[]',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        is_system_default INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_intake_playbooks_enabled ON intake_playbooks(enabled, area);
+
+      CREATE TABLE IF NOT EXISTS client_files (
+        id TEXT PRIMARY KEY,
+        client_id TEXT REFERENCES clients(id) ON DELETE CASCADE,
+        lead_id TEXT REFERENCES leads(id) ON DELETE SET NULL,
+        conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+        checklist_item_id TEXT,
+        category TEXT NOT NULL DEFAULT 'Outros',
+        filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        relative_path TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        origin TEXT NOT NULL CHECK(origin IN ('whatsapp', 'email', 'upload', 'in_person', 'generated')) DEFAULT 'upload',
+        status TEXT NOT NULL CHECK(status IN ('received', 'verified', 'rejected_illegible')) DEFAULT 'received',
+        notes TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_client_files_client ON client_files(client_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_client_files_lead ON client_files(lead_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS client_checklist_items (
+        id TEXT PRIMARY KEY,
+        client_id TEXT REFERENCES clients(id) ON DELETE CASCADE,
+        lead_id TEXT REFERENCES leads(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('pending', 'received', 'in_person', 'waived')) DEFAULT 'pending',
+        is_essential INTEGER NOT NULL DEFAULT 0,
+        file_id TEXT REFERENCES client_files(id) ON DELETE SET NULL,
+        received_origin TEXT,
+        received_at TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_client_checklist_client ON client_checklist_items(client_id, created_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_client_checklist_lead ON client_checklist_items(lead_id, created_at ASC);
+
+      ALTER TABLE leads ADD COLUMN playbook_id TEXT REFERENCES intake_playbooks(id) ON DELETE SET NULL;
+      ALTER TABLE leads ADD COLUMN contract_template_id TEXT REFERENCES contract_templates(id) ON DELETE SET NULL;
+      ALTER TABLE leads ADD COLUMN qualification_json TEXT;
+      ALTER TABLE leads ADD COLUMN signature_method TEXT;
+      ALTER TABLE leads ADD COLUMN signed_at TEXT;
+
+      ALTER TABLE pending_drafts ADD COLUMN attachment_file_id TEXT;
+      ALTER TABLE outbound_queue ADD COLUMN attachment_file_id TEXT;
+    `,
+  },
 ];
 
 function createPreMigrationBackup(

@@ -11,15 +11,23 @@ import type {
   CliToolId,
   CliToolStatus,
   Client,
+  ClientChecklistItem,
   ClientErrorReport,
+  ClientFile,
+  ClientFolderSummary,
+  ConfirmSignedContractRequest,
+  ContractTemplate,
   Conversation,
   ConvertLeadRequest,
   ConvertLeadResponse,
   CreateCaseDocument,
   CreateCaseReminder,
+  CreateChecklistItemRequest,
   CreateClient,
+  CreateContractTemplate,
   CreateGuideline,
   CreateGuidelineEvalCase,
+  CreateIntakePlaybook,
   CreateLead,
   CreateLegalCase,
   CreateTeamUser,
@@ -36,6 +44,7 @@ import type {
   Guideline,
   GuidelineEvalCase,
   GuidelineEvalResult,
+  IntakePlaybook,
   Lead,
   LeadStage,
   LegalCase,
@@ -43,6 +52,13 @@ import type {
   LoginResponse,
   Message,
   NetworkStatus,
+  PrepareContractProposalRequest,
+  UpdateChecklistItemRequest,
+  UpdateClientFileRequest,
+  UpdateContractTemplate,
+  UpdateIntakePlaybook,
+  UpdateLeadQualificationRequest,
+  UploadClientFileRequest,
   PendingDraft,
   PlanCapabilities,
   RetentionRunResult,
@@ -618,6 +634,149 @@ export class ApiClient {
     return this.request(`/api/drafts/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ editedReply }),
+    });
+  }
+
+  // --- v2.4 Contracts, Intake Playbooks & Client File Vault ---
+
+  listContracts(): Promise<ContractTemplate[]> {
+    return this.request("/api/contracts");
+  }
+  createContract(input: CreateContractTemplate): Promise<ContractTemplate> {
+    return this.request("/api/contracts", { method: "POST", body: JSON.stringify(input) });
+  }
+  updateContract(id: string, patch: UpdateContractTemplate): Promise<ContractTemplate> {
+    return this.request(`/api/contracts/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+  deleteContract(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/contracts/${id}`, { method: "DELETE" });
+  }
+
+  listIntakePlaybooks(): Promise<IntakePlaybook[]> {
+    return this.request("/api/intake/playbooks");
+  }
+  resetIntakePlaybooksDefaults(): Promise<IntakePlaybook[]> {
+    return this.request("/api/intake/playbooks/reset-defaults", { method: "POST" });
+  }
+  createIntakePlaybook(input: CreateIntakePlaybook): Promise<IntakePlaybook> {
+    return this.request("/api/intake/playbooks", { method: "POST", body: JSON.stringify(input) });
+  }
+  updateIntakePlaybook(id: string, patch: UpdateIntakePlaybook): Promise<IntakePlaybook> {
+    return this.request(`/api/intake/playbooks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  }
+  deleteIntakePlaybook(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/intake/playbooks/${id}`, { method: "DELETE" });
+  }
+
+  updateLeadQualification(id: string, input: UpdateLeadQualificationRequest): Promise<Lead> {
+    return this.request(`/api/leads/${id}/qualification`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+  prepareContractProposal(
+    leadId: string,
+    input: PrepareContractProposalRequest,
+  ): Promise<{ lead: Lead; contractFile: ClientFile; draft: PendingDraft }> {
+    return this.request(`/api/leads/${leadId}/prepare-proposal`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+  confirmSignedContract(
+    leadId: string,
+    input: ConfirmSignedContractRequest,
+  ): Promise<{
+    lead: Lead;
+    clientId: string;
+    caseId: string | null;
+    signedFile: ClientFile | null;
+  }> {
+    return this.request(`/api/leads/${leadId}/confirm-signed`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  getOwnerFolder(ownerType: "client" | "lead", ownerId: string): Promise<ClientFolderSummary> {
+    const seg = ownerType === "client" ? "clients" : "leads";
+    return this.request(`/api/${seg}/${ownerId}/files`);
+  }
+  uploadOwnerFile(
+    ownerType: "client" | "lead",
+    ownerId: string,
+    input: UploadClientFileRequest,
+  ): Promise<ClientFile> {
+    const seg = ownerType === "client" ? "clients" : "leads";
+    return this.request(`/api/${seg}/${ownerId}/files`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+  updateClientFile(id: string, patch: UpdateClientFileRequest): Promise<ClientFile> {
+    return this.request(`/api/files/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+  deleteClientFile(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/files/${id}`, { method: "DELETE" });
+  }
+  async downloadVaultFile(fileId: string, fallbackName: string): Promise<void> {
+    const base = this.auth.baseUrl.replace(/\/+$/, "");
+    const res = await fetch(`${base}/api/files/${fileId}/download`, {
+      headers: { Authorization: `Bearer ${this.auth.token}` },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fallbackName;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  async downloadContractOriginal(contractId: string, fallbackName: string): Promise<void> {
+    const base = this.auth.baseUrl.replace(/\/+$/, "");
+    const res = await fetch(`${base}/api/contracts/${contractId}/download`, {
+      headers: { Authorization: `Bearer ${this.auth.token}` },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fallbackName;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  addChecklistItem(
+    ownerType: "client" | "lead",
+    ownerId: string,
+    input: CreateChecklistItemRequest,
+  ): Promise<ClientChecklistItem> {
+    const seg = ownerType === "client" ? "clients" : "leads";
+    return this.request(`/api/${seg}/${ownerId}/checklist`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+  updateChecklistItem(id: string, patch: UpdateChecklistItemRequest): Promise<ClientChecklistItem> {
+    return this.request(`/api/checklist/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+  deleteChecklistItem(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/checklist/${id}`, { method: "DELETE" });
+  }
+  requestPendingDocs(
+    ownerType: "client" | "lead",
+    ownerId: string,
+    channel?: "whatsapp" | "email",
+  ): Promise<{ draft: PendingDraft; pendingLabels: string[]; message: string }> {
+    const seg = ownerType === "client" ? "clients" : "leads";
+    return this.request(`/api/${seg}/${ownerId}/request-pending-docs`, {
+      method: "POST",
+      body: JSON.stringify(channel ? { channel } : {}),
     });
   }
 

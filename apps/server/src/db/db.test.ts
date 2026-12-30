@@ -9,7 +9,7 @@ describe("DatabaseDriver & Migrations", () => {
   it("aplica migrações de forma idempotente e cria todas as tabelas", () => {
     const db = new NodeSqliteDriver(":memory:");
     const first = runMigrations(db);
-    expect(first).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(first).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
     const second = runMigrations(db);
     expect(second).toEqual([]);

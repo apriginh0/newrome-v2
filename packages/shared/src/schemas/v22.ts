@@ -156,6 +156,14 @@ export const LeadSchema = z.object({
   notes: z.string().nullable(),
   conversationId: z.string().nullable(),
   clientId: z.string().nullable(),
+  playbookId: z.string().nullable().optional(),
+  contractTemplateId: z.string().nullable().optional(),
+  qualificationJson: z.string().nullable().optional(),
+  signatureMethod: z
+    .enum(["whatsapp_photo", "email_scan", "digital_pdf", "in_person"])
+    .nullable()
+    .optional(),
+  signedAt: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

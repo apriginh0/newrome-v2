@@ -14,6 +14,10 @@ interface BackupPayload {
   djen_publications?: Record<string, unknown>[];
   leads?: Record<string, unknown>[];
   users?: Record<string, unknown>[];
+  contract_templates?: Record<string, unknown>[];
+  intake_playbooks?: Record<string, unknown>[];
+  client_files?: Record<string, unknown>[];
+  client_checklist_items?: Record<string, unknown>[];
   configs: Record<string, unknown>[];
   conversations?: Record<string, unknown>[];
   messages?: Record<string, unknown>[];
@@ -44,6 +48,10 @@ export class BackupService {
       djen_publications: this.db.all("SELECT * FROM djen_publications"),
       leads: this.db.all("SELECT * FROM leads"),
       users: this.db.all("SELECT * FROM users"),
+      contract_templates: this.db.all("SELECT * FROM contract_templates"),
+      intake_playbooks: this.db.all("SELECT * FROM intake_playbooks"),
+      client_files: this.db.all("SELECT * FROM client_files"),
+      client_checklist_items: this.db.all("SELECT * FROM client_checklist_items"),
       configs: this.db.all("SELECT * FROM configs WHERE key NOT LIKE 'secret:%'"),
     };
 
@@ -101,6 +109,10 @@ export class BackupService {
     leads: number;
     djenPublications: number;
     users: number;
+    contracts: number;
+    playbooks: number;
+    clientFiles: number;
+    checklistItems: number;
   } {
     const salt = Buffer.from(envelope.saltB64, "base64");
     const iv = Buffer.from(envelope.ivB64, "base64");
@@ -429,18 +441,89 @@ export class BackupService {
         );
       }
 
+      for (const ct of payload.contract_templates ?? []) {
+        this.db.run(
+          `INSERT INTO contract_templates
+           (id, title, area, description, filename, mime_type, size_bytes, relative_path, extracted_text,
+            plain_language_summary, fillable_template_text, essential_checklist_json, active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             area = excluded.area,
+             description = excluded.description,
+             extracted_text = excluded.extracted_text,
+             plain_language_summary = excluded.plain_language_summary,
+             fillable_template_text = excluded.fillable_template_text,
+             essential_checklist_json = excluded.essential_checklist_json,
+             active = excluded.active,
+             updated_at = excluded.updated_at`,
+          String(ct["id"]),
+          String(ct["title"]),
+          String(ct["area"]),
+          (ct["description"] as string | null) ?? null,
+          (ct["filename"] as string | null) ?? null,
+          (ct["mime_type"] as string | null) ?? null,
+          Number(ct["size_bytes"] ?? 0),
+          (ct["relative_path"] as string | null) ?? null,
+          String(ct["extracted_text"] ?? ""),
+          String(ct["plain_language_summary"] ?? ""),
+          (ct["fillable_template_text"] as string | null) ?? null,
+          String(ct["essential_checklist_json"] ?? "[]"),
+          Number(ct["active"] ?? 1),
+          String(ct["created_at"]),
+          String(ct["updated_at"]),
+        );
+      }
+
+      for (const pb of payload.intake_playbooks ?? []) {
+        this.db.run(
+          `INSERT INTO intake_playbooks
+           (id, slug, name, area, description, contract_template_id, trigger_keywords_json, questions_json,
+            essential_checklist_json, enabled, is_system_default, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(slug) DO UPDATE SET
+             name = excluded.name,
+             area = excluded.area,
+             description = excluded.description,
+             contract_template_id = excluded.contract_template_id,
+             trigger_keywords_json = excluded.trigger_keywords_json,
+             questions_json = excluded.questions_json,
+             essential_checklist_json = excluded.essential_checklist_json,
+             enabled = excluded.enabled,
+             updated_at = excluded.updated_at`,
+          String(pb["id"]),
+          String(pb["slug"]),
+          String(pb["name"]),
+          String(pb["area"]),
+          (pb["description"] as string | null) ?? null,
+          resolveExistingFk("contract_templates", pb["contract_template_id"]),
+          String(pb["trigger_keywords_json"] ?? "[]"),
+          String(pb["questions_json"] ?? "[]"),
+          String(pb["essential_checklist_json"] ?? "[]"),
+          Number(pb["enabled"] ?? 1),
+          Number(pb["is_system_default"] ?? 0),
+          String(pb["created_at"]),
+          String(pb["updated_at"]),
+        );
+      }
+
       for (const lead of payload.leads ?? []) {
         // P0.2: Nullify conversation_id when restoring a standard backup without conversation history
         this.db.run(
           `INSERT INTO leads
-           (id, name, phone, email, source, area, stage, urgency, estimated_value_brl, notes, conversation_id, client_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (id, name, phone, email, source, area, stage, urgency, estimated_value_brl, notes, conversation_id, client_id, playbook_id, contract_template_id, qualification_json, signature_method, signed_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              stage = excluded.stage,
              urgency = excluded.urgency,
              notes = excluded.notes,
              client_id = excluded.client_id,
+             playbook_id = excluded.playbook_id,
+             contract_template_id = excluded.contract_template_id,
+             qualification_json = excluded.qualification_json,
+             signature_method = excluded.signature_method,
+             signed_at = excluded.signed_at,
              updated_at = excluded.updated_at`,
           String(lead["id"]),
           String(lead["name"]),
@@ -456,8 +539,69 @@ export class BackupService {
           (lead["notes"] as string | null) ?? null,
           resolveExistingFk("conversations", lead["conversation_id"]),
           resolveExistingFk("clients", lead["client_id"]),
+          resolveExistingFk("intake_playbooks", lead["playbook_id"]),
+          resolveExistingFk("contract_templates", lead["contract_template_id"]),
+          (lead["qualification_json"] as string | null) ?? null,
+          (lead["signature_method"] as string | null) ?? null,
+          (lead["signed_at"] as string | null) ?? null,
           String(lead["created_at"]),
           String(lead["updated_at"]),
+        );
+      }
+
+      for (const cf of payload.client_files ?? []) {
+        this.db.run(
+          `INSERT INTO client_files
+           (id, client_id, lead_id, conversation_id, checklist_item_id, category, filename, mime_type,
+            size_bytes, relative_path, sha256, origin, status, notes, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             category = excluded.category,
+             status = excluded.status,
+             notes = excluded.notes`,
+          String(cf["id"]),
+          resolveExistingFk("clients", cf["client_id"]),
+          resolveExistingFk("leads", cf["lead_id"]),
+          resolveExistingFk("conversations", cf["conversation_id"]),
+          (cf["checklist_item_id"] as string | null) ?? null,
+          String(cf["category"] ?? "Outros"),
+          String(cf["filename"]),
+          String(cf["mime_type"] ?? "application/octet-stream"),
+          Number(cf["size_bytes"] ?? 0),
+          String(cf["relative_path"]),
+          String(cf["sha256"] ?? ""),
+          String(cf["origin"] ?? "upload"),
+          String(cf["status"] ?? "received"),
+          (cf["notes"] as string | null) ?? null,
+          String(cf["created_at"]),
+        );
+      }
+
+      for (const ci of payload.client_checklist_items ?? []) {
+        this.db.run(
+          `INSERT INTO client_checklist_items
+           (id, client_id, lead_id, label, status, is_essential, file_id, received_origin, received_at, notes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             label = excluded.label,
+             status = excluded.status,
+             file_id = excluded.file_id,
+             received_origin = excluded.received_origin,
+             received_at = excluded.received_at,
+             notes = excluded.notes,
+             updated_at = excluded.updated_at`,
+          String(ci["id"]),
+          resolveExistingFk("clients", ci["client_id"]),
+          resolveExistingFk("leads", ci["lead_id"]),
+          String(ci["label"]),
+          String(ci["status"] ?? "pending"),
+          Number(ci["is_essential"] ?? 0),
+          resolveExistingFk("client_files", ci["file_id"]),
+          (ci["received_origin"] as string | null) ?? null,
+          (ci["received_at"] as string | null) ?? null,
+          (ci["notes"] as string | null) ?? null,
+          String(ci["created_at"]),
+          String(ci["updated_at"]),
         );
       }
 
@@ -504,6 +648,10 @@ export class BackupService {
       leads: payload.leads?.length ?? 0,
       djenPublications: payload.djen_publications?.length ?? 0,
       users: payload.users?.length ?? 0,
+      contracts: payload.contract_templates?.length ?? 0,
+      playbooks: payload.intake_playbooks?.length ?? 0,
+      clientFiles: payload.client_files?.length ?? 0,
+      checklistItems: payload.client_checklist_items?.length ?? 0,
     };
   }
 

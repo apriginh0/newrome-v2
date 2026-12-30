@@ -4,8 +4,10 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Download,
   ExternalLink,
   MessageSquareText,
+  Paperclip,
   Pencil,
   Search,
   X,
@@ -315,6 +317,30 @@ export function CopilotPage({
                         </div>
                       ))
                     )}
+                  </div>
+                )}
+
+                {draft.attachmentFileId && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-2 text-xs dark:border-brand-900/60 dark:bg-brand-950/30">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-brand-800 dark:text-brand-200">
+                      <Paperclip className="h-3.5 w-3.5" />
+                      {t("intake.copilotAttachmentBadge", {
+                        filename: draft.attachmentFilename ?? "contrato.pdf",
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void api.downloadVaultFile(
+                          draft.attachmentFileId!,
+                          draft.attachmentFilename ?? "contrato.pdf",
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-brand-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-slate-900 dark:text-brand-300"
+                    >
+                      <Download className="h-3 w-3" />
+                      {t("intake.previewContractBtn")}
+                    </button>
                   </div>
                 )}
 

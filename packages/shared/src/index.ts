@@ -8,3 +8,4 @@ export * from "./schemas/backup.js";
 export * from "./schemas/cases.js";
 export * from "./schemas/v22.js";
 export * from "./schemas/team.js";
+export * from "./schemas/intake.js";

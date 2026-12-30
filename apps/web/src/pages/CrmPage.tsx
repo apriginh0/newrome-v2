@@ -1,12 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, KanbanSquare, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  FileSignature,
+  KanbanSquare,
+  ListChecks,
+  Pencil,
+  Plus,
+  Trash2,
+  UserCheck,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Lead, LeadSource, LeadStage, LeadUrgency } from "@newrome/shared";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { ContractsLibraryTab, IntakePlaybooksTab } from "../components/ContractsAndPlaybooksPanel";
 import { EmptyState } from "../components/EmptyState";
+import { LeadIntakeDrawer } from "../components/LeadIntakeDrawer";
 import { CardSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/ToastProvider";
 import type { ApiClient } from "../lib/api";
+
+type CrmSubTab = "board" | "contracts" | "playbooks";
 
 const STAGES: readonly LeadStage[] = ["new", "triage", "meeting", "proposal", "won", "lost"];
 
@@ -25,6 +39,8 @@ export function CrmPage({ api }: { api: ApiClient }) {
   const toast = useToast();
 
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [subTab, setSubTab] = useState<CrmSubTab>("board");
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -151,36 +167,91 @@ export function CrmPage({ api }: { api: ApiClient }) {
     }
   };
 
+  const selectedLead = selectedLeadId ? (leads.find((l) => l.id === selectedLeadId) ?? null) : null;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">{t("crm.title")}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            placeholder={t("common.search")}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <button
-            type="button"
-            onClick={() => {
-              if (showForm && editingId) {
-                resetForm();
-                setShowForm(true);
-              } else {
-                setShowForm((v) => !v);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700"
-          >
-            <Plus className="h-4 w-4" />
-            {t("crm.newLead")}
-          </button>
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight">{t("crm.title")}</h1>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSubTab("board")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                subTab === "board"
+                  ? "bg-brand-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              }`}
+            >
+              <KanbanSquare className="h-3.5 w-3.5" />
+              {t("intake.tabs.board")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab("contracts")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                subTab === "contracts"
+                  ? "bg-brand-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              }`}
+            >
+              <FileSignature className="h-3.5 w-3.5" />
+              {t("intake.tabs.contracts")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab("playbooks")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                subTab === "playbooks"
+                  ? "bg-brand-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              }`}
+            >
+              <ListChecks className="h-3.5 w-3.5" />
+              {t("intake.tabs.playbooks")}
+            </button>
+          </div>
         </div>
+        {subTab === "board" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              placeholder={t("common.search")}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (showForm && editingId) {
+                  resetForm();
+                  setShowForm(true);
+                } else {
+                  setShowForm((v) => !v);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700"
+            >
+              <Plus className="h-4 w-4" />
+              {t("crm.newLead")}
+            </button>
+          </div>
+        )}
       </div>
 
-      {loadError && (
+      {subTab === "contracts" && <ContractsLibraryTab api={api} />}
+      {subTab === "playbooks" && <IntakePlaybooksTab api={api} />}
+      {subTab === "board" && selectedLead && (
+        <LeadIntakeDrawer
+          api={api}
+          lead={selectedLead}
+          onClose={() => setSelectedLeadId(null)}
+          onUpdated={load}
+        />
+      )}
+
+      {subTab === "board" && loadError && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
           <span>{loadError}</span>
           <button
@@ -193,7 +264,7 @@ export function CrmPage({ api }: { api: ApiClient }) {
         </div>
       )}
 
-      {showForm && (
+      {subTab === "board" && showForm && (
         <section className="space-y-3 rounded-2xl border border-brand-200 bg-white p-5 shadow-2xs dark:border-brand-900/60 dark:bg-slate-900">
           <h2 className="text-base font-semibold">
             {editingId ? t("crm.editLead") : t("crm.newLead")}
@@ -301,143 +372,154 @@ export function CrmPage({ api }: { api: ApiClient }) {
         </section>
       )}
 
-      {loading ? (
-        <CardSkeleton rows={4} />
-      ) : leads.length === 0 ? (
-        <EmptyState
-          icon={KanbanSquare}
-          title={t("crm.emptyTitle")}
-          description={t("crm.emptyDescription")}
-        />
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {STAGES.map((stage) => {
-            const items = leads.filter((l) => l.stage === stage);
-            return (
-              <section
-                key={stage}
-                className="flex flex-col space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold">{t(`crm.stages.${stage}`)}</h2>
-                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    {items.length}
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {items.map((lead) => (
-                    <article
-                      key={lead.id}
-                      className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-2xs dark:border-slate-800 dark:bg-slate-900"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-sm font-semibold">{lead.name}</div>
-                          <div className="text-slate-500">
-                            {[lead.area, t(`crm.source.${lead.source}`)]
-                              .filter(Boolean)
-                              .join(" · ")}
+      {subTab === "board" &&
+        (loading ? (
+          <CardSkeleton rows={4} />
+        ) : leads.length === 0 ? (
+          <EmptyState
+            icon={KanbanSquare}
+            title={t("crm.emptyTitle")}
+            description={t("crm.emptyDescription")}
+          />
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {STAGES.map((stage) => {
+              const items = leads.filter((l) => l.stage === stage);
+              return (
+                <section
+                  key={stage}
+                  className="flex flex-col space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50"
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold">{t(`crm.stages.${stage}`)}</h2>
+                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      {items.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {items.map((lead) => (
+                      <article
+                        key={lead.id}
+                        className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-semibold">{lead.name}</div>
+                            <div className="text-slate-500">
+                              {[lead.area, t(`crm.source.${lead.source}`)]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${urgencyBadgeClass(lead.urgency)}`}
+                          >
+                            {t(`crm.urgency.${lead.urgency}`)}
+                          </span>
+                        </div>
+                        {lead.estimatedValueBrl !== null && (
+                          <div className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                            R$ {lead.estimatedValueBrl.toLocaleString("pt-BR")}
+                          </div>
+                        )}
+                        {lead.notes && (
+                          <p className="line-clamp-2 text-slate-600 dark:text-slate-300">
+                            {lead.notes}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                          <div className="flex items-center gap-1">
+                            {STAGES.indexOf(lead.stage) > 0 && (
+                              <button
+                                type="button"
+                                aria-label={t("crm.movePrevStage")}
+                                title={t("crm.movePrevStage")}
+                                onClick={() => {
+                                  const prev = STAGES[STAGES.indexOf(lead.stage) - 1];
+                                  if (prev) void handleMoveStage(lead, prev);
+                                }}
+                                className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
+                              >
+                                <ArrowLeft className="h-3 w-3" />
+                              </button>
+                            )}
+                            <select
+                              aria-label={t("crm.stageSelectLabel", { name: lead.name })}
+                              className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                              value={lead.stage}
+                              onChange={(e) =>
+                                void handleMoveStage(lead, e.target.value as LeadStage)
+                              }
+                            >
+                              {STAGES.map((s) => (
+                                <option key={s} value={s}>
+                                  {t(`crm.stages.${s}`)}
+                                </option>
+                              ))}
+                            </select>
+                            {STAGES.indexOf(lead.stage) < STAGES.length - 1 && (
+                              <button
+                                type="button"
+                                aria-label={t("crm.moveNextStage")}
+                                title={t("crm.moveNextStage")}
+                                onClick={() => {
+                                  const next = STAGES[STAGES.indexOf(lead.stage) + 1];
+                                  if (next) void handleMoveStage(lead, next);
+                                }}
+                                className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
+                              >
+                                <ArrowRight className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedLeadId((cur) => (cur === lead.id ? null : lead.id))
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-brand-300 bg-brand-50 px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/50 dark:text-brand-300"
+                            >
+                              <FileSignature className="h-3 w-3" />
+                              {t("intake.openFolderContractBtn")}
+                            </button>
+                            {!lead.clientId && lead.stage !== "lost" && (
+                              <button
+                                type="button"
+                                disabled={convertingId === lead.id}
+                                onClick={() => void handleConvert(lead)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                              >
+                                <UserCheck className="h-3 w-3" />
+                                {t("crm.convertBtn")}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={t("common.edit")}
+                              onClick={() => startEdit(lead)}
+                              className="rounded-lg p-1 text-slate-400 hover:text-brand-600"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t("common.delete")}
+                              onClick={() => setDeleteTarget(lead)}
+                              className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </div>
-                        <span
-                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${urgencyBadgeClass(lead.urgency)}`}
-                        >
-                          {t(`crm.urgency.${lead.urgency}`)}
-                        </span>
-                      </div>
-                      {lead.estimatedValueBrl !== null && (
-                        <div className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">
-                          R$ {lead.estimatedValueBrl.toLocaleString("pt-BR")}
-                        </div>
-                      )}
-                      {lead.notes && (
-                        <p className="line-clamp-2 text-slate-600 dark:text-slate-300">
-                          {lead.notes}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-                        <div className="flex items-center gap-1">
-                          {STAGES.indexOf(lead.stage) > 0 && (
-                            <button
-                              type="button"
-                              aria-label={t("crm.movePrevStage")}
-                              title={t("crm.movePrevStage")}
-                              onClick={() => {
-                                const prev = STAGES[STAGES.indexOf(lead.stage) - 1];
-                                if (prev) void handleMoveStage(lead, prev);
-                              }}
-                              className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
-                            >
-                              <ArrowLeft className="h-3 w-3" />
-                            </button>
-                          )}
-                          <select
-                            aria-label={t("crm.stageSelectLabel", { name: lead.name })}
-                            className="rounded-lg border border-slate-300 bg-transparent px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
-                            value={lead.stage}
-                            onChange={(e) =>
-                              void handleMoveStage(lead, e.target.value as LeadStage)
-                            }
-                          >
-                            {STAGES.map((s) => (
-                              <option key={s} value={s}>
-                                {t(`crm.stages.${s}`)}
-                              </option>
-                            ))}
-                          </select>
-                          {STAGES.indexOf(lead.stage) < STAGES.length - 1 && (
-                            <button
-                              type="button"
-                              aria-label={t("crm.moveNextStage")}
-                              title={t("crm.moveNextStage")}
-                              onClick={() => {
-                                const next = STAGES[STAGES.indexOf(lead.stage) + 1];
-                                if (next) void handleMoveStage(lead, next);
-                              }}
-                              className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:hover:bg-slate-800"
-                            >
-                              <ArrowRight className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1">
-                          {!lead.clientId && lead.stage !== "lost" && (
-                            <button
-                              type="button"
-                              disabled={convertingId === lead.id}
-                              onClick={() => void handleConvert(lead)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                            >
-                              <UserCheck className="h-3 w-3" />
-                              {t("crm.convertBtn")}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            aria-label={t("common.edit")}
-                            onClick={() => startEdit(lead)}
-                            className="rounded-lg p-1 text-slate-400 hover:text-brand-600"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={t("common.delete")}
-                            onClick={() => setDeleteTarget(lead)}
-                            className="rounded-lg p-1 text-slate-400 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        ))}
 
       <ConfirmModal
         open={deleteTarget !== null}

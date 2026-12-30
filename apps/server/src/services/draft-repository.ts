@@ -24,6 +24,8 @@ interface DraftRow {
   approval_code: string;
   prepared_by_name?: string | null;
   reviewed_by_name?: string | null;
+  attachment_file_id?: string | null;
+  attachment_filename?: string | null;
   created_at: string;
   resolved_at: string | null;
 }
@@ -50,6 +52,8 @@ function mapDraft(row: DraftRow): PendingDraft {
     approvalCode: row.approval_code,
     preparedByName: row.prepared_by_name ?? null,
     reviewedByName: row.reviewed_by_name ?? null,
+    attachmentFileId: row.attachment_file_id ?? null,
+    attachmentFilename: row.attachment_filename ?? null,
     createdAt: row.created_at,
     resolvedAt: row.resolved_at,
   };
@@ -74,6 +78,8 @@ export class DraftRepository {
     action: PendingDraft["action"];
     reason: string;
     matchedGuidelineIds: string[];
+    attachmentFileId?: string | null;
+    preparedByName?: string | null;
   }): PendingDraft {
     const id = nanoid();
     const approvalCode = generateApprovalCode();
@@ -83,8 +89,8 @@ export class DraftRepository {
       `INSERT INTO pending_drafts
        (id, conversation_id, channel, incoming_message_id, subject, in_reply_to, references_header,
         suggested_reply, edited_reply, confidence, action, reason, matched_guideline_ids_json,
-        status, approval_code, created_at, resolved_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'pending', ?, ?, NULL)`,
+        status, approval_code, prepared_by_name, attachment_file_id, created_at, resolved_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, NULL)`,
       id,
       input.conversationId,
       input.channel,
@@ -98,6 +104,8 @@ export class DraftRepository {
       input.reason,
       JSON.stringify(input.matchedGuidelineIds),
       approvalCode,
+      input.preparedByName ?? null,
+      input.attachmentFileId ?? null,
       createdAt,
     );
 
@@ -113,10 +121,11 @@ export class DraftRepository {
     const params = status ? [status] : [];
     return this.db
       .all<DraftRow>(
-        `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
+        `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address, cf.filename as attachment_filename
          FROM pending_drafts d
          LEFT JOIN messages m ON m.id = d.incoming_message_id
          LEFT JOIN conversations c ON c.id = d.conversation_id
+         LEFT JOIN client_files cf ON cf.id = d.attachment_file_id
          ${where}
          ORDER BY d.created_at DESC`,
         ...params,
@@ -126,10 +135,11 @@ export class DraftRepository {
 
   getById(id: string): PendingDraft | null {
     const row = this.db.get<DraftRow>(
-      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
+      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address, cf.filename as attachment_filename
        FROM pending_drafts d
        LEFT JOIN messages m ON m.id = d.incoming_message_id
        LEFT JOIN conversations c ON c.id = d.conversation_id
+       LEFT JOIN client_files cf ON cf.id = d.attachment_file_id
        WHERE d.id = ?`,
       id,
     );
@@ -138,10 +148,11 @@ export class DraftRepository {
 
   getPendingByCode(code: string): PendingDraft | null {
     const row = this.db.get<DraftRow>(
-      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address
+      `SELECT d.*, m.body as incoming_text, c.contact_name, c.contact_address, cf.filename as attachment_filename
        FROM pending_drafts d
        LEFT JOIN messages m ON m.id = d.incoming_message_id
        LEFT JOIN conversations c ON c.id = d.conversation_id
+       LEFT JOIN client_files cf ON cf.id = d.attachment_file_id
        WHERE upper(d.approval_code) = ? AND d.status = 'pending'
        ORDER BY d.created_at DESC
        LIMIT 1`,

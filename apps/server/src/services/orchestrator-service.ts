@@ -12,6 +12,12 @@ import type { ConversationService } from "./conversation-service.js";
 import { DraftRepository } from "./draft-repository.js";
 import type { SettingsService } from "./settings-service.js";
 
+export interface InboundAttachment {
+  filename: string;
+  mimeType: string;
+  data: Buffer;
+}
+
 export interface NormalizedInboundMessage {
   channel: ChannelType;
   externalConversationId: string;
@@ -24,6 +30,7 @@ export interface NormalizedInboundMessage {
   referencesHeader?: string | null;
   text: string;
   mediaType?: string | null;
+  attachments?: InboundAttachment[];
   forceEscalateToHuman?: boolean;
   timestamp?: Date;
 }
@@ -37,9 +44,20 @@ export interface OrchestratorDispatchFn {
     conversationId: string;
     inReplyTo?: string | null;
     referencesHeader?: string | null;
+    attachmentFileId?: string | null;
     isAutomated?: boolean;
   }): Promise<string | void>;
 }
+
+export type InboundIntakeHook = (input: {
+  conversationId: string;
+  channel: ChannelType;
+  contactName: string;
+  contactAddress: string;
+  clientId?: string | null;
+  text: string;
+  attachments?: InboundAttachment[];
+}) => { promptAddon: string | null };
 
 export interface OrchestratorOutcome {
   status:
@@ -71,6 +89,7 @@ export class OrchestratorService {
     // No-op until channel dispatcher is attached
   };
   private onDraftCreatedHook?: (draft: PendingDraft) => void;
+  private inboundIntakeHook?: InboundIntakeHook;
 
   constructor(
     private readonly db: DatabaseDriver,
@@ -88,6 +107,10 @@ export class OrchestratorService {
 
   onDraftCreated(fn: (draft: PendingDraft) => void): void {
     this.onDraftCreatedHook = fn;
+  }
+
+  setInboundIntakeHook(fn: InboundIntakeHook): void {
+    this.inboundIntakeHook = fn;
   }
 
   togglePanic(paused: boolean): { paused: boolean; cancelledQueued: number } {
@@ -128,6 +151,7 @@ export class OrchestratorService {
     senderLabel: string;
     inReplyTo?: string | null;
     referencesHeader?: string | null;
+    attachmentFileId?: string | null;
     isAutomated?: boolean;
     actorName?: string | null;
   }): Promise<Message> {
@@ -139,6 +163,7 @@ export class OrchestratorService {
       conversationId: input.conversationId,
       inReplyTo: input.inReplyTo ?? null,
       referencesHeader: input.referencesHeader ?? null,
+      attachmentFileId: input.attachmentFileId ?? null,
       isAutomated: input.isAutomated ?? true,
     });
 
@@ -235,6 +260,17 @@ export class OrchestratorService {
       timestamp: new Date().toISOString(),
     });
 
+    // Save inbound attachments into client/lead folder and update intake triage stage
+    const intakeResult = this.inboundIntakeHook?.({
+      conversationId: conv.id,
+      channel: msg.channel,
+      contactName: msg.contactName,
+      contactAddress: msg.contactAddress,
+      clientId: msg.clientId ?? conv.clientId,
+      text: msg.text,
+      attachments: msg.attachments,
+    });
+
     if (this.conversationService.isHumanPaused(conv.id, now)) {
       return { status: "human_paused", conversationId: conv.id, messageId: savedMsg.id };
     }
@@ -302,6 +338,7 @@ export class OrchestratorService {
       conversationId: conv.id,
       incomingMessage: msg.text,
       history,
+      extraSystemContext: intakeResult?.promptAddon ?? null,
     });
 
     if (evalRes.auditLog) {
@@ -497,6 +534,8 @@ export class OrchestratorService {
     action: PendingDraft["action"];
     reason: string;
     matchedGuidelineIds: string[];
+    attachmentFileId?: string | null;
+    preparedByName?: string | null;
   }): PendingDraft {
     const draft = this.drafts.insert(input);
     this.emitEvent({
@@ -528,6 +567,32 @@ export class OrchestratorService {
       action: "draft",
       reason: input.reason,
       matchedGuidelineIds: [],
+    });
+  }
+
+  createManualDraft(input: {
+    conversationId: string;
+    channel: ChannelType;
+    subject: string | null;
+    suggestedReply: string;
+    reason: string;
+    attachmentFileId?: string | null;
+    preparedByName?: string | null;
+  }): PendingDraft {
+    return this.createDraft({
+      conversationId: input.conversationId,
+      channel: input.channel,
+      incomingMessageId: null,
+      subject: input.subject,
+      inReplyTo: null,
+      referencesHeader: null,
+      suggestedReply: input.suggestedReply,
+      confidence: 1,
+      action: "draft",
+      reason: input.reason,
+      matchedGuidelineIds: [],
+      attachmentFileId: input.attachmentFileId ?? null,
+      preparedByName: input.preparedByName ?? null,
     });
   }
 
@@ -592,6 +657,7 @@ export class OrchestratorService {
       senderLabel: "human-approved",
       inReplyTo: draft.inReplyTo ?? null,
       referencesHeader: draft.referencesHeader ?? null,
+      attachmentFileId: draft.attachmentFileId ?? null,
       isAutomated: false,
       actorName: reviewedByName ?? null,
     });

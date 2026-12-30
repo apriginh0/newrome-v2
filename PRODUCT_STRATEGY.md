@@ -72,7 +72,12 @@ Ferramentas altamente especializadas ou com custo de infraestrutura/dados própr
 3. **v2.3 (Implementado no Piloto `v2.3.0-pilot.2`):**
    - **Modo Equipe em 4 Níveis (`level_1..level_4`) + Rede Local (LAN):** login individual (`scrypt`), expiração dupla (inatividade + corte diário), autoria nominal, prevenção de suspensão no Desktop (`powerSaveBlocker`) e telemetria sanitizada fim-a-fim.
    - **Melhorias pós-feedback Dia 1:** correção do `agy --print=<prompt>`, captura de tokens reais em CLI, diagnóstico explícito do DataJud, redesenho de Processos/Prazos/DJEN, opção _"Ambos (WhatsApp + E-mail)"_ no Tradutor, filtros por etiqueta/arquivo no Acervo, 3 temas regionais permanentes (_Sol de Olinda_, _Manguebeat_, _Cordel & Xilogravura_) e blindagem P0 (RBAC + autonomia ancorada em orientações).
-4. **v2.4+ (Próximos ciclos):**
+4. **v2.4 (Implementado — Triagem Guiada, Contratos Prontos e Pasta do Cliente):**
+   - **Biblioteca de Contratos Prontos:** upload de contratos reais do escritório (`.pdf`/`.txt`/`.md`), resumo validado em linguagem simples ancorado nas cláusulas (a IA nunca inventa preços) e geração de PDF preenchido com a qualificação do contratante (`CONTRATANTE` + data) preservando as regras originais.
+   - **Roteiros de Triagem Prontos de Fábrica:** pacotes pré-curados (Previdenciário/INSS, Trabalhista, Família, Consumidor/Cível) divididos em 3 camadas naturais (_Abertura_, _Triagem do Caso_, _Dados para Contrato_), com opção de bloquear qualquer pergunta, adicionar novas e vincular o contrato da área.
+   - **Movimentação no Painel de Triagem + Trava de 10s no Copiloto + Assinatura Realista:** avanço automático `Novo → Triagem`, preparo do contrato em 1 clique (`Triagem → Proposta`) indo ao Copiloto com anexo PDF pronto para conferência em 10s, e confirmação de assinatura (`Proposta → Fechado`) aceitando foto/scan no WhatsApp ou E-mail, PDF digital (ex.: Gov.br) ou entrega em mãos no escritório.
+   - **Pasta Local por Cliente + Checklist Essencial Extensível:** captura automática de fotos/PDFs recebidos no WhatsApp e E-mail em `NEWROME_DATA_DIR/client-files/`, checklist enxuto apenas com os 4 documentos essenciais por padrão + adição livre de documentos específicos como pendentes a qualquer momento + botão de 1 clique para cobrar apenas os pendentes no Copiloto (com cobertura completa no Backup Criptografado, RBAC e Expurgo LGPD).
+5. **v2.5+ (Próximos ciclos):**
    - **Gerador enxuto de Minutas** (peças de referência + contexto do caso → exportação `.docx`).
    - **SaaS / VPS gerenciada para equipes** com acesso externo TLS/HTTPS.
    - **APIs de acoplamento** para os produtos satélites (_Jurisprudência Nacional_ e _Minutas Pro_).

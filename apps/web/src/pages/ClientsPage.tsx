@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Download, FileDown, Pencil, Trash2, Upload, Users } from "lucide-react";
+import { Download, FileDown, FolderOpen, Pencil, Trash2, Upload, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@newrome/shared";
+import { ClientFilesChecklistPanel } from "../components/ClientFilesChecklistPanel";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../components/ToastProvider";
@@ -13,6 +14,7 @@ export function ClientsPage({ api }: { api: ApiClient }) {
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [folderClientId, setFolderClientId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [purgeHistory, setPurgeHistory] = useState(false);
   const [name, setName] = useState("");
@@ -209,52 +211,71 @@ export function ClientsPage({ api }: { api: ApiClient }) {
             />
           ) : (
             clients.map((c) => (
-              <div
-                key={c.id}
-                className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-2xs dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div>
-                  <p className="font-semibold">{c.name}</p>
-                  <p className="text-xs text-slate-500">
-                    {[c.email, c.whatsapp ? `+${c.whatsapp}` : null].filter(Boolean).join(" · ")}
-                  </p>
+              <div key={c.id} className="space-y-2">
+                <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+                  <div>
+                    <p className="font-semibold">{c.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {[c.email, c.whatsapp ? `+${c.whatsapp}` : null].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setFolderClientId((cur) => (cur === c.id ? null : c.id))}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                        folderClientId === c.id
+                          ? "bg-brand-600 text-white"
+                          : "border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" />
+                      {t("intake.clientFolderBtn")}
+                    </button>
+                    <button
+                      type="button"
+                      title={t("clients.exportDossier")}
+                      aria-label={t("clients.exportDossier")}
+                      onClick={() => void handleExportDossier(c)}
+                      className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <FileDown className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("common.edit")}
+                      onClick={() => {
+                        setEditingId(c.id);
+                        setName(c.name);
+                        setEmail(c.email ?? "");
+                        setWhatsapp(c.whatsapp ? `+${c.whatsapp}` : "");
+                        setNotes(c.notes ?? "");
+                      }}
+                      className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("common.delete")}
+                      onClick={() => {
+                        setPurgeHistory(false);
+                        setDeleteId(c.id);
+                      }}
+                      className="rounded-lg p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    title={t("clients.exportDossier")}
-                    aria-label={t("clients.exportDossier")}
-                    onClick={() => void handleExportDossier(c)}
-                    className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    <FileDown className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("common.edit")}
-                    onClick={() => {
-                      setEditingId(c.id);
-                      setName(c.name);
-                      setEmail(c.email ?? "");
-                      setWhatsapp(c.whatsapp ? `+${c.whatsapp}` : "");
-                      setNotes(c.notes ?? "");
-                    }}
-                    className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("common.delete")}
-                    onClick={() => {
-                      setPurgeHistory(false);
-                      setDeleteId(c.id);
-                    }}
-                    className="rounded-lg p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+                {folderClientId === c.id && (
+                  <ClientFilesChecklistPanel
+                    api={api}
+                    ownerType="client"
+                    ownerId={c.id}
+                    ownerName={c.name}
+                  />
+                )}
               </div>
             ))
           )}

@@ -176,6 +176,8 @@ export const PendingDraftSchema = z.object({
   approvalCode: z.string(),
   preparedByName: z.string().nullable().optional(),
   reviewedByName: z.string().nullable().optional(),
+  attachmentFileId: z.string().nullable().optional(),
+  attachmentFilename: z.string().nullable().optional(),
   createdAt: z.string(),
   resolvedAt: z.string().nullable(),
 });

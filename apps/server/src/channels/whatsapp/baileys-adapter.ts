@@ -31,7 +31,8 @@ export interface BaileysSocketLike {
   };
   sendMessage(
     jid: string,
-    content: { text: string },
+    content:
+      { text: string } | { document: Buffer; mimetype: string; fileName: string; caption?: string },
   ): Promise<{ key?: { id?: string | null } } | undefined>;
   sendPresenceUpdate?(type: "composing" | "paused", jid: string): Promise<void>;
   end?(error?: Error): void;
@@ -72,35 +73,47 @@ export function extractTextFromWaMessage(msg: WAMessage): {
   text: string;
   mediaType: string | null;
   isAudio: boolean;
+  attachmentMeta?: { filename: string; mimeType: string } | null;
 } {
   const content = extractMessageContent(msg.message);
   if (!content) {
-    return { text: "", mediaType: null, isAudio: false };
+    return { text: "", mediaType: null, isAudio: false, attachmentMeta: null };
   }
   if (typeof content.conversation === "string" && content.conversation) {
-    return { text: content.conversation, mediaType: null, isAudio: false };
+    return { text: content.conversation, mediaType: null, isAudio: false, attachmentMeta: null };
   }
   if (content.extendedTextMessage?.text) {
-    return { text: content.extendedTextMessage.text, mediaType: null, isAudio: false };
+    return {
+      text: content.extendedTextMessage.text,
+      mediaType: null,
+      isAudio: false,
+      attachmentMeta: null,
+    };
   }
   if (content.audioMessage) {
-    return { text: "[Áudio recebido]", mediaType: "audio", isAudio: true };
+    return { text: "[Áudio recebido]", mediaType: "audio", isAudio: true, attachmentMeta: null };
   }
   if (content.imageMessage) {
+    const mime = content.imageMessage.mimetype ?? "image/jpeg";
+    const ext = mime.includes("png") ? ".png" : mime.includes("webp") ? ".webp" : ".jpg";
     return {
       text: content.imageMessage.caption ?? "[Imagem recebida]",
       mediaType: "image",
       isAudio: false,
+      attachmentMeta: { filename: `whatsapp-imagem-${Date.now()}${ext}`, mimeType: mime },
     };
   }
   if (content.documentMessage) {
+    const mime = content.documentMessage.mimetype ?? "application/pdf";
+    const fname = content.documentMessage.fileName || `whatsapp-documento-${Date.now()}.pdf`;
     return {
       text: content.documentMessage.caption ?? "[Documento recebido]",
       mediaType: "document",
       isAudio: false,
+      attachmentMeta: { filename: fname, mimeType: mime },
     };
   }
-  return { text: "", mediaType: "unknown", isAudio: false };
+  return { text: "", mediaType: "unknown", isAudio: false, attachmentMeta: null };
 }
 
 function extractMessageTimestampMs(msg: WAMessage): number | null {
@@ -170,6 +183,7 @@ export class BaileysAdapter implements ChannelAdapter {
           clientId: merged.clientId,
           text: merged.combinedText,
           mediaType: merged.mediaType,
+          attachments: merged.attachments.length > 0 ? merged.attachments : undefined,
           forceEscalateToHuman: merged.forceEscalateToHuman,
           timestamp: merged.timestamp,
         };
@@ -474,6 +488,8 @@ export class BaileysAdapter implements ChannelAdapter {
       forceEscalateToHuman = true;
     }
 
+    let downloadedAttachments:
+      Array<{ filename: string; mimeType: string; data: Buffer }> | undefined;
     if (extracted.isAudio) {
       const audioBuf = await this.mediaDownloader(msg);
       const transcription = await this.audioTranscriber.transcribeIfEnabled(audioBuf);
@@ -484,6 +500,18 @@ export class BaileysAdapter implements ChannelAdapter {
         forceEscalateToHuman = true;
       }
     } else if (extracted.mediaType && extracted.mediaType !== "unknown") {
+      if (extracted.attachmentMeta) {
+        const mediaBuf = await this.mediaDownloader(msg);
+        if (mediaBuf && mediaBuf.byteLength > 0 && mediaBuf.byteLength <= 10 * 1024 * 1024) {
+          downloadedAttachments = [
+            {
+              filename: extracted.attachmentMeta.filename,
+              mimeType: extracted.attachmentMeta.mimeType,
+              data: mediaBuf,
+            },
+          ];
+        }
+      }
       if (!text.trim()) forceEscalateToHuman = true;
     }
 
@@ -496,6 +524,7 @@ export class BaileysAdapter implements ChannelAdapter {
       contactAddress: resolved.jid,
       clientId: client?.id ?? null,
       mediaType: extracted.mediaType,
+      attachments: downloadedAttachments,
       forceEscalateToHuman,
       timestamp: new Date(msgTsMs ?? this.nowFn()),
     });
@@ -516,7 +545,14 @@ export class BaileysAdapter implements ChannelAdapter {
         // non-fatal presence failure
       }
     }
-    const result = await this.socket.sendMessage(jid, { text: payload.body });
+    const result = payload.attachment
+      ? await this.socket.sendMessage(jid, {
+          document: payload.attachment.data,
+          mimetype: payload.attachment.mimeType,
+          fileName: payload.attachment.filename,
+          caption: payload.body,
+        })
+      : await this.socket.sendMessage(jid, { text: payload.body });
     const sentId = result?.key?.id;
     if (sentId) {
       this.sentMessageIds.add(sentId);

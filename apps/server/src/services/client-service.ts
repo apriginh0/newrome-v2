@@ -68,10 +68,16 @@ export function normalizeWhatsappNumber(
 }
 
 export class ClientService {
+  private onPurgeHook?: (clientId: string) => void;
+
   constructor(
     private readonly db: DatabaseDriver,
     private readonly getDefaultCountryCode: () => string,
   ) {}
+
+  setPurgeHook(fn: (clientId: string) => void): void {
+    this.onPurgeHook = fn;
+  }
 
   list(search?: string, pagination?: { limit?: number; offset?: number }): Client[] {
     const limit = Math.min(1000, Math.max(1, pagination?.limit ?? 500));
@@ -317,6 +323,11 @@ export class ClientService {
       const purgedCases = this.db.run("DELETE FROM legal_cases WHERE client_id = ?", id).changes;
       const purgedLeads = this.db.run("DELETE FROM leads WHERE client_id = ?", id).changes;
 
+      // Purge physical & DB client vault files and checklist items (LGPD Art. 18)
+      this.onPurgeHook?.(id);
+      this.db.run("DELETE FROM client_checklist_items WHERE client_id = ?", id);
+      this.db.run("DELETE FROM client_files WHERE client_id = ?", id);
+
       this.db.run("DELETE FROM template_dispatches WHERE client_id = ?", id);
       const removed = this.db.run("DELETE FROM clients WHERE id = ?", id).changes > 0;
       return {
@@ -340,6 +351,8 @@ export class ClientService {
     cases: Record<string, unknown>[];
     caseReminders: Record<string, unknown>[];
     caseDocuments: Record<string, unknown>[];
+    clientFiles: Record<string, unknown>[];
+    clientChecklist: Record<string, unknown>[];
     leads: Record<string, unknown>[];
     conversations: Array<{
       conversation: Record<string, unknown>;
@@ -393,6 +406,16 @@ export class ClientService {
       client.id,
     );
 
+    const clientFiles = this.db.all<Record<string, unknown>>(
+      "SELECT id, client_id, lead_id, category, filename, mime_type, size_bytes, origin, status, notes, created_at FROM client_files WHERE client_id = ? ORDER BY created_at DESC",
+      client.id,
+    );
+
+    const clientChecklist = this.db.all<Record<string, unknown>>(
+      "SELECT * FROM client_checklist_items WHERE client_id = ? ORDER BY is_essential DESC, created_at ASC",
+      client.id,
+    );
+
     const leads = this.db.all<Record<string, unknown>>(
       "SELECT * FROM leads WHERE client_id = ? ORDER BY updated_at DESC",
       client.id,
@@ -404,6 +427,8 @@ export class ClientService {
       cases,
       caseReminders,
       caseDocuments,
+      clientFiles,
+      clientChecklist,
       leads,
       conversations,
       templateDispatches,

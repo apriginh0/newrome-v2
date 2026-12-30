@@ -46,6 +46,7 @@ export interface SmtpTransportLike {
     inReplyTo?: string;
     references?: string;
     headers?: Record<string, string>;
+    attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
   }): Promise<{ messageId?: string }>;
   close?(): void;
 }
@@ -514,6 +515,20 @@ export class EmailAdapter implements ChannelAdapter {
       return false;
     }
 
+    const inboundAttachments = (parsed.attachments ?? [])
+      .filter(
+        (att) =>
+          Buffer.isBuffer(att.content) &&
+          att.content.byteLength > 0 &&
+          att.content.byteLength <= 10 * 1024 * 1024,
+      )
+      .slice(0, 10)
+      .map((att, idx) => ({
+        filename: att.filename || `email-anexo-${idx + 1}`,
+        mimeType: att.contentType || "application/octet-stream",
+        data: att.content,
+      }));
+
     const inbound: NormalizedInboundMessage = {
       channel: "email",
       externalConversationId: fromAddress,
@@ -529,6 +544,7 @@ export class EmailAdapter implements ChannelAdapter {
           ? `${parsed.references} ${messageId}`
           : messageId,
       text: body,
+      attachments: inboundAttachments.length > 0 ? inboundAttachments : undefined,
       timestamp: parsed.date ?? new Date(),
     };
 
@@ -643,6 +659,15 @@ export class EmailAdapter implements ChannelAdapter {
         inReplyTo: payload.inReplyTo ?? undefined,
         references: payload.referencesHeader ?? undefined,
         headers,
+        attachments: payload.attachment
+          ? [
+              {
+                filename: payload.attachment.filename,
+                content: payload.attachment.data,
+                contentType: payload.attachment.mimeType,
+              },
+            ]
+          : undefined,
       });
       return { externalId: result.messageId };
     } finally {

@@ -1,8 +1,12 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { APP_VERSION } from "@newrome/shared";
 import { AIEngine, type GenerateDecisionFn } from "./ai/ai-engine.js";
 import type { CliCommandRunner } from "./ai/cli-provider.js";
 import type { ModelFactory } from "./ai/provider-factory.js";
 import { registerCasesRoutes } from "./api/cases-routes.js";
+import { registerIntakeRoutes } from "./api/intake-routes.js";
 import { registerPhase2Routes } from "./api/phase2-routes.js";
 import { registerPhase3Routes } from "./api/phase3-routes.js";
 import { registerPhase4Routes } from "./api/phase4-routes.js";
@@ -20,6 +24,8 @@ import { resolveAppPaths } from "./paths.js";
 import { SECRET_NAMES } from "./services/settings-service.js";
 import { CaseService } from "./services/case-service.js";
 import { CaseSyncService } from "./services/case-sync-service.js";
+import { ClientFileVaultService } from "./services/client-file-vault.js";
+import { ContractIntakeService } from "./services/contract-intake-service.js";
 import { DjenService } from "./services/djen-service.js";
 import { DocumentService } from "./services/document-service.js";
 import { EvalService } from "./services/eval-service.js";
@@ -48,6 +54,8 @@ export interface FullServerContext extends AppContext {
   djenService: DjenService;
   documentService: DocumentService;
   leadService: LeadService;
+  clientFileVault: ClientFileVaultService;
+  contractIntakeService: ContractIntakeService;
   templateDispatchService: TemplateDispatchService;
   emailAdapter: EmailAdapter;
   whatsappAdapter: BaileysAdapter;
@@ -68,6 +76,8 @@ export async function createFullServer(
     djenService: DjenService;
     documentService: DocumentService;
     leadService: LeadService;
+    clientFileVault: ClientFileVaultService;
+    contractIntakeService: ContractIntakeService;
     templateDispatchService: TemplateDispatchService;
     emailAdapter: EmailAdapter;
     whatsappAdapter: BaileysAdapter;
@@ -109,6 +119,31 @@ export async function createFullServer(
       );
       const documentService = new DocumentService(appCtx.db, aiEngine);
       const leadService = new LeadService(appCtx.db, appCtx.clientService, caseService);
+      const ephemeralVaultRoot =
+        options.dbPath === ":memory:" && !options.dataDir
+          ? fs.mkdtempSync(path.join(os.tmpdir(), "newrome-vault-"))
+          : null;
+      const clientFilesDir = ephemeralVaultRoot
+        ? path.join(ephemeralVaultRoot, "client-files")
+        : paths.clientFilesDir;
+      const contractTemplatesDir = ephemeralVaultRoot
+        ? path.join(ephemeralVaultRoot, "contract-templates")
+        : paths.contractTemplatesDir;
+      const clientFileVault = new ClientFileVaultService(appCtx.db, clientFilesDir);
+      const contractIntakeService = new ContractIntakeService(
+        appCtx.db,
+        contractTemplatesDir,
+        clientFileVault,
+        leadService,
+        appCtx.conversationService,
+        orchestrator,
+      );
+      appCtx.clientService.setPurgeHook((clientId) => {
+        clientFileVault.purgeForClient(clientId);
+      });
+      orchestrator.setInboundIntakeHook((inbound) =>
+        contractIntakeService.processInboundForIntake(inbound),
+      );
       const templateDispatchService = new TemplateDispatchService(
         appCtx.db,
         appCtx.templateService,
@@ -137,15 +172,28 @@ export async function createFullServer(
         { socketFactory: options.socketFactory },
       );
 
+      const resolveQueueAttachment = (attachmentFileId?: string | null) => {
+        if (!attachmentFileId) return null;
+        const found = clientFileVault.getFileWithPath(attachmentFileId);
+        if (!found || !fs.existsSync(found.absolutePath)) return null;
+        return {
+          filename: found.file.filename,
+          mimeType: found.file.mimeType,
+          data: fs.readFileSync(found.absolutePath),
+        };
+      };
+
       const queueWorker = new OutboundQueueWorker(
         appCtx.db,
         appCtx.settingsService,
         {
           sendWhatsApp: async (recipient, body, sendOpts) => {
-            await whatsappAdapter.sendMessage({ recipient, body }, sendOpts);
+            const attachment = resolveQueueAttachment(sendOpts?.attachmentFileId);
+            await whatsappAdapter.sendMessage({ recipient, body, attachment }, sendOpts);
           },
           sendEmail: async (payload) => {
-            await emailAdapter.sendMessage(payload);
+            const attachment = resolveQueueAttachment(payload.attachmentFileId);
+            await emailAdapter.sendMessage({ ...payload, attachment });
           },
         },
         {
@@ -269,6 +317,14 @@ export async function createFullServer(
       registerPhase4Routes(appCtx, { whatsappAdapter, orchestrator });
       registerCasesRoutes(appCtx, { caseService });
       registerV22Routes(appCtx, { djenService, caseSyncService, documentService, leadService });
+      registerIntakeRoutes(appCtx.app, {
+        vault: clientFileVault,
+        intakeService: contractIntakeService,
+        clientService: appCtx.clientService,
+        leadService,
+        conversationService: appCtx.conversationService,
+        orchestrator,
+      });
 
       options.registerExtraRoutes?.(appCtx);
 
@@ -281,6 +337,8 @@ export async function createFullServer(
         djenService,
         documentService,
         leadService,
+        clientFileVault,
+        contractIntakeService,
         templateDispatchService,
         emailAdapter,
         whatsappAdapter,
@@ -342,6 +400,11 @@ export async function createFullServer(
         () => queueWorker.stop(),
         () => emailAdapter.stop(),
         () => whatsappAdapter.stop(),
+        () => {
+          if (ephemeralVaultRoot && fs.existsSync(ephemeralVaultRoot)) {
+            fs.rmSync(ephemeralVaultRoot, { recursive: true, force: true });
+          }
+        },
       ];
     },
   });

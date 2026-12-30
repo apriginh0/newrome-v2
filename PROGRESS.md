@@ -287,3 +287,17 @@
 - **Confiabilidade P1/P2 & OAB 001/2024:**
   - Fila sem _Head-of-Line Blocking_ (WhatsApp em limite não trava E-mail), _at-most-once_ cirúrgico (`sending` gravado somente antes da chamada de rede), cursor IMAP avançado por mensagem processada (`uid` sem `seen: false` após marco zero), bloqueio de 5 tentativas erradas no PIN remoto, `pii-masker` expandido (CNJ compacto, CPF com espaços, DDDs BR reais, todos os turnos + neutralização de delimitadores), `post-validator` bloqueando domínios sem `http`, valores `R$` e datas inventadas, datas civis `YYYY-MM-DD` estritas + fuso do escritório no clipper, DataJud `size: 10` multi-grau, fallback neutro LGPD no Tradutor, porta local preferencial `3456` no Desktop, CSV paginado sem corte em 500 + anti-Formula Injection, preço conservador de fallback IA (`$3/$15`), remoção de `apiToken` dos logs Pino, retenção LGPD agendada (24h), `guidelines.allow_auto_reply` (`008_pre_pilot_hardening`) + identificação OAB 001/2024 configurável, `ConfirmModal` na exclusão de lembretes, painel _"Saúde Hoje"_ no Dashboard e regras permanentes adicionadas ao `AGENTS.md`.
 - **Validação Final v2.2.2:** `npm run check` e `npm run test:coverage` com **exit code 0** (**42/42 arquivos, 124/124 testes**, **66.01% Stmts / 67.87% Lines**).
+
+---
+
+## v2.4 — Triagem Guiada, Contratos Prontos e Pasta Local do Cliente
+
+- **Persistência & Contratos (`packages/shared/src/schemas/intake.ts` + migração `010_intake_contracts_and_client_files`):**
+  - Novas tabelas `contract_templates`, `intake_playbooks`, `client_files`, `client_checklist_items` e colunas aditivas em `leads`, `pending_drafts` e `outbound_queue` (`attachment_file_id`).
+- **Cofre Local de Documentos do Cliente & Checklist Essencial Extensível (`client-file-vault.ts` + `simple-pdf.ts`):**
+  - Armazenamento físico seguro em `NEWROME_DATA_DIR/client-files/` com captura automática de fotos/PDFs recebidos via WhatsApp (`BaileysAdapter`) e E-mail (`EmailAdapter`), envio real de anexos PDF aprovados no Copiloto via `OutboundQueueWorker`, gerador PDF 1.4 puro TypeScript (`simple-pdf.ts`) com acentuação PT-BR, checklist limpo de 4 itens essenciais + adição ilimitada de documentos específicos como pendentes e botão de 1 clique para cobrança de pendentes.
+- **Biblioteca de Contratos & Roteiros de Fábrica (`contract-intake-service.ts` + `factory-intake-playbooks.ts` + `intake-routes.ts`):**
+  - 4 roteiros pré-curados de fábrica (_Previdenciário/INSS_, _Trabalhista_, _Família_, _Consumidor/Cível_) em 3 fases naturais, com bloqueio/adição de perguntas e vínculo ao contrato pronto do escritório; avanço automático `Novo → Triagem`, preparo de proposta com PDF preenchido na Fila do Copiloto (`Triagem → Proposta`) e fechamento realista (`Proposta → Fechado` por foto/scan, digital ou em mãos) com consolidação automática da pasta do Cliente.
+- **UI, RBAC, Backup & LGPD:**
+  - Novos componentes `ClientFilesChecklistPanel.tsx`, `ContractsAndPlaybooksPanel.tsx`, `LeadIntakeDrawer.tsx`, integrados em `CrmPage.tsx`, `ClientsPage.tsx` e `CopilotPage.tsx` com tradução completa `pt`/`en`, matriz RBAC 4 níveis, Backup Criptografado, Dossiê LGPD e expurgo físico+banco.
+- **Validação Final v2.4:** `npm run check` com **exit code 0** (**47/47 arquivos, 140/140 testes**).

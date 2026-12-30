@@ -1,3 +1,9 @@
+export interface DebouncedAttachment {
+  filename: string;
+  mimeType: string;
+  data: Buffer;
+}
+
 export interface DebouncedItem {
   messageId: string;
   text: string;
@@ -5,6 +11,7 @@ export interface DebouncedItem {
   contactAddress: string;
   clientId: string | null;
   mediaType?: string | null;
+  attachments?: DebouncedAttachment[];
   forceEscalateToHuman?: boolean;
   timestamp: Date;
 }
@@ -18,6 +25,7 @@ export interface MergedDebouncedMessage {
   contactAddress: string;
   clientId: string | null;
   mediaType: string | null;
+  attachments: DebouncedAttachment[];
   forceEscalateToHuman: boolean;
   timestamp: Date;
 }
@@ -89,6 +97,7 @@ export class MessageDebouncer {
       contactAddress: last.contactAddress || first.contactAddress,
       clientId: last.clientId ?? first.clientId,
       mediaType: items.find((i) => i.mediaType)?.mediaType ?? null,
+      attachments: items.flatMap((i) => i.attachments ?? []),
       forceEscalateToHuman: items.some((i) => i.forceEscalateToHuman),
       timestamp: last.timestamp,
     };

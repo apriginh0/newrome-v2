@@ -12,6 +12,7 @@ export interface OutboundQueueRow {
   in_reply_to: string | null;
   references_header: string | null;
   conversation_id: string | null;
+  attachment_file_id?: string | null;
   is_automated: number;
   status: DeliveryStatus;
   attempts: number;
@@ -25,7 +26,11 @@ export interface QueueSendHooks {
   sendWhatsApp: (
     recipient: string,
     body: string,
-    options?: { sendComposing?: boolean; delayMs?: number },
+    options?: {
+      sendComposing?: boolean;
+      delayMs?: number;
+      attachmentFileId?: string | null;
+    },
   ) => Promise<void>;
   sendEmail: (payload: {
     recipient: string;
@@ -34,6 +39,7 @@ export interface QueueSendHooks {
     inReplyTo: string | null;
     referencesHeader: string | null;
     isAutomated: boolean;
+    attachmentFileId?: string | null;
   }) => Promise<void>;
 }
 
@@ -84,6 +90,7 @@ export class OutboundQueueWorker {
     inReplyTo?: string | null;
     referencesHeader?: string | null;
     conversationId?: string | null;
+    attachmentFileId?: string | null;
     isAutomated?: boolean;
   }): string {
     const id = nanoid();
@@ -91,8 +98,8 @@ export class OutboundQueueWorker {
     const isAutomated = input.isAutomated === false ? 0 : 1;
     this.db.run(
       `INSERT INTO outbound_queue
-       (id, channel, recipient, subject, body, in_reply_to, references_header, conversation_id, is_automated, status, attempts, next_attempt_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
+       (id, channel, recipient, subject, body, in_reply_to, references_header, conversation_id, attachment_file_id, is_automated, status, attempts, next_attempt_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
       id,
       input.channel,
       input.recipient,
@@ -101,6 +108,7 @@ export class OutboundQueueWorker {
       input.inReplyTo ?? null,
       input.referencesHeader ?? null,
       input.conversationId ?? null,
+      input.attachmentFileId ?? null,
       isAutomated,
       now,
       now,
@@ -255,6 +263,7 @@ export class OutboundQueueWorker {
         await this.hooks.sendWhatsApp(item.recipient, item.body, {
           sendComposing: settings.whatsapp.sendComposing,
           delayMs,
+          ...(item.attachment_file_id ? { attachmentFileId: item.attachment_file_id } : {}),
         });
       } else {
         await this.hooks.sendEmail({
@@ -264,6 +273,7 @@ export class OutboundQueueWorker {
           inReplyTo: item.in_reply_to,
           referencesHeader: item.references_header,
           isAutomated: item.is_automated !== 0,
+          ...(item.attachment_file_id ? { attachmentFileId: item.attachment_file_id } : {}),
         });
       }
 

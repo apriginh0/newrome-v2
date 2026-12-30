@@ -1,6 +1,12 @@
 import type { ChannelState, ChannelType } from "@newrome/shared";
 import type { NormalizedInboundMessage } from "../services/orchestrator-service.js";
 
+export interface OutboundAttachment {
+  filename: string;
+  mimeType: string;
+  data: Buffer;
+}
+
 export interface OutboundMessage {
   recipient: string;
   body: string;
@@ -9,6 +15,7 @@ export interface OutboundMessage {
   referencesHeader?: string | null;
   conversationId?: string | null;
   isAutomated?: boolean;
+  attachment?: OutboundAttachment | null;
 }
 
 export interface SendMessageResult {
