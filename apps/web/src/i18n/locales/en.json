@@ -732,5 +732,31 @@
     },
     "copilotAttachmentBadge": "Attachment ready to send: {{filename}}",
     "previewContractBtn": "Download / Preview PDF"
+  },
+  "ollamaSetup": {
+    "title": "Private Local AI on Your Computer (Ollama + Qwen3 8B)",
+    "checkingHardware": "Checking system RAM, disk space, and Ollama engine...",
+    "recheckBtn": "Check again",
+    "ramBadge": "RAM: {{total}} GB ({{free}} GB free)",
+    "diskBadge": "Free disk: {{free}} GB",
+    "ollamaOnlineBadge": "Ollama online (v{{version}})",
+    "ollamaOfflineBadge": "Ollama not detected",
+    "lowRamTitle": "Computer has {{ram}} GB RAM (safe minimum for Local AI: 16 GB)",
+    "lowRamExplanation": "The minimum vetted local legal model (Qwen3 8B) requires ~6.5 GB of RAM. For safety, we do not recommend smaller 3B/4B models because real tests showed they can invert legal concepts such as retainer fee clauses. Pick a lightweight cloud alternative below instead:",
+    "switchToCliBtn": "Use CLI Subscription (0 RAM)",
+    "switchToGeminiApiBtn": "Use Budget API (Gemini Flash)",
+    "lowRamOverrideLabel": "Advanced: I understand the slowdown risk and want to unlock installation below 16 GB",
+    "notInstalledTitle": "We detected that you do not have a local LLM engine (Ollama) installed yet",
+    "notInstalledBody": "Follow our step-by-step installation guide for Windows and Linux in the documentation, then click Check again.",
+    "openDocsGuideBtn": "Open Installation Guide (Windows & Linux)",
+    "installedRecheckBtn": "I installed it — Check again",
+    "calibratedReadyTitle": "Calibrated Legal AI ({{model}}) is ready!",
+    "recalibrateBtn": "Recalibrate profile",
+    "baseAlreadyDownloadedHint": "Base model {{base}} is already on your SSD! Click below to create the calibrated {{calibrated}} profile instantly (no re-download).",
+    "readyToInstallHint": "Your computer meets all requirements! Click below to download {{base}} (~5.2 GB) and automatically create the calibrated {{calibrated}} profile (think disabled, 30m keep_alive, strict JSON).",
+    "installAndCalibrateBtn": "Install & Calibrate Legal AI (Qwen3 8B)",
+    "calibrateNowBtn": "Calibrate Legal AI Now (Instant)",
+    "installStartedToast": "Local AI installation/calibration started in background!",
+    "installCancelledToast": "Download cancelled. You can resume later from where it left off."
   }
 }

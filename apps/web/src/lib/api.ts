@@ -52,6 +52,8 @@ import type {
   LoginResponse,
   Message,
   NetworkStatus,
+  OllamaInstallProgress,
+  OllamaSystemStatus,
   PrepareContractProposalRequest,
   UpdateChecklistItemRequest,
   UpdateClientFileRequest,
@@ -337,6 +339,22 @@ export class ApiClient {
   }
   getCliToolsStatus(): Promise<{ tools: CliToolStatus[] }> {
     return this.request("/api/ai/cli-status");
+  }
+  getOllamaStatus(): Promise<OllamaSystemStatus> {
+    return this.request("/api/ai/ollama/status");
+  }
+  startOllamaInstall(forceOnLowRam = false): Promise<{
+    started: boolean;
+    alreadyRunning?: boolean;
+    progress: OllamaInstallProgress;
+  }> {
+    return this.request("/api/ai/ollama/install", {
+      method: "POST",
+      body: JSON.stringify({ forceOnLowRam }),
+    });
+  }
+  cancelOllamaInstall(): Promise<{ cancelled: boolean; progress: OllamaInstallProgress }> {
+    return this.request("/api/ai/ollama/cancel", { method: "POST" });
   }
 
   // Legal Cases & Reminders

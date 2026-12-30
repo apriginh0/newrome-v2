@@ -11,6 +11,7 @@ import type {
 import { useToast } from "../../components/ToastProvider";
 import type { ApiClient } from "../../lib/api";
 import { AI_PRESETS, getSuggestedModelsForProvider, type AIPreset } from "../../lib/presets";
+import { OllamaSetupCard } from "./OllamaSetupCard";
 
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "0"] as const;
 
@@ -203,6 +204,25 @@ export function AiSettingsTab({
             </>
           )}
         </div>
+
+        {settings.ai.provider === "ollama" && (
+          <OllamaSetupCard
+            api={api}
+            onSelectPreset={onApplyPreset}
+            onActivatedModel={(modelName) =>
+              setSettings({
+                ...settings,
+                ai: {
+                  ...settings.ai,
+                  provider: "ollama",
+                  model: modelName,
+                  baseUrl: settings.ai.baseUrl || "http://127.0.0.1:11434",
+                  timeoutMs: Math.max(settings.ai.timeoutMs, 90000),
+                },
+              })
+            }
+          />
+        )}
 
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block space-y-1 text-sm">

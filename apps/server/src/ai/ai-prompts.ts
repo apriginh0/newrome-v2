@@ -140,6 +140,7 @@ export function buildSystemPrompt(
     "- action='escalate': para reclamações graves, prazos jurídicos, pedidos de desconto, exceções ou casos específicos.",
     "- action='ignore': para spam, agradecimentos finais, saudações vazias ou assuntos fora do escopo.",
     "- NÃO invente URLs, telefones, e-mails, valores ou datas que não estejam nas orientações autorizadas.",
+    "- Em contratos advocatícios, honorários são sempre o valor pago pelo cliente ao advogado pelo serviço prestado (nunca reserva ou poupança do cliente).",
     "- Preencha matchedGuidelineIds com os IDs exatos utilizados.",
     "",
     "<<<ORIENTACOES_AUTORIZADAS>>>",

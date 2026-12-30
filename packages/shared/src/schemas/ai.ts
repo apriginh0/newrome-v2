@@ -23,6 +23,50 @@ export const CliToolStatusSchema = z.object({
 });
 export type CliToolStatus = z.infer<typeof CliToolStatusSchema>;
 
+export const OllamaInstallPhaseSchema = z.enum([
+  "idle",
+  "checking",
+  "pulling",
+  "calibrating",
+  "warming_up",
+  "ready",
+  "error",
+  "cancelled",
+]);
+export type OllamaInstallPhase = z.infer<typeof OllamaInstallPhaseSchema>;
+
+export const OllamaInstallProgressSchema = z.object({
+  phase: OllamaInstallPhaseSchema,
+  percent: z.number().min(0).max(100),
+  downloadedGb: z.number().nonnegative(),
+  totalGb: z.number().nonnegative(),
+  message: z.string(),
+  error: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type OllamaInstallProgress = z.infer<typeof OllamaInstallProgressSchema>;
+
+export const OllamaSystemStatusSchema = z.object({
+  totalRamGb: z.number().nonnegative(),
+  freeRamGb: z.number().nonnegative(),
+  minRamGb: z.number().positive(),
+  ramEligible: z.boolean(),
+  freeDiskGb: z.number().nonnegative().nullable(),
+  minDiskGb: z.number().positive(),
+  diskEligible: z.boolean(),
+  ollamaRunning: z.boolean(),
+  ollamaVersion: z.string().nullable(),
+  baseModelName: z.string(),
+  calibratedModelName: z.string(),
+  baseModelInstalled: z.boolean(),
+  calibratedModelInstalled: z.boolean(),
+  installedModels: z.array(z.string()),
+  platform: z.string(),
+  docsInstallUrl: z.string(),
+  installProgress: OllamaInstallProgressSchema,
+});
+export type OllamaSystemStatus = z.infer<typeof OllamaSystemStatusSchema>;
+
 export const OperationModeSchema = z.enum(["simulation", "copilot", "autonomous", "hybrid"]);
 export type OperationMode = z.infer<typeof OperationModeSchema>;
 

@@ -20,9 +20,10 @@ describe("Portal Web de Documentação (docs-site/)", () => {
       new Function(code)();
     }
 
-    // 10 dynamic chapters + 1 FAQ chapter = 11 ToC items
+    // 11 dynamic chapters (including #ia-local) + 1 FAQ chapter = 12 ToC items
     const tocItems = document.querySelectorAll("#toc-list li");
-    expect(tocItems.length).toBe(11);
+    expect(tocItems.length).toBe(12);
+    expect(document.getElementById("ia-local")).not.toBeNull();
 
     const faqItems = document.querySelectorAll(".faq-item");
     expect(faqItems.length).toBeGreaterThanOrEqual(10);
@@ -43,7 +44,7 @@ describe("Portal Web de Documentação (docs-site/)", () => {
     const restored = Array.from(
       document.querySelectorAll<HTMLElement>("#sections-container .doc-section"),
     ).filter((el) => !el.hidden);
-    expect(restored.length).toBe(10);
+    expect(restored.length).toBe(11);
 
     // Role filter ("team") hides Admin-only chapter ("uso-seguro") and keeps Team chapter ("equipe-rede")
     const teamBtn = document.querySelector<HTMLButtonElement>('.role-pill[data-role="team"]');

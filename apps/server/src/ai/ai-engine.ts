@@ -20,6 +20,7 @@ import {
 import { runCliDecision, runCliPlainText, type CliCommandRunner } from "./cli-provider.js";
 import { estimateCostUsd } from "./cost-estimator.js";
 import { maskPii } from "./pii-masker.js";
+import { runOllamaDecision, runOllamaPlainText } from "./ollama-provider.js";
 import { validateReply } from "./post-validator.js";
 import { defaultModelFactory, type ModelFactory, type ProviderConfig } from "./provider-factory.js";
 
@@ -37,7 +38,9 @@ export {
 export class AIEngine {
   private readonly modelFactory: ModelFactory;
   private readonly generateDecision: GenerateDecisionFn;
+  private readonly hasCustomDecisionFn: boolean;
   private readonly cliRunner?: CliCommandRunner;
+  private readonly fetchFn?: typeof fetch;
   private inFlightReservedUsd = 0;
 
   constructor(
@@ -48,11 +51,14 @@ export class AIEngine {
       modelFactory?: ModelFactory;
       generateDecision?: GenerateDecisionFn;
       cliRunner?: CliCommandRunner;
+      fetchFn?: typeof fetch;
     },
   ) {
     this.modelFactory = options?.modelFactory ?? defaultModelFactory;
     this.generateDecision = options?.generateDecision ?? defaultGenerateDecision;
+    this.hasCustomDecisionFn = Boolean(options?.generateDecision);
     this.cliRunner = options?.cliRunner;
+    this.fetchFn = options?.fetchFn;
   }
 
   getTodaySpentUsd(now = new Date()): number {
@@ -214,18 +220,28 @@ export class AIEngine {
               timeoutMs: settings.ai.timeoutMs,
               runner: this.cliRunner,
             })
-          : await this.generateDecision({
-              model: this.modelFactory({
-                provider: settings.ai.provider,
-                model: settings.ai.model,
-                apiKey,
+          : settings.ai.provider === "ollama" && !this.hasCustomDecisionFn
+            ? await runOllamaDecision({
                 baseUrl: settings.ai.baseUrl,
-              }),
-              system,
-              messages,
-              timeoutMs: settings.ai.timeoutMs,
-              maxOutputTokens,
-            });
+                model: settings.ai.model,
+                system,
+                messages,
+                timeoutMs: Math.max(settings.ai.timeoutMs, 60000),
+                maxOutputTokens,
+                fetchFn: this.fetchFn,
+              })
+            : await this.generateDecision({
+                model: this.modelFactory({
+                  provider: settings.ai.provider,
+                  model: settings.ai.model,
+                  apiKey,
+                  baseUrl: settings.ai.baseUrl,
+                }),
+                system,
+                messages,
+                timeoutMs: settings.ai.timeoutMs,
+                maxOutputTokens,
+              });
 
       let decision: AIDecision = response.output;
       let guardrailBlocked = false;
@@ -365,7 +381,9 @@ export class AIEngine {
       const timeoutMs =
         provider === "cli"
           ? Math.min(Math.max(settings.ai.timeoutMs, 30000), 60000)
-          : Math.min(settings.ai.timeoutMs, 20000);
+          : provider === "ollama"
+            ? Math.min(Math.max(settings.ai.timeoutMs, 60000), 90000)
+            : Math.min(settings.ai.timeoutMs, 20000);
 
       if (provider === "cli") {
         await runCliDecision({
@@ -375,6 +393,15 @@ export class AIEngine {
           messages: healthMessages,
           timeoutMs,
           runner: this.cliRunner,
+        });
+      } else if (provider === "ollama" && !this.hasCustomDecisionFn) {
+        await runOllamaDecision({
+          baseUrl,
+          model: modelName,
+          system: healthSystem,
+          messages: healthMessages,
+          timeoutMs,
+          fetchFn: this.fetchFn,
         });
       } else {
         const model = this.modelFactory({ provider, model: modelName, apiKey, baseUrl });
@@ -456,6 +483,19 @@ export class AIEngine {
         text = cliOut.text;
         inputTokens = cliOut.inputTokens;
         outputTokens = cliOut.outputTokens;
+      } else if (settings.ai.provider === "ollama" && !this.hasCustomDecisionFn) {
+        const ollamaOut = await runOllamaPlainText({
+          baseUrl: settings.ai.baseUrl,
+          model: settings.ai.model,
+          system,
+          userPrompt: safePrompt,
+          timeoutMs: Math.max(settings.ai.timeoutMs, 60000),
+          maxOutputTokens: settings.ai.maxOutputTokens ?? 1024,
+          fetchFn: this.fetchFn,
+        });
+        text = ollamaOut.text;
+        inputTokens = ollamaOut.inputTokens;
+        outputTokens = ollamaOut.outputTokens;
       } else {
         const model = this.modelFactory({
           provider: settings.ai.provider,

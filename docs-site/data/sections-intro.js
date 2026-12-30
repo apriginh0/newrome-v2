@@ -177,4 +177,57 @@ window.NEWROME_DOCS_SECTIONS.push(
       </ol>
     `,
   },
+  {
+    id: "ia-local",
+    tocTitle: "3.1 IA Local Privada (Ollama)",
+    kicker: "Custo Zero de Token · 100% Offline",
+    title: "IA Local Privada no seu Computador (Ollama + Qwen3 8B)",
+    roles: ["all", "quickstart", "admin"],
+    badges: ["Privacidade Máxima", "Windows & Linux", "16 GB RAM"],
+    intro:
+      "Execute a Inteligência Artificial diretamente dentro do computador do escritório usando o motor gratuito Ollama e o perfil jurídico calibrado do NewRome (Qwen3 8B) — sem pagar por token e sem enviar dados para servidores externos.",
+    html: `
+      <div class="callout callout-warn">
+        <strong>Requisito mínimo de hardware: 16 GB de RAM e 8 GB livres no SSD</strong>
+        O menor modelo local homologado com segurança para advocacia em português é o <strong>Qwen3 8B</strong>
+        (~5,2 GB no SSD e ~6,5 GB de RAM em uso). <strong>Não recomendamos modelos menores (3B/4B)</strong>: em testes
+        práticos, modelos pequenos podem inverter o sentido de cláusulas jurídicas (como regras de honorários).
+        Se o seu notebook tiver <strong>8 GB de RAM</strong>, prefira usar sua <strong>Assinatura CLI</strong>
+        (Antigravity/Claude/ChatGPT) ou uma <strong>Chave de API econômica</strong> (Gemini Flash / GPT-4o-mini) —
+        ambas gastam zero RAM do computador.
+      </div>
+
+      <h3>Passo 1 — Instalar o motor Ollama no Windows</h3>
+      <ol>
+        <li>Acesse o site oficial <a href="https://ollama.com/download/windows" target="_blank" rel="noopener noreferrer">ollama.com/download/windows</a> e clique em <strong>Download for Windows</strong> (arquivo <code>OllamaSetup.exe</code>).</li>
+        <li>Execute o instalador e conclua clicando em <strong>Install</strong>. O Ollama passará a rodar silenciosamente perto do relógio do Windows (porta local <code>127.0.0.1:11434</code>).</li>
+        <li>Volte ao <strong>NewRome → Configurações → IA e Operação → Ollama / Local</strong> e clique em <strong>Já instalei — Verificar novamente</strong>.</li>
+      </ol>
+
+      <h3>Passo 1 — Instalar o motor Ollama no Linux (Ubuntu, Zorin OS, Debian, Mint)</h3>
+      <ol>
+        <li>Abra o Terminal e execute o comando oficial de instalação:
+          <pre><code>curl -fsSL https://ollama.com/install.sh | sh</code></pre>
+        </li>
+        <li>Confirme se o serviço ficou ativo em segundo plano:
+          <pre><code>curl -s http://127.0.0.1:11434/api/version</code></pre>
+        </li>
+        <li>Volte ao <strong>NewRome → Configurações → IA e Operação → Ollama / Local</strong> e clique em <strong>Já instalei — Verificar novamente</strong>.</li>
+      </ol>
+
+      <h3>Passo 2 — Calibragem Automática em 1 Clique dentro do NewRome</h3>
+      <p>
+        Assim que o NewRome detectar o Ollama ativo e confirmar seus 16 GB de RAM, basta clicar em
+        <strong>Instalar e Calibrar IA Jurídica (Qwen3 8B)</strong>:
+      </p>
+      <ul>
+        <li>O NewRome baixa o <code>qwen3:8b</code> (~5,2 GB) com barra de progresso ao vivo (pode cancelar e retomar depois se a internet oscilar);</li>
+        <li>Cria automaticamente o perfil calibrado <strong><code>newrome-juridico:8b</code></strong> (sem duplicar espaço no SSD!), com <code>temperature 0.2</code>, <code>num_ctx 4096</code>, <code>think: false</code> (respostas em ~2s a 15s), <code>keep_alive: 30m</code> e JSON garantido;</li>
+        <li>Ativa o modelo nas configurações com timeout de 90s e deixa tudo pronto para o botão <strong>Testar IA</strong>.</li>
+      </ul>
+      <div class="callout callout-tip">
+        <strong>Dica para notebooks:</strong> ao usar IA local em notebook, mantenha-o conectado à tomada durante o expediente para evitar consumo rápido de bateria.
+      </div>
+    `,
+  },
 );

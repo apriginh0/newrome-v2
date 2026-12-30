@@ -301,3 +301,15 @@
 - **UI, RBAC, Backup & LGPD:**
   - Novos componentes `ClientFilesChecklistPanel.tsx`, `ContractsAndPlaybooksPanel.tsx`, `LeadIntakeDrawer.tsx`, integrados em `CrmPage.tsx`, `ClientsPage.tsx` e `CopilotPage.tsx` com tradução completa `pt`/`en`, matriz RBAC 4 níveis, Backup Criptografado, Dossiê LGPD e expurgo físico+banco.
 - **Validação Final v2.4:** `npm run check` com **exit code 0** (**47/47 arquivos, 140/140 testes**).
+
+---
+
+## v2.4.1 — IA Local Privada Calibrada (Ollama Nativo `/api/chat` + `Qwen3 8B` em 1 Clique)
+
+- **Conector Nativo Ollama (`apps/server/src/ai/ollama-provider.ts` + `ai-engine.ts`):**
+  - Comunicação direta com `POST /api/chat` enviando `think: false`, limpeza defensiva de `<think>`, `keep_alive: "30m"`, JSON Schema nativo (`format`) para decisões estruturadas, suporte a `generatePlainText` (Tradutor, DJEN, RAG) e contagem real de tokens na Auditoria.
+- **Gerenciador de Hardware e Calibragem em 1 Clique (`apps/server/src/ai/ollama-manager.ts` + `/api/ai/ollama/*`):**
+  - Checagem de RAM (`>= 13.5 GB` para cobrir PCs de 16 GB com GPU integrada) e espaço em SSD (`>= 8 GB`), bloqueio educativo em máquinas < 16 GB (modelos 3B/4B rejeitados por risco jurídico em testes reais), download assíncrono com progresso via WebSocket `ollama:progress` e criação do perfil `newrome-juridico:8b` (`temperature: 0.2`, `num_ctx: 4096`, `repeat_penalty: 1.1`) compartilhando camadas sem duplicar disco; rotas restritas a `level_4` e loopback `127.0.0.1:11434`.
+- **UI Guiada & Documentação (`OllamaSetupCard.tsx` + `docs-site/data/sections-intro.js`):**
+  - Painel integrado em `AiSettingsTab.tsx` com semáforo de RAM/Disco/Ollama, link de 1 clique para o guia ilustrado Windows/Linux (`docs-site/#ia-local`) quando o Ollama não está instalado, atalhos para Assinatura CLI / API Gemini em PCs fracos e calibragem instantânea quando `qwen3:8b` já está no SSD.
+- **Validação Final v2.4.1:** `npm run check` com **exit code 0** (**49/49 arquivos, 145/145 testes**).

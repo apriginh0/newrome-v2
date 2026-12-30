@@ -732,5 +732,31 @@
     },
     "copilotAttachmentBadge": "Anexo pronto para envio: {{filename}}",
     "previewContractBtn": "Baixar / Conferir PDF"
+  },
+  "ollamaSetup": {
+    "title": "IA Local Privada no seu Computador (Ollama + Qwen3 8B)",
+    "checkingHardware": "Verificando memória RAM, espaço em disco e motor Ollama...",
+    "recheckBtn": "Verificar novamente",
+    "ramBadge": "RAM: {{total}} GB ({{free}} GB livres)",
+    "diskBadge": "Disco livre: {{free}} GB",
+    "ollamaOnlineBadge": "Ollama ativo (v{{version}})",
+    "ollamaOfflineBadge": "Ollama não detectado",
+    "lowRamTitle": "Computador com {{ram}} GB de RAM (mínimo seguro para IA Local: 16 GB)",
+    "lowRamExplanation": "O modelo jurídico local mínimo homologado (Qwen3 8B) consome ~6,5 GB de RAM. Por segurança, não recomendamos modelos menores (3B/4B), pois em testes práticos eles podem distorcer termos jurídicos como cláusulas de honorários. Escolha abaixo uma alternativa na nuvem que não pesa no seu computador:",
+    "switchToCliBtn": "Usar minha Assinatura CLI (0 RAM)",
+    "switchToGeminiApiBtn": "Usar API Econômica (Gemini Flash)",
+    "lowRamOverrideLabel": "Modo avançado: entendo o risco de lentidão e desejo liberar o botão mesmo abaixo de 16 GB",
+    "notInstalledTitle": "Detectamos que você ainda não possui uma IA local (Ollama) instalada nesta máquina",
+    "notInstalledBody": "Para instalar o motor Ollama gratuitamente no Windows ou no Linux em poucos minutos, acesse o passo a passo ilustrado na nossa documentação e depois clique em Verificar novamente.",
+    "openDocsGuideBtn": "Abrir Guia de Instalação (Windows e Linux)",
+    "installedRecheckBtn": "Já instalei — Verificar novamente",
+    "calibratedReadyTitle": "IA Jurídica Calibrada ({{model}}) pronta para uso!",
+    "recalibrateBtn": "Recalibrar perfil",
+    "baseAlreadyDownloadedHint": "O modelo base {{base}} já está no seu SSD! Clique abaixo para criar o perfil calibrado {{calibrated}} instantaneamente (sem baixar novamente).",
+    "readyToInstallHint": "Tudo pronto no seu computador! Clique abaixo para baixar o {{base}} (~5,2 GB) e criar automaticamente o perfil calibrado {{calibrated}} (think desativado, keep_alive 30 min e JSON garantido).",
+    "installAndCalibrateBtn": "Instalar e Calibrar IA Jurídica (Qwen3 8B)",
+    "calibrateNowBtn": "Calibrar IA Jurídica Agora (Instantâneo)",
+    "installStartedToast": "Instalação/calibragem da IA local iniciada em segundo plano!",
+    "installCancelledToast": "Download cancelado. Você pode retomar depois de onde parou."
   }
 }

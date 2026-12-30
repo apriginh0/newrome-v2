@@ -4,6 +4,7 @@ import path from "node:path";
 import { APP_VERSION } from "@newrome/shared";
 import { AIEngine, type GenerateDecisionFn } from "./ai/ai-engine.js";
 import type { CliCommandRunner } from "./ai/cli-provider.js";
+import { OllamaManagerService } from "./ai/ollama-manager.js";
 import type { ModelFactory } from "./ai/provider-factory.js";
 import { registerCasesRoutes } from "./api/cases-routes.js";
 import { registerIntakeRoutes } from "./api/intake-routes.js";
@@ -47,6 +48,7 @@ export interface FullServerOptions extends CreateAppOptions {
 
 export interface FullServerContext extends AppContext {
   aiEngine: AIEngine;
+  ollamaManager: OllamaManagerService;
   evalService: EvalService;
   orchestrator: OrchestratorService;
   caseService: CaseService;
@@ -69,6 +71,7 @@ export async function createFullServer(
   let stopHooks: Array<() => Promise<void> | void> = [];
   let runtimeHandles: {
     aiEngine: AIEngine;
+    ollamaManager: OllamaManagerService;
     evalService: EvalService;
     orchestrator: OrchestratorService;
     caseService: CaseService;
@@ -91,6 +94,19 @@ export async function createFullServer(
         modelFactory: options.modelFactory,
         generateDecision: options.generateDecision,
         cliRunner: options.cliRunner,
+        fetchFn: options.fetchFn,
+      });
+      const ollamaManager = new OllamaManagerService({
+        settingsService: appCtx.settingsService,
+        dataDir: paths.dataDir,
+        fetchFn: options.fetchFn,
+        onProgress: (progress) => {
+          appCtx.wsHub.broadcast({
+            type: "ollama:progress",
+            payload: progress,
+            timestamp: new Date().toISOString(),
+          });
+        },
       });
       const evalService = new EvalService(appCtx.db, aiEngine);
       const orchestrator = new OrchestratorService(
@@ -312,7 +328,7 @@ export async function createFullServer(
         }
       });
 
-      registerPhase2Routes(appCtx, { aiEngine, orchestrator, evalService });
+      registerPhase2Routes(appCtx, { aiEngine, orchestrator, evalService, ollamaManager });
       registerPhase3Routes(appCtx, { emailAdapter, templateDispatchService });
       registerPhase4Routes(appCtx, { whatsappAdapter, orchestrator });
       registerCasesRoutes(appCtx, { caseService });
@@ -330,6 +346,7 @@ export async function createFullServer(
 
       runtimeHandles = {
         aiEngine,
+        ollamaManager,
         evalService,
         orchestrator,
         caseService,

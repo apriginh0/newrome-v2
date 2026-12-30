@@ -9,6 +9,7 @@ import {
 } from "@newrome/shared";
 import type { AIEngine } from "../ai/ai-engine.js";
 import { detectCliTools } from "../ai/cli-provider.js";
+import type { OllamaManagerService } from "../ai/ollama-manager.js";
 import { exportAuditLogsCsv } from "../services/csv-service.js";
 import type { EvalService } from "../services/eval-service.js";
 import type { OrchestratorService } from "../services/orchestrator-service.js";
@@ -21,6 +22,7 @@ export function registerPhase2Routes(
     aiEngine: AIEngine;
     orchestrator: OrchestratorService;
     evalService: EvalService;
+    ollamaManager?: OllamaManagerService;
   },
 ): void {
   const { app } = ctx;
@@ -57,6 +59,40 @@ export function registerPhase2Routes(
 
   app.get("/api/ai/cli-status", async () => {
     return { tools: detectCliTools() };
+  });
+
+  app.get("/api/ai/ollama/status", async (_req, reply) => {
+    if (!deps.ollamaManager) {
+      return reply.code(501).send({ error: "Ollama manager is not enabled" });
+    }
+    return deps.ollamaManager.getStatus();
+  });
+
+  app.post("/api/ai/ollama/install", async (req, reply) => {
+    if (!deps.ollamaManager) {
+      return reply.code(501).send({ error: "Ollama manager is not enabled" });
+    }
+    const body = z.object({ forceOnLowRam: z.boolean().optional() }).safeParse(req.body ?? {});
+    if (!body.success) {
+      return reply.code(400).send({ error: "Validation failed", details: body.error.issues });
+    }
+    try {
+      const res = await deps.ollamaManager.startInstall({
+        forceOnLowRam: body.data.forceOnLowRam,
+      });
+      return reply.code(res.started ? 202 : 200).send(res);
+    } catch (error) {
+      return reply
+        .code(400)
+        .send({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.post("/api/ai/ollama/cancel", async (_req, reply) => {
+    if (!deps.ollamaManager) {
+      return reply.code(501).send({ error: "Ollama manager is not enabled" });
+    }
+    return deps.ollamaManager.cancelInstall();
   });
 
   app.get("/api/drafts", async (req) => {

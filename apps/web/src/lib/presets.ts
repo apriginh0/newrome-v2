@@ -67,9 +67,9 @@ export const AI_PRESETS: readonly AIPreset[] = [
     id: "ollama",
     label: "Ollama (Local)",
     provider: "ollama",
-    model: "llama3.2",
-    baseUrl: "http://127.0.0.1:11434/v1",
-    suggestedModels: ["llama3.2", "qwen2.5:7b", "mistral", "gemma3:4b"],
+    model: "newrome-juridico:8b",
+    baseUrl: "http://127.0.0.1:11434",
+    suggestedModels: ["newrome-juridico:8b", "qwen3:8b", "llama3.2", "qwen2.5:7b"],
   },
   {
     id: "cli-antigravity",

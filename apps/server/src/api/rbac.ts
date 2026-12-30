@@ -30,6 +30,7 @@ export function resolveRequiredPermission(method: string, urlPath: string): Perm
     urlPath.startsWith("/api/channels/") ||
     urlPath === "/api/ai/test" ||
     urlPath === "/api/ai/cli-status" ||
+    urlPath.startsWith("/api/ai/ollama/") ||
     urlPath === "/api/diagnostics/logs" ||
     urlPath === "/api/diagnostics/bundle" ||
     urlPath === "/api/diagnostics/telemetry-test" ||

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AIAuditLogSchema } from "./ai.js";
+import { AIAuditLogSchema, OllamaInstallProgressSchema } from "./ai.js";
 import {
   ChannelTypeSchema,
   MessageSchema,
@@ -76,6 +76,11 @@ export const WsEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("security:warning"),
     payload: z.object({ code: z.string(), message: z.string() }),
+    timestamp: z.string(),
+  }),
+  z.object({
+    type: z.literal("ollama:progress"),
+    payload: OllamaInstallProgressSchema,
     timestamp: z.string(),
   }),
   z.object({
