@@ -189,11 +189,9 @@ window.NEWROME_DOCS_SECTIONS.push(
     html: `
       <div class="callout callout-warn">
         <strong>Requisito mínimo de hardware: 16 GB de RAM e 8 GB livres no SSD</strong>
-        O menor modelo local homologado com segurança para advocacia em português é o <strong>Qwen3 8B</strong>
-        (~5,2 GB no SSD e ~6,5 GB de RAM em uso). <strong>Não recomendamos modelos menores (3B/4B)</strong>: em testes
-        práticos, modelos pequenos podem inverter o sentido de cláusulas jurídicas (como regras de honorários).
-        Se o seu notebook tiver <strong>8 GB de RAM</strong>, prefira usar sua <strong>Assinatura CLI</strong>
-        (Antigravity/Claude/ChatGPT) ou uma <strong>Chave de API econômica</strong> (Gemini Flash / GPT-4o-mini) —
+        O menor modelo local homologado com segurança para advocacia em português é o <strong>Qwen3 8B</strong> (~5,2 GB no SSD e ~6,5 GB de RAM em uso).
+        <strong>Não recomendamos modelos menores (3B/4B):</strong> em testes práticos, modelos pequenos podem inverter o sentido de cláusulas jurídicas (como regras de honorários).
+        Se o seu notebook tiver <strong>8 GB de RAM</strong>, prefira usar sua <strong>Assinatura CLI</strong> (Antigravity/Claude/ChatGPT) ou uma <strong>Chave de API econômica</strong> (Gemini Flash / GPT-4o-mini) —
         ambas gastam zero RAM do computador.
       </div>
 
